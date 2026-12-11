@@ -1,0 +1,44 @@
+{
+  "name": "lore-ui",
+  "private": true,
+  "type": "module",
+  "description": "lore UI: a Bun BFF (Hono) serving a React SPA on @donaldgifford/design-system.",
+  "scripts": {
+    "check:dist": "bun scripts/check-dist.ts",
+    "check:tokens": "bun scripts/check-tokens.ts",
+    "dev": "vite --config web/vite.config.ts",
+    "dev:server": "bun --watch server/main.ts",
+    "build": "vite build --config web/vite.config.ts",
+    "start": "bun server/main.ts",
+    "test": "bun test ./server ./web ./scripts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint --max-warnings=0 ."
+  },
+  "dependencies": {
+    "@tabler/icons-react": "^3.49.0",
+    "@tanstack/react-router": "^1.170.39",
+    "hono": "^4.13.9",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0"
+  },
+  "devDependencies": {
+    "@donaldgifford/design-system": "0.6.0",
+    "@eslint/js": "^10.0.1",
+    "@happy-dom/global-registrator": "^21.0.3",
+    "@tailwindcss/vite": "^4.3.3",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.8",
+    "@types/bun": "^1.4.2",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.1",
+    "eslint": "^10.11.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.12.0",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^5.9",
+    "typescript-eslint": "^8.70.1",
+    "vite": "^8.3.1"
+  }
+}
