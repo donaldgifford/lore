@@ -1,0 +1,12 @@
+.git
+.github
+.forgejo
+charts
+docs
+build
+dist
+*.md
+.vscode
+.idea
+.claude
+ui
