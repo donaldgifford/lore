@@ -3,8 +3,15 @@ import { resolve, sep } from "node:path";
 import type { Hono, MiddlewareHandler } from "hono";
 
 // contentSecurityPolicy: the SPA loads from and talks to its own origin
-// only, and is never framed.
-export const contentSecurityPolicy = "default-src 'self'; connect-src 'self'; frame-ancestors 'none'; script-src 'self'";
+// only, and is never framed. Scripts are 'self' with nothing inline.
+//
+// Styles allow 'unsafe-inline': @pierre/diffs lays its rows out with
+// style attributes and adds <style> elements for the theme inside its
+// shadow root, and has no nonce option (1.7.3); sonner adds a <style>
+// too. Without it the review screen's diffs do not render. The exposure
+// is CSS injected through markup, and the SPA renders repository text
+// as text only (the ESLint HTML-sink ban).
+export const contentSecurityPolicy = "default-src 'self'; connect-src 'self'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'";
 
 // securityHeaders sets the headers on every response.
 export const securityHeaders: MiddlewareHandler = async (c, next) => {

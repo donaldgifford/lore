@@ -22,7 +22,7 @@ export function NotFound() {
       title="Not found"
       description="There is nothing here."
       action={
-        <Button variant="outline" size="sm" nativeButton={false} render={<Link to="/" />}>
+        <Button variant="outline" size="sm" nativeButton={false} render={<Link to="/" search={{ view: "needs-review" }} />}>
           Back to the inbox
         </Button>
       }

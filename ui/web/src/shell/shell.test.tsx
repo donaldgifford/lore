@@ -17,15 +17,17 @@ describe("the shell", () => {
   test("the sidebar carries lore's identity and the nav", async () => {
     const { findByRole, getByText } = mount();
     const nav = await findByRole("navigation", { name: "Primary" });
-    expect(within(nav).getByText("Work")).toBeTruthy();
-    expect(within(nav).getByRole("link", { name: "Inbox" })).toBeTruthy();
+    for (const group of ["Review", "Mine", "Other"]) {
+      expect(within(nav).getByText(group)).toBeTruthy();
+    }
+    expect(within(nav).getByRole("link", { name: "Needs my review" })).toBeTruthy();
     expect(getByText("lore")).toBeTruthy();
     expect(getByText("review · history")).toBeTruthy();
   });
 
-  test("the landing page is the inbox", async () => {
+  test("every page says its data is invented", async () => {
     const { findByText } = mount();
-    expect(await findByText("Nothing here yet")).toBeTruthy();
+    expect(await findByText("fixture data")).toBeTruthy();
   });
 
   test("an unknown path is not found, inside the frame", async () => {
@@ -33,6 +35,6 @@ describe("the shell", () => {
     expect(await findByText("Not found")).toBeTruthy();
     expect(getByRole("navigation", { name: "Primary" })).toBeTruthy();
     // The design system's Button keeps role=button when it renders a link.
-    expect(getByText("Back to the inbox").closest("a")?.getAttribute("href")).toBe("/");
+    expect(getByText("Back to the inbox").closest("a")?.getAttribute("href")).toContain("/?view=needs-review");
   });
 });

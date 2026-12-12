@@ -7,6 +7,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
+import { MockStore } from "./mock/store";
 import { router } from "./router";
 
 const root = document.getElementById("root");
@@ -17,7 +18,9 @@ if (!root) {
 createRoot(root).render(
   <StrictMode>
     <TimeZoneProvider storageKey="lore.zone">
-      <RouterProvider router={router} />
+      <MockStore>
+        <RouterProvider router={router} />
+      </MockStore>
     </TimeZoneProvider>
   </StrictMode>,
 );
