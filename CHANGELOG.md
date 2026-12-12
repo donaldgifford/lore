@@ -8,10 +8,12 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 ### Features
 
 - *(ui)* Scaffold the Bun BFF and React SPA on the design system
+- *(ui)* Add the inbox and review mockup over fixture data
 
 ### Documentation
 
 - Add RFC-0001 and the three design documents
+- Add IMPL-0001 for the lore core MVP
 
 ### Miscellaneous Tasks
 
