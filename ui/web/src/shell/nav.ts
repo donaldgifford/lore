@@ -1,32 +1,26 @@
-import { IconInbox, type TablerIcon } from "@tabler/icons-react";
+import { IconAlertTriangle, IconAt, IconCircleCheck, IconClock, IconEye, IconGitPullRequestDraft, IconHistory, IconRefresh, type TablerIcon } from "@tabler/icons-react";
 
-// The sidebar is one array, so a page adds its entry by editing data,
-// not markup.
-export type NavGroup = "WORK";
+import type { View, ViewId } from "../mock/data";
 
-export type AppPath = "/";
+// The sidebar is the inbox: its entries are the inbox views, in their
+// groups, each with a count. The icons are what is left of an entry when
+// the sidebar collapses to a rail.
+export const VIEW_GROUPS: readonly View["group"][] = ["Review", "Mine", "Other"];
 
-export interface NavItem {
-  group: NavGroup;
-  label: string;
-  to: AppPath;
-  icon: TablerIcon;
-}
+export const VIEW_ICONS: Record<ViewId, TablerIcon> = {
+  "needs-review": IconEye,
+  "changed-since": IconRefresh,
+  "mine-attention": IconAlertTriangle,
+  "mine-waiting": IconClock,
+  "mine-ready": IconCircleCheck,
+  "mine-drafts": IconGitPullRequestDraft,
+  assigned: IconAt,
+  done: IconHistory,
+};
 
-export const NAV: readonly NavItem[] = [{ group: "WORK", label: "Inbox", to: "/", icon: IconInbox }];
+const PAGE_LABELS: Record<string, string> = { "/": "Inbox", "/review": "Review" };
 
-export const GROUP_LABELS: Record<NavGroup, string> = { WORK: "Work" };
-
-const groupOrder: readonly NavGroup[] = ["WORK"];
-
-export function navGroups(items: readonly NavItem[]): [NavGroup, NavItem[]][] {
-  return groupOrder.map((g): [NavGroup, NavItem[]] => [g, items.filter((i) => i.group === g)]).filter(([, is]) => is.length > 0);
-}
-
-// labelFor is the nav entry a path belongs to: its own, or its section's
-// for a detail page.
+// labelFor names the page a path belongs to, for the top bar.
 export function labelFor(pathname: string): string {
-  const exact = NAV.find((n) => n.to === pathname);
-  const section = exact ?? NAV.filter((n) => n.to !== "/" && pathname.startsWith(`${n.to}/`)).sort((a, b) => b.to.length - a.to.length)[0];
-  return section?.label ?? "lore";
+  return PAGE_LABELS[pathname] ?? "lore";
 }

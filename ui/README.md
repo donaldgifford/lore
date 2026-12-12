@@ -6,17 +6,34 @@ The toolchain, the gates and the shell composition follow boop's `ui/`;
 the look and the components come from the package, and the app defines
 no colour tokens of its own.
 
-This is the starting point, not the app: the BFF serves the build and
-its health endpoints, and the SPA is the design system's shell around a
-placeholder inbox. Sign-in, the session, the `/api` proxy and the API
-client are not here yet.
+This is a mockup, not the app: the BFF serves the build and its health
+endpoints, and the SPA shows an inbox and a review screen over fixture
+data (`web/src/mock/`), with every action held in memory. Sign-in, the
+session, the `/api` proxy and the API client are not here yet. The top
+bar says "fixture data" on every page.
+
+- **Inbox** (`/`): the named views with counts, and each pull request
+  with why it is in its view. `j`/`k` move, `x` selects, Enter opens the
+  row or the selection for review, `[`/`]` change view.
+- **Review** (`/review`): walks a queue. Diffs render with
+  [`@pierre/diffs`](https://diffs.com/docs), themed from the design
+  system's tokens; existing comment threads and draft comments sit on
+  their lines. `j`/`k` next and previous pull request, `n`/`p` file, `v`
+  viewed, `c` comment on the selected lines, `a` twice to approve, `r`
+  request changes, `s` stacked or split, `?` the list.
+
+The fixture diffs are real ones from public pull requests in
+`donaldgifford/boop` (`web/src/mock/patches.gen.ts`); the people, the
+other repositories and the inbox state are invented.
 
 ```text
 ui/
   server/     the BFF: config, health, static serving with the CSP
   web/        React + Vite SPA
     src/shell/    the frame from the package's parts, nav, errors
-    src/views/    pages
+    src/views/    pages: inbox, review
+    src/components/  badges, the @pierre/diffs wrapper and its theme
+    src/mock/     fixture pull requests, patches and the in-memory store
     testing/      per-file DOM and the app harness for bun test
   scripts/    gates: check-dist (CSP-clean build), check-tokens (design-system colours only)
 ```
@@ -54,6 +71,15 @@ reads it from the runner's `NPM_TOKEN` secret (`renovate.json5`).
   renderer under `web/`.
 - **The design system's primitives only.** No radix, and no zod in the
   SPA bundle.
+
+## The CSP and the diff library
+
+The BFF's policy is `default-src 'self'` with `style-src 'self'
+'unsafe-inline'`. The style exception exists for `@pierre/diffs`: it
+lays rows out with style attributes and adds `<style>` elements for the
+theme inside its shadow root, and 1.7.3 has no nonce option. Under a
+strict `style-src` the diffs render as collapsed, unstyled rows. Scripts
+stay `'self'` only.
 
 ## Consuming the design system
 
