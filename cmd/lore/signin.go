@@ -44,10 +44,19 @@ func sealer(ctx context.Context, cfg *config.Tokens) (seal.Sealer, error) {
 	return tr, nil
 }
 
+// signedIn is what the api role has once sign-in is configured.
+type signedIn struct {
+	auth *auth.Service
+	// tokens calls GitHub as a signed-in person.
+	tokens *tokens.Source
+	// webBase is the address of GitHub's web pages.
+	webBase string
+}
+
 // signIn builds the api role's sign-in: the sealer, the App's OAuth
 // client, the token source, the visibility cache and the service over
 // them. The cache's background refreshes are waited for on stop.
-func (r *role) signIn(ctx context.Context) (*auth.Service, error) {
+func (r *role) signIn(ctx context.Context) (*signedIn, error) {
 	app, ok := r.cfg.SignInApp()
 	if !ok {
 		return nil, errors.New("no app to sign in with: name one with signin { app = \"...\" }")
@@ -74,8 +83,16 @@ func (r *role) signIn(ctx context.Context) (*auth.Service, error) {
 		MaxAge: r.cfg.Visibility.MaxAge, Admit: gate.Recheck, Logger: r.log,
 	})
 	r.onStop(cache.Close)
-	return auth.New(&auth.Options{
-		Config: r.cfg, OAuth: oauth, Accounts: accounts, Tokens: source, Visibility: cache,
-		Endpoint: app.Endpoint, Logger: r.log,
-	}), nil
+	webBase, err := user.WebBase(app.Endpoint)
+	if err != nil {
+		return nil, fmt.Errorf("app %s: %w", app.Name, err)
+	}
+	return &signedIn{
+		auth: auth.New(&auth.Options{
+			Config: r.cfg, OAuth: oauth, Accounts: accounts, Tokens: source, Visibility: cache,
+			Endpoint: app.Endpoint, Logger: r.log,
+		}),
+		tokens:  source,
+		webBase: webBase,
+	}, nil
 }

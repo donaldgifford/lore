@@ -33,6 +33,8 @@ tags:
     description: Signing in and out, and who is signed in.
   - name: inbox
     description: The pull requests that want the signed-in person, by view.
+  - name: review
+    description: A pull request as the review screen shows it, and what the caller leaves on it before submitting.
 paths:
   /meta:
     get:
@@ -153,8 +155,165 @@ paths:
                 $ref: "#/components/schemas/InboxPage"
         default:
           $ref: "#/components/responses/Error"
+  /repos/{owner}/{repo}/pulls/{number}:
+    get:
+      operationId: getPull
+      summary: A pull request as the review screen's header shows it.
+      tags: [review]
+      parameters:
+        - $ref: "#/components/parameters/OwnerPath"
+        - $ref: "#/components/parameters/RepoPath"
+        - $ref: "#/components/parameters/Number"
+      responses:
+        "200":
+          description: The pull request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Pull"
+        default:
+          $ref: "#/components/responses/Error"
+  /repos/{owner}/{repo}/pulls/{number}/diff:
+    get:
+      operationId: getDiff
+      summary: A pull request's changes as a unified diff.
+      description: >-
+        Read from GitHub with the caller's own token and kept in memory
+        for a few minutes. It is never stored. When GitHub refuses the
+        diff for its size, the answer is put together from the files
+        GitHub lists and marked partial.
+      tags: [review]
+      parameters:
+        - $ref: "#/components/parameters/OwnerPath"
+        - $ref: "#/components/parameters/RepoPath"
+        - $ref: "#/components/parameters/Number"
+      responses:
+        "200":
+          description: The diff.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Diff"
+        default:
+          $ref: "#/components/responses/Error"
+  /repos/{owner}/{repo}/pulls/{number}/comments:
+    get:
+      operationId: listReviewComments
+      summary: The review comments already on a pull request.
+      description: Oldest first, each with the file, side and line it was made on and the lines GitHub kept with it.
+      tags: [review]
+      parameters:
+        - $ref: "#/components/parameters/OwnerPath"
+        - $ref: "#/components/parameters/RepoPath"
+        - $ref: "#/components/parameters/Number"
+      responses:
+        "200":
+          description: The comments.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReviewCommentList"
+        default:
+          $ref: "#/components/responses/Error"
+  /repos/{owner}/{repo}/pulls/{number}/draft:
+    get:
+      operationId: getDraft
+      summary: The caller's unsent review of one head commit.
+      description: The review body, the line comments and the files marked viewed. Empty for someone who has left nothing.
+      tags: [review]
+      parameters:
+        - $ref: "#/components/parameters/OwnerPath"
+        - $ref: "#/components/parameters/RepoPath"
+        - $ref: "#/components/parameters/Number"
+        - name: head_sha
+          in: query
+          required: true
+          description: The head commit the review is of.
+          schema:
+            $ref: "#/components/schemas/CommitSHA"
+      responses:
+        "200":
+          description: The draft.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Draft"
+        default:
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: saveDraft
+      summary: Replace the caller's unsent review of one head commit.
+      description: Saved as it is typed. Nothing is sent to GitHub. An empty body with no comments removes the draft.
+      tags: [review]
+      parameters:
+        - $ref: "#/components/parameters/OwnerPath"
+        - $ref: "#/components/parameters/RepoPath"
+        - $ref: "#/components/parameters/Number"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DraftInput"
+      responses:
+        "200":
+          description: The draft as saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Draft"
+        default:
+          $ref: "#/components/responses/Error"
+  /repos/{owner}/{repo}/pulls/{number}/viewed:
+    put:
+      operationId: setViewed
+      summary: Mark a file of one head commit viewed by the caller, or not.
+      tags: [review]
+      parameters:
+        - $ref: "#/components/parameters/OwnerPath"
+        - $ref: "#/components/parameters/RepoPath"
+        - $ref: "#/components/parameters/Number"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ViewedInput"
+      responses:
+        "200":
+          description: The files the caller has marked viewed at that commit.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ViewedFiles"
+        default:
+          $ref: "#/components/responses/Error"
 components:
   parameters:
+    OwnerPath:
+      name: owner
+      in: path
+      required: true
+      description: The account that owns the repository.
+      schema:
+        type: string
+        maxLength: 64
+    RepoPath:
+      name: repo
+      in: path
+      required: true
+      description: The repository's name.
+      schema:
+        type: string
+        maxLength: 128
+    Number:
+      name: number
+      in: path
+      required: true
+      description: The pull request's number.
+      schema:
+        type: integer
+        minimum: 1
     Owner:
       name: owner
       in: query
@@ -397,6 +556,279 @@ components:
         color:
           type: string
           description: Six hex digits, or "" when not known.
+    CommitSHA:
+      description: A commit id.
+      type: string
+      pattern: "^[0-9a-f]{7,64}$"
+    Pull:
+      description: A pull request as the review screen's header shows it.
+      type: object
+      required:
+        - repository
+        - number
+        - title
+        - body
+        - author
+        - is_author
+        - state
+        - draft
+        - base_ref
+        - base_sha
+        - head_ref
+        - head_sha
+        - checks
+        - review_decision
+        - labels
+        - additions
+        - deletions
+        - changed_files
+        - created_at
+        - last_activity_at
+        - url
+      properties:
+        repository:
+          $ref: "#/components/schemas/RepositoryRef"
+        number:
+          type: integer
+        title:
+          type: string
+        body:
+          type: string
+          description: The description, as Markdown.
+        author:
+          $ref: "#/components/schemas/Actor"
+        is_author:
+          type: boolean
+          description: Whether the caller opened it. GitHub does not let an author approve their own pull request.
+        state:
+          type: string
+          enum: [open, closed, merged]
+        draft:
+          type: boolean
+        base_ref:
+          type: string
+        base_sha:
+          type: string
+        head_ref:
+          type: string
+        head_sha:
+          type: string
+        head_changed_at:
+          type: string
+          format: date-time
+          description: When the head was last pushed, when known.
+        checks:
+          type: string
+          description: The head commit's check rollup. "none" when there are no checks or they are not known yet.
+          enum: [passing, failing, pending, none]
+        review_decision:
+          type: string
+          description: GitHub's review decision. "none" when the repository asks for no review or it is not known yet.
+          enum: [approved, changes_requested, review_required, none]
+        labels:
+          type: array
+          items:
+            $ref: "#/components/schemas/Label"
+        additions:
+          type: integer
+        deletions:
+          type: integer
+        changed_files:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        last_activity_at:
+          type: string
+          format: date-time
+        url:
+          type: string
+          description: The pull request on GitHub.
+    Diff:
+      description: A pull request's changes.
+      type: object
+      required: [base_sha, head_sha, patch, partial, omitted, more_files, url]
+      properties:
+        base_sha:
+          type: string
+        head_sha:
+          type: string
+        patch:
+          type: string
+          description: A unified diff with one "diff --git" section per file.
+        partial:
+          type: boolean
+          description: >-
+            GitHub refused the whole diff for its size. The patch was put
+            together from the files it lists, and may lack files and the
+            patches of the largest ones.
+        omitted:
+          description: Changed files a partial diff has no patch for.
+          type: array
+          items:
+            $ref: "#/components/schemas/OmittedFile"
+        more_files:
+          type: boolean
+          description: The pull request changes more files than a partial diff lists.
+        url:
+          type: string
+          description: The pull request's changes on GitHub.
+    OmittedFile:
+      type: object
+      required: [path, status, additions, deletions]
+      properties:
+        path:
+          type: string
+        status:
+          type: string
+          description: GitHub's word for the change, such as added, removed, modified or renamed.
+        additions:
+          type: integer
+        deletions:
+          type: integer
+    Side:
+      description: The side of a diff. LEFT is the base and RIGHT the head.
+      type: string
+      enum: [LEFT, RIGHT]
+    ReviewCommentList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReviewComment"
+    ReviewComment:
+      description: A comment someone made on a line of the diff.
+      type: object
+      required: [id, author, body, path, side, commit_sha, diff_hunk, outdated, created_at, updated_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        author:
+          $ref: "#/components/schemas/Actor"
+        body:
+          type: string
+        path:
+          type: string
+        side:
+          $ref: "#/components/schemas/Side"
+        line:
+          type: integer
+          description: The line in the current diff. Absent when the line is no longer part of it.
+        start_line:
+          type: integer
+          description: The first line of a comment on several.
+        start_side:
+          $ref: "#/components/schemas/Side"
+        original_line:
+          type: integer
+          description: The line the comment was made on, in the diff of commit_sha.
+        commit_sha:
+          type: string
+          description: The commit the comment was made on.
+        in_reply_to_id:
+          type: integer
+          format: int64
+          description: The comment this one answers. Absent on the first of a conversation.
+        diff_hunk:
+          type: string
+          description: The lines of the diff GitHub kept with the comment.
+        outdated:
+          type: boolean
+          description: The line is no longer part of the diff.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    DraftComment:
+      description: A line comment that has not been sent.
+      type: object
+      required: [id, path, side, line, body]
+      properties:
+        id:
+          type: string
+          description: The client's own id for the comment, stable while it is edited.
+          minLength: 1
+          maxLength: 64
+        path:
+          type: string
+          minLength: 1
+          maxLength: 4096
+        side:
+          $ref: "#/components/schemas/Side"
+        line:
+          type: integer
+          minimum: 1
+        start_line:
+          type: integer
+          minimum: 1
+        start_side:
+          $ref: "#/components/schemas/Side"
+        body:
+          type: string
+          maxLength: 65536
+    DraftInput:
+      type: object
+      required: [head_sha, body, comments]
+      properties:
+        head_sha:
+          $ref: "#/components/schemas/CommitSHA"
+        body:
+          type: string
+          maxLength: 65536
+        comments:
+          type: array
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/DraftComment"
+    Draft:
+      description: What the caller has left on one head commit without sending it.
+      type: object
+      required: [head_sha, body, comments, viewed]
+      properties:
+        head_sha:
+          type: string
+        body:
+          type: string
+        comments:
+          type: array
+          items:
+            $ref: "#/components/schemas/DraftComment"
+        viewed:
+          description: The files marked viewed, sorted.
+          type: array
+          items:
+            type: string
+        updated_at:
+          type: string
+          format: date-time
+          description: When the draft was last saved. Absent when there is none.
+    ViewedInput:
+      type: object
+      required: [head_sha, path, viewed]
+      properties:
+        head_sha:
+          $ref: "#/components/schemas/CommitSHA"
+        path:
+          type: string
+          minLength: 1
+          maxLength: 4096
+        viewed:
+          type: boolean
+    ViewedFiles:
+      type: object
+      required: [head_sha, viewed]
+      properties:
+        head_sha:
+          type: string
+        viewed:
+          type: array
+          items:
+            type: string
     Problem:
       description: RFC 9457 problem details.
       type: object

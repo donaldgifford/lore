@@ -72,19 +72,106 @@ func (e InboxRowReviewDecision) Valid() bool {
 
 // Defines values for InboxRowState.
 const (
-	Closed InboxRowState = "closed"
-	Merged InboxRowState = "merged"
-	Open   InboxRowState = "open"
+	InboxRowStateClosed InboxRowState = "closed"
+	InboxRowStateMerged InboxRowState = "merged"
+	InboxRowStateOpen   InboxRowState = "open"
 )
 
 // Valid indicates whether the value is a known member of the InboxRowState enum.
 func (e InboxRowState) Valid() bool {
 	switch e {
-	case Closed:
+	case InboxRowStateClosed:
 		return true
-	case Merged:
+	case InboxRowStateMerged:
 		return true
-	case Open:
+	case InboxRowStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PullChecks.
+const (
+	PullChecksFailing PullChecks = "failing"
+	PullChecksNone    PullChecks = "none"
+	PullChecksPassing PullChecks = "passing"
+	PullChecksPending PullChecks = "pending"
+)
+
+// Valid indicates whether the value is a known member of the PullChecks enum.
+func (e PullChecks) Valid() bool {
+	switch e {
+	case PullChecksFailing:
+		return true
+	case PullChecksNone:
+		return true
+	case PullChecksPassing:
+		return true
+	case PullChecksPending:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PullReviewDecision.
+const (
+	PullReviewDecisionApproved         PullReviewDecision = "approved"
+	PullReviewDecisionChangesRequested PullReviewDecision = "changes_requested"
+	PullReviewDecisionNone             PullReviewDecision = "none"
+	PullReviewDecisionReviewRequired   PullReviewDecision = "review_required"
+)
+
+// Valid indicates whether the value is a known member of the PullReviewDecision enum.
+func (e PullReviewDecision) Valid() bool {
+	switch e {
+	case PullReviewDecisionApproved:
+		return true
+	case PullReviewDecisionChangesRequested:
+		return true
+	case PullReviewDecisionNone:
+		return true
+	case PullReviewDecisionReviewRequired:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PullState.
+const (
+	PullStateClosed PullState = "closed"
+	PullStateMerged PullState = "merged"
+	PullStateOpen   PullState = "open"
+)
+
+// Valid indicates whether the value is a known member of the PullState enum.
+func (e PullState) Valid() bool {
+	switch e {
+	case PullStateClosed:
+		return true
+	case PullStateMerged:
+		return true
+	case PullStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for Side.
+const (
+	LEFT  Side = "LEFT"
+	RIGHT Side = "RIGHT"
+)
+
+// Valid indicates whether the value is a known member of the Side enum.
+func (e Side) Valid() bool {
+	switch e {
+	case LEFT:
+		return true
+	case RIGHT:
 		return true
 	default:
 		return false
@@ -95,6 +182,69 @@ func (e InboxRowState) Valid() bool {
 type Actor struct {
 	Bot   bool   `json:"bot"`
 	Login string `json:"login"`
+}
+
+// CommitSHA A commit id.
+type CommitSHA = string
+
+// Diff A pull request's changes.
+type Diff struct {
+	BaseSha string `json:"base_sha"`
+	HeadSha string `json:"head_sha"`
+
+	// MoreFiles The pull request changes more files than a partial diff lists.
+	MoreFiles bool `json:"more_files"`
+
+	// Omitted Changed files a partial diff has no patch for.
+	Omitted []OmittedFile `json:"omitted"`
+
+	// Partial GitHub refused the whole diff for its size. The patch was put together from the files it lists, and may lack files and the patches of the largest ones.
+	Partial bool `json:"partial"`
+
+	// Patch A unified diff with one "diff --git" section per file.
+	Patch string `json:"patch"`
+
+	// Url The pull request's changes on GitHub.
+	Url string `json:"url"`
+}
+
+// Draft What the caller has left on one head commit without sending it.
+type Draft struct {
+	Body     string         `json:"body"`
+	Comments []DraftComment `json:"comments"`
+	HeadSha  string         `json:"head_sha"`
+
+	// UpdatedAt When the draft was last saved. Absent when there is none.
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+
+	// Viewed The files marked viewed, sorted.
+	Viewed []string `json:"viewed"`
+}
+
+// DraftComment A line comment that has not been sent.
+type DraftComment struct {
+	Body string `json:"body"`
+
+	// Id The client's own id for the comment, stable while it is edited.
+	Id   string `json:"id"`
+	Line int    `json:"line"`
+	Path string `json:"path"`
+
+	// Side The side of a diff. LEFT is the base and RIGHT the head.
+	Side      Side `json:"side"`
+	StartLine *int `json:"start_line,omitempty"`
+
+	// StartSide The side of a diff. LEFT is the base and RIGHT the head.
+	StartSide *Side `json:"start_side,omitempty"`
+}
+
+// DraftInput defines model for DraftInput.
+type DraftInput struct {
+	Body     string         `json:"body"`
+	Comments []DraftComment `json:"comments"`
+
+	// HeadSha A commit id.
+	HeadSha CommitSHA `json:"head_sha"`
 }
 
 // Inbox The inbox's views and their sizes.
@@ -202,6 +352,16 @@ type Meta struct {
 	Version string `json:"version"`
 }
 
+// OmittedFile defines model for OmittedFile.
+type OmittedFile struct {
+	Additions int    `json:"additions"`
+	Deletions int    `json:"deletions"`
+	Path      string `json:"path"`
+
+	// Status GitHub's word for the change, such as added, removed, modified or renamed.
+	Status string `json:"status"`
+}
+
 // Problem RFC 9457 problem details.
 type Problem struct {
 	// Code A stable machine-readable code. Open enum: bad_request,
@@ -222,11 +382,103 @@ type Problem struct {
 	Type string `json:"type"`
 }
 
+// Pull A pull request as the review screen's header shows it.
+type Pull struct {
+	Additions int `json:"additions"`
+
+	// Author An account that did something.
+	Author  Actor  `json:"author"`
+	BaseRef string `json:"base_ref"`
+	BaseSha string `json:"base_sha"`
+
+	// Body The description, as Markdown.
+	Body         string `json:"body"`
+	ChangedFiles int    `json:"changed_files"`
+
+	// Checks The head commit's check rollup. "none" when there are no checks or they are not known yet.
+	Checks    PullChecks `json:"checks"`
+	CreatedAt time.Time  `json:"created_at"`
+	Deletions int        `json:"deletions"`
+	Draft     bool       `json:"draft"`
+
+	// HeadChangedAt When the head was last pushed, when known.
+	HeadChangedAt *time.Time `json:"head_changed_at,omitempty"`
+	HeadRef       string     `json:"head_ref"`
+	HeadSha       string     `json:"head_sha"`
+
+	// IsAuthor Whether the caller opened it. GitHub does not let an author approve their own pull request.
+	IsAuthor       bool          `json:"is_author"`
+	Labels         []Label       `json:"labels"`
+	LastActivityAt time.Time     `json:"last_activity_at"`
+	Number         int           `json:"number"`
+	Repository     RepositoryRef `json:"repository"`
+
+	// ReviewDecision GitHub's review decision. "none" when the repository asks for no review or it is not known yet.
+	ReviewDecision PullReviewDecision `json:"review_decision"`
+	State          PullState          `json:"state"`
+	Title          string             `json:"title"`
+
+	// Url The pull request on GitHub.
+	Url string `json:"url"`
+}
+
+// PullChecks The head commit's check rollup. "none" when there are no checks or they are not known yet.
+type PullChecks string
+
+// PullReviewDecision GitHub's review decision. "none" when the repository asks for no review or it is not known yet.
+type PullReviewDecision string
+
+// PullState defines model for Pull.State.
+type PullState string
+
 // RepositoryRef defines model for RepositoryRef.
 type RepositoryRef struct {
 	Id    int64  `json:"id"`
 	Name  string `json:"name"`
 	Owner string `json:"owner"`
+}
+
+// ReviewComment A comment someone made on a line of the diff.
+type ReviewComment struct {
+	// Author An account that did something.
+	Author Actor  `json:"author"`
+	Body   string `json:"body"`
+
+	// CommitSha The commit the comment was made on.
+	CommitSha string    `json:"commit_sha"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// DiffHunk The lines of the diff GitHub kept with the comment.
+	DiffHunk string `json:"diff_hunk"`
+	Id       int64  `json:"id"`
+
+	// InReplyToId The comment this one answers. Absent on the first of a conversation.
+	InReplyToId *int64 `json:"in_reply_to_id,omitempty"`
+
+	// Line The line in the current diff. Absent when the line is no longer part of it.
+	Line *int `json:"line,omitempty"`
+
+	// OriginalLine The line the comment was made on, in the diff of commit_sha.
+	OriginalLine *int `json:"original_line,omitempty"`
+
+	// Outdated The line is no longer part of the diff.
+	Outdated bool   `json:"outdated"`
+	Path     string `json:"path"`
+
+	// Side The side of a diff. LEFT is the base and RIGHT the head.
+	Side Side `json:"side"`
+
+	// StartLine The first line of a comment on several.
+	StartLine *int `json:"start_line,omitempty"`
+
+	// StartSide The side of a diff. LEFT is the base and RIGHT the head.
+	StartSide *Side     `json:"start_side,omitempty"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// ReviewCommentList defines model for ReviewCommentList.
+type ReviewCommentList struct {
+	Items []ReviewComment `json:"items"`
 }
 
 // Session A session that was just started.
@@ -239,6 +491,9 @@ type Session struct {
 	// User The signed-in person.
 	User Me `json:"user"`
 }
+
+// Side The side of a diff. LEFT is the base and RIGHT the head.
+type Side string
 
 // SignIn What GitHub sent the browser back with, and what the BFF kept for it.
 type SignIn struct {
@@ -259,17 +514,40 @@ type SignIn struct {
 // Examples: needs-review
 type ViewID = string
 
+// ViewedFiles defines model for ViewedFiles.
+type ViewedFiles struct {
+	HeadSha string   `json:"head_sha"`
+	Viewed  []string `json:"viewed"`
+}
+
+// ViewedInput defines model for ViewedInput.
+type ViewedInput struct {
+	// HeadSha A commit id.
+	HeadSha CommitSHA `json:"head_sha"`
+	Path    string    `json:"path"`
+	Viewed  bool      `json:"viewed"`
+}
+
 // Limit defines model for Limit.
 type Limit = int
 
+// Number defines model for Number.
+type Number = int
+
 // Owner defines model for Owner.
 type Owner = string
+
+// OwnerPath defines model for OwnerPath.
+type OwnerPath = string
 
 // PageToken defines model for PageToken.
 type PageToken = string
 
 // Repo defines model for Repo.
 type Repo = string
+
+// RepoPath defines model for RepoPath.
+type RepoPath = string
 
 // Error RFC 9457 problem details.
 type Error = Problem
@@ -298,6 +576,18 @@ type ListViewParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// GetDraftParams defines parameters for GetDraft.
+type GetDraftParams struct {
+	// HeadSha The head commit the review is of.
+	HeadSha CommitSHA `form:"head_sha" json:"head_sha"`
+}
+
+// SaveDraftJSONRequestBody defines body for SaveDraft for application/json ContentType.
+type SaveDraftJSONRequestBody = DraftInput
+
+// SetViewedJSONRequestBody defines body for SetViewed for application/json ContentType.
+type SetViewedJSONRequestBody = ViewedInput
+
 // CreateSessionJSONRequestBody defines body for CreateSession for application/json ContentType.
 type CreateSessionJSONRequestBody = SignIn
 
@@ -315,6 +605,24 @@ type ServerInterface interface {
 	// GetMeta The running build.
 	// (GET /meta)
 	GetMeta(w http.ResponseWriter, r *http.Request)
+	// GetPull A pull request as the review screen's header shows it.
+	// (GET /repos/{owner}/{repo}/pulls/{number})
+	GetPull(w http.ResponseWriter, r *http.Request, owner OwnerPath, repo RepoPath, number Number)
+	// ListReviewComments The review comments already on a pull request.
+	// (GET /repos/{owner}/{repo}/pulls/{number}/comments)
+	ListReviewComments(w http.ResponseWriter, r *http.Request, owner OwnerPath, repo RepoPath, number Number)
+	// GetDiff A pull request's changes as a unified diff.
+	// (GET /repos/{owner}/{repo}/pulls/{number}/diff)
+	GetDiff(w http.ResponseWriter, r *http.Request, owner OwnerPath, repo RepoPath, number Number)
+	// GetDraft The caller's unsent review of one head commit.
+	// (GET /repos/{owner}/{repo}/pulls/{number}/draft)
+	GetDraft(w http.ResponseWriter, r *http.Request, owner OwnerPath, repo RepoPath, number Number, params GetDraftParams)
+	// SaveDraft Replace the caller's unsent review of one head commit.
+	// (PUT /repos/{owner}/{repo}/pulls/{number}/draft)
+	SaveDraft(w http.ResponseWriter, r *http.Request, owner OwnerPath, repo RepoPath, number Number)
+	// SetViewed Mark a file of one head commit viewed by the caller, or not.
+	// (PUT /repos/{owner}/{repo}/pulls/{number}/viewed)
+	SetViewed(w http.ResponseWriter, r *http.Request, owner OwnerPath, repo RepoPath, number Number)
 	// DeleteSession Sign out.
 	// (DELETE /session)
 	DeleteSession(w http.ResponseWriter, r *http.Request)
@@ -487,6 +795,286 @@ func (siw *ServerInterfaceWrapper) GetMeta(w http.ResponseWriter, r *http.Reques
 	handler.ServeHTTP(w, r)
 }
 
+// GetPull operation middleware
+func (siw *ServerInterfaceWrapper) GetPull(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "owner" -------------
+	var owner OwnerPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "owner", r.PathValue("owner"), &owner, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "owner", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo RepoPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "number" -------------
+	var number Number
+
+	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPull(w, r, owner, repo, number)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListReviewComments operation middleware
+func (siw *ServerInterfaceWrapper) ListReviewComments(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "owner" -------------
+	var owner OwnerPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "owner", r.PathValue("owner"), &owner, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "owner", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo RepoPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "number" -------------
+	var number Number
+
+	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListReviewComments(w, r, owner, repo, number)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDiff operation middleware
+func (siw *ServerInterfaceWrapper) GetDiff(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "owner" -------------
+	var owner OwnerPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "owner", r.PathValue("owner"), &owner, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "owner", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo RepoPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "number" -------------
+	var number Number
+
+	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDiff(w, r, owner, repo, number)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDraft operation middleware
+func (siw *ServerInterfaceWrapper) GetDraft(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "owner" -------------
+	var owner OwnerPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "owner", r.PathValue("owner"), &owner, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "owner", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo RepoPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "number" -------------
+	var number Number
+
+	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetDraftParams
+
+	// ------------- Required query parameter "head_sha" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "head_sha", r.URL.Query(), &params.HeadSha, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "head_sha"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "head_sha", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDraft(w, r, owner, repo, number, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SaveDraft operation middleware
+func (siw *ServerInterfaceWrapper) SaveDraft(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "owner" -------------
+	var owner OwnerPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "owner", r.PathValue("owner"), &owner, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "owner", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo RepoPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "number" -------------
+	var number Number
+
+	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SaveDraft(w, r, owner, repo, number)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetViewed operation middleware
+func (siw *ServerInterfaceWrapper) SetViewed(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "owner" -------------
+	var owner OwnerPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "owner", r.PathValue("owner"), &owner, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "owner", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo RepoPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "number" -------------
+	var number Number
+
+	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetViewed(w, r, owner, repo, number)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteSession operation middleware
 func (siw *ServerInterfaceWrapper) DeleteSession(w http.ResponseWriter, r *http.Request) {
 
@@ -641,6 +1229,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/inbox", wrapper.GetInbox)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/inbox/{view}", wrapper.ListView)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repos/{owner}/{repo}/pulls/{number}", wrapper.GetPull)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repos/{owner}/{repo}/pulls/{number}/diff", wrapper.GetDiff)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repos/{owner}/{repo}/pulls/{number}/comments", wrapper.ListReviewComments)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repos/{owner}/{repo}/pulls/{number}/draft", wrapper.GetDraft)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/repos/{owner}/{repo}/pulls/{number}/draft", wrapper.SaveDraft)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/repos/{owner}/{repo}/pulls/{number}/viewed", wrapper.SetViewed)
 
 	return m
 }
@@ -802,6 +1396,255 @@ func (response GetMetadefaultApplicationProblemPlusJSONResponse) VisitGetMetaRes
 	return err
 }
 
+type GetPullRequestObject struct {
+	Owner  OwnerPath `json:"owner"`
+	Repo   RepoPath  `json:"repo"`
+	Number Number    `json:"number"`
+}
+
+type GetPullResponseObject interface {
+	VisitGetPullResponse(w http.ResponseWriter) error
+}
+
+type GetPull200JSONResponse Pull
+
+func (response GetPull200JSONResponse) VisitGetPullResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPulldefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetPulldefaultApplicationProblemPlusJSONResponse) VisitGetPullResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListReviewCommentsRequestObject struct {
+	Owner  OwnerPath `json:"owner"`
+	Repo   RepoPath  `json:"repo"`
+	Number Number    `json:"number"`
+}
+
+type ListReviewCommentsResponseObject interface {
+	VisitListReviewCommentsResponse(w http.ResponseWriter) error
+}
+
+type ListReviewComments200JSONResponse ReviewCommentList
+
+func (response ListReviewComments200JSONResponse) VisitListReviewCommentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListReviewCommentsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListReviewCommentsdefaultApplicationProblemPlusJSONResponse) VisitListReviewCommentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDiffRequestObject struct {
+	Owner  OwnerPath `json:"owner"`
+	Repo   RepoPath  `json:"repo"`
+	Number Number    `json:"number"`
+}
+
+type GetDiffResponseObject interface {
+	VisitGetDiffResponse(w http.ResponseWriter) error
+}
+
+type GetDiff200JSONResponse Diff
+
+func (response GetDiff200JSONResponse) VisitGetDiffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDiffdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetDiffdefaultApplicationProblemPlusJSONResponse) VisitGetDiffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDraftRequestObject struct {
+	Owner  OwnerPath `json:"owner"`
+	Repo   RepoPath  `json:"repo"`
+	Number Number    `json:"number"`
+	Params GetDraftParams
+}
+
+type GetDraftResponseObject interface {
+	VisitGetDraftResponse(w http.ResponseWriter) error
+}
+
+type GetDraft200JSONResponse Draft
+
+func (response GetDraft200JSONResponse) VisitGetDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDraftdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetDraftdefaultApplicationProblemPlusJSONResponse) VisitGetDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveDraftRequestObject struct {
+	Owner  OwnerPath `json:"owner"`
+	Repo   RepoPath  `json:"repo"`
+	Number Number    `json:"number"`
+	Body   *SaveDraftJSONRequestBody
+}
+
+type SaveDraftResponseObject interface {
+	VisitSaveDraftResponse(w http.ResponseWriter) error
+}
+
+type SaveDraft200JSONResponse Draft
+
+func (response SaveDraft200JSONResponse) VisitSaveDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveDraftdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SaveDraftdefaultApplicationProblemPlusJSONResponse) VisitSaveDraftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetViewedRequestObject struct {
+	Owner  OwnerPath `json:"owner"`
+	Repo   RepoPath  `json:"repo"`
+	Number Number    `json:"number"`
+	Body   *SetViewedJSONRequestBody
+}
+
+type SetViewedResponseObject interface {
+	VisitSetViewedResponse(w http.ResponseWriter) error
+}
+
+type SetViewed200JSONResponse ViewedFiles
+
+func (response SetViewed200JSONResponse) VisitSetViewedResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetVieweddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetVieweddefaultApplicationProblemPlusJSONResponse) VisitSetViewedResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteSessionRequestObject struct {
 }
 
@@ -903,6 +1746,24 @@ type StrictServerInterface interface {
 	// GetMeta The running build.
 	// (GET /meta)
 	GetMeta(ctx context.Context, request GetMetaRequestObject) (GetMetaResponseObject, error)
+	// GetPull A pull request as the review screen's header shows it.
+	// (GET /repos/{owner}/{repo}/pulls/{number})
+	GetPull(ctx context.Context, request GetPullRequestObject) (GetPullResponseObject, error)
+	// ListReviewComments The review comments already on a pull request.
+	// (GET /repos/{owner}/{repo}/pulls/{number}/comments)
+	ListReviewComments(ctx context.Context, request ListReviewCommentsRequestObject) (ListReviewCommentsResponseObject, error)
+	// GetDiff A pull request's changes as a unified diff.
+	// (GET /repos/{owner}/{repo}/pulls/{number}/diff)
+	GetDiff(ctx context.Context, request GetDiffRequestObject) (GetDiffResponseObject, error)
+	// GetDraft The caller's unsent review of one head commit.
+	// (GET /repos/{owner}/{repo}/pulls/{number}/draft)
+	GetDraft(ctx context.Context, request GetDraftRequestObject) (GetDraftResponseObject, error)
+	// SaveDraft Replace the caller's unsent review of one head commit.
+	// (PUT /repos/{owner}/{repo}/pulls/{number}/draft)
+	SaveDraft(ctx context.Context, request SaveDraftRequestObject) (SaveDraftResponseObject, error)
+	// SetViewed Mark a file of one head commit viewed by the caller, or not.
+	// (PUT /repos/{owner}/{repo}/pulls/{number}/viewed)
+	SetViewed(ctx context.Context, request SetViewedRequestObject) (SetViewedResponseObject, error)
 	// DeleteSession Sign out.
 	// (DELETE /session)
 	DeleteSession(ctx context.Context, request DeleteSessionRequestObject) (DeleteSessionResponseObject, error)
@@ -1054,6 +1915,189 @@ func (sh *strictHandler) GetMeta(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// GetPull operation middleware
+func (sh *strictHandler) GetPull(w http.ResponseWriter, r *http.Request, owner OwnerPath, repo RepoPath, number Number) {
+	var request GetPullRequestObject
+
+	request.Owner = owner
+	request.Repo = repo
+	request.Number = number
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPull(ctx, request.(GetPullRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPull")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPullResponseObject); ok {
+		if err := validResponse.VisitGetPullResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListReviewComments operation middleware
+func (sh *strictHandler) ListReviewComments(w http.ResponseWriter, r *http.Request, owner OwnerPath, repo RepoPath, number Number) {
+	var request ListReviewCommentsRequestObject
+
+	request.Owner = owner
+	request.Repo = repo
+	request.Number = number
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListReviewComments(ctx, request.(ListReviewCommentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListReviewComments")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListReviewCommentsResponseObject); ok {
+		if err := validResponse.VisitListReviewCommentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDiff operation middleware
+func (sh *strictHandler) GetDiff(w http.ResponseWriter, r *http.Request, owner OwnerPath, repo RepoPath, number Number) {
+	var request GetDiffRequestObject
+
+	request.Owner = owner
+	request.Repo = repo
+	request.Number = number
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDiff(ctx, request.(GetDiffRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDiff")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDiffResponseObject); ok {
+		if err := validResponse.VisitGetDiffResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDraft operation middleware
+func (sh *strictHandler) GetDraft(w http.ResponseWriter, r *http.Request, owner OwnerPath, repo RepoPath, number Number, params GetDraftParams) {
+	var request GetDraftRequestObject
+
+	request.Owner = owner
+	request.Repo = repo
+	request.Number = number
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDraft(ctx, request.(GetDraftRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDraft")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDraftResponseObject); ok {
+		if err := validResponse.VisitGetDraftResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SaveDraft operation middleware
+func (sh *strictHandler) SaveDraft(w http.ResponseWriter, r *http.Request, owner OwnerPath, repo RepoPath, number Number) {
+	var request SaveDraftRequestObject
+
+	request.Owner = owner
+	request.Repo = repo
+	request.Number = number
+
+	var body SaveDraftJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SaveDraft(ctx, request.(SaveDraftRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SaveDraft")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SaveDraftResponseObject); ok {
+		if err := validResponse.VisitSaveDraftResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetViewed operation middleware
+func (sh *strictHandler) SetViewed(w http.ResponseWriter, r *http.Request, owner OwnerPath, repo RepoPath, number Number) {
+	var request SetViewedRequestObject
+
+	request.Owner = owner
+	request.Repo = repo
+	request.Number = number
+
+	var body SetViewedJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetViewed(ctx, request.(SetViewedRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetViewed")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetViewedResponseObject); ok {
+		if err := validResponse.VisitSetViewedResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // DeleteSession operation middleware
 func (sh *strictHandler) DeleteSession(w http.ResponseWriter, r *http.Request) {
 	var request DeleteSessionRequestObject
@@ -1114,60 +2158,90 @@ func (sh *strictHandler) CreateSession(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"n+7+OwAA//8=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

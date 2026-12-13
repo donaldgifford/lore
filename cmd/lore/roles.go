@@ -32,10 +32,14 @@ func runAPI(args []string, stdout, stderr io.Writer) int {
 		if err != nil {
 			return err
 		}
+		reader := store.NewReader(r.store)
 		srv := api.NewServer(&api.Options{
-			Build:  api.Build{Version: version, Commit: commit, Date: date},
-			Auth:   signIn,
-			Inbox:  service.NewInbox(store.NewReader(r.store), nil),
+			Build: api.Build{Version: version, Commit: commit, Date: date},
+			Auth:  signIn.auth,
+			Inbox: service.NewInbox(reader, nil),
+			Review: service.NewReview(&service.ReviewOptions{
+				Reader: reader, State: store.NewReviews(r.store), Tokens: signIn.tokens, WebBase: signIn.webBase,
+			}),
 			Logger: r.log,
 		})
 		mux.Handle(api.BasePath+"/", srv.Handler())

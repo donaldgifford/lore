@@ -36,16 +36,20 @@ type Options struct {
 	Auth Auth
 	// Inbox answers the inbox operations. Without it they are
 	// unavailable.
-	Inbox  Inbox
+	Inbox Inbox
+	// Review answers the review operations. Without it they are
+	// unavailable.
+	Review Review
 	Logger *slog.Logger
 }
 
 // Server implements the generated strict server interface.
 type Server struct {
-	build Build
-	auth  Auth
-	inbox Inbox
-	log   *slog.Logger
+	build  Build
+	auth   Auth
+	inbox  Inbox
+	review Review
+	log    *slog.Logger
 }
 
 var _ gen.StrictServerInterface = (*Server)(nil)
@@ -56,7 +60,7 @@ func NewServer(opts *Options) *Server {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Server{build: opts.Build, auth: opts.Auth, inbox: opts.Inbox, log: log}
+	return &Server{build: opts.Build, auth: opts.Auth, inbox: opts.Inbox, review: opts.Review, log: log}
 }
 
 // Handler returns the API mounted under BasePath, with the OpenAPI

@@ -110,6 +110,104 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/pulls/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A pull request as the review screen's header shows it. */
+        get: operations["getPull"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A pull request's changes as a unified diff.
+         * @description Read from GitHub with the caller's own token and kept in memory for a few minutes. It is never stored. When GitHub refuses the diff for its size, the answer is put together from the files GitHub lists and marked partial.
+         */
+        get: operations["getDiff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The review comments already on a pull request.
+         * @description Oldest first, each with the file, side and line it was made on and the lines GitHub kept with it.
+         */
+        get: operations["listReviewComments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's unsent review of one head commit.
+         * @description The review body, the line comments and the files marked viewed. Empty for someone who has left nothing.
+         */
+        get: operations["getDraft"];
+        /**
+         * Replace the caller's unsent review of one head commit.
+         * @description Saved as it is typed. Nothing is sent to GitHub. An empty body with no comments removes the draft.
+         */
+        put: operations["saveDraft"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/viewed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Mark a file of one head commit viewed by the caller, or not. */
+        put: operations["setViewed"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -234,6 +332,150 @@ export interface components {
             /** @description Six hex digits, or "" when not known. */
             color: string;
         };
+        /** @description A commit id. */
+        CommitSHA: string;
+        /** @description A pull request as the review screen's header shows it. */
+        Pull: {
+            repository: components["schemas"]["RepositoryRef"];
+            number: number;
+            title: string;
+            /** @description The description, as Markdown. */
+            body: string;
+            author: components["schemas"]["Actor"];
+            /** @description Whether the caller opened it. GitHub does not let an author approve their own pull request. */
+            is_author: boolean;
+            /** @enum {string} */
+            state: "open" | "closed" | "merged";
+            draft: boolean;
+            base_ref: string;
+            base_sha: string;
+            head_ref: string;
+            head_sha: string;
+            /**
+             * Format: date-time
+             * @description When the head was last pushed, when known.
+             */
+            head_changed_at?: string;
+            /**
+             * @description The head commit's check rollup. "none" when there are no checks or they are not known yet.
+             * @enum {string}
+             */
+            checks: "passing" | "failing" | "pending" | "none";
+            /**
+             * @description GitHub's review decision. "none" when the repository asks for no review or it is not known yet.
+             * @enum {string}
+             */
+            review_decision: "approved" | "changes_requested" | "review_required" | "none";
+            labels: components["schemas"]["Label"][];
+            additions: number;
+            deletions: number;
+            changed_files: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            last_activity_at: string;
+            /** @description The pull request on GitHub. */
+            url: string;
+        };
+        /** @description A pull request's changes. */
+        Diff: {
+            base_sha: string;
+            head_sha: string;
+            /** @description A unified diff with one "diff --git" section per file. */
+            patch: string;
+            /** @description GitHub refused the whole diff for its size. The patch was put together from the files it lists, and may lack files and the patches of the largest ones. */
+            partial: boolean;
+            /** @description Changed files a partial diff has no patch for. */
+            omitted: components["schemas"]["OmittedFile"][];
+            /** @description The pull request changes more files than a partial diff lists. */
+            more_files: boolean;
+            /** @description The pull request's changes on GitHub. */
+            url: string;
+        };
+        OmittedFile: {
+            path: string;
+            /** @description GitHub's word for the change, such as added, removed, modified or renamed. */
+            status: string;
+            additions: number;
+            deletions: number;
+        };
+        /**
+         * @description The side of a diff. LEFT is the base and RIGHT the head.
+         * @enum {string}
+         */
+        Side: "LEFT" | "RIGHT";
+        ReviewCommentList: {
+            items: components["schemas"]["ReviewComment"][];
+        };
+        /** @description A comment someone made on a line of the diff. */
+        ReviewComment: {
+            /** Format: int64 */
+            id: number;
+            author: components["schemas"]["Actor"];
+            body: string;
+            path: string;
+            side: components["schemas"]["Side"];
+            /** @description The line in the current diff. Absent when the line is no longer part of it. */
+            line?: number;
+            /** @description The first line of a comment on several. */
+            start_line?: number;
+            start_side?: components["schemas"]["Side"];
+            /** @description The line the comment was made on, in the diff of commit_sha. */
+            original_line?: number;
+            /** @description The commit the comment was made on. */
+            commit_sha: string;
+            /**
+             * Format: int64
+             * @description The comment this one answers. Absent on the first of a conversation.
+             */
+            in_reply_to_id?: number;
+            /** @description The lines of the diff GitHub kept with the comment. */
+            diff_hunk: string;
+            /** @description The line is no longer part of the diff. */
+            outdated: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description A line comment that has not been sent. */
+        DraftComment: {
+            /** @description The client's own id for the comment, stable while it is edited. */
+            id: string;
+            path: string;
+            side: components["schemas"]["Side"];
+            line: number;
+            start_line?: number;
+            start_side?: components["schemas"]["Side"];
+            body: string;
+        };
+        DraftInput: {
+            head_sha: components["schemas"]["CommitSHA"];
+            body: string;
+            comments: components["schemas"]["DraftComment"][];
+        };
+        /** @description What the caller has left on one head commit without sending it. */
+        Draft: {
+            head_sha: string;
+            body: string;
+            comments: components["schemas"]["DraftComment"][];
+            /** @description The files marked viewed, sorted. */
+            viewed: string[];
+            /**
+             * Format: date-time
+             * @description When the draft was last saved. Absent when there is none.
+             */
+            updated_at?: string;
+        };
+        ViewedInput: {
+            head_sha: components["schemas"]["CommitSHA"];
+            path: string;
+            viewed: boolean;
+        };
+        ViewedFiles: {
+            head_sha: string;
+            viewed: string[];
+        };
         /** @description RFC 9457 problem details. */
         Problem: {
             /** @description A URI reference identifying the problem type. "about:blank" when only the status applies. */
@@ -264,6 +506,12 @@ export interface components {
         };
     };
     parameters: {
+        /** @description The account that owns the repository. */
+        OwnerPath: string;
+        /** @description The repository's name. */
+        RepoPath: string;
+        /** @description The pull request's number. */
+        Number: number;
         /** @description Narrow to repositories of this account (a person or an organisation). */
         Owner: string;
         /** @description Narrow to the repository of this name. Meant to be used with owner. */
@@ -421,6 +669,185 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InboxPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getPull: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The account that owns the repository. */
+                owner: components["parameters"]["OwnerPath"];
+                /** @description The repository's name. */
+                repo: components["parameters"]["RepoPath"];
+                /** @description The pull request's number. */
+                number: components["parameters"]["Number"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pull request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Pull"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getDiff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The account that owns the repository. */
+                owner: components["parameters"]["OwnerPath"];
+                /** @description The repository's name. */
+                repo: components["parameters"]["RepoPath"];
+                /** @description The pull request's number. */
+                number: components["parameters"]["Number"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The diff. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Diff"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listReviewComments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The account that owns the repository. */
+                owner: components["parameters"]["OwnerPath"];
+                /** @description The repository's name. */
+                repo: components["parameters"]["RepoPath"];
+                /** @description The pull request's number. */
+                number: components["parameters"]["Number"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The comments. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewCommentList"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getDraft: {
+        parameters: {
+            query: {
+                /** @description The head commit the review is of. */
+                head_sha: components["schemas"]["CommitSHA"];
+            };
+            header?: never;
+            path: {
+                /** @description The account that owns the repository. */
+                owner: components["parameters"]["OwnerPath"];
+                /** @description The repository's name. */
+                repo: components["parameters"]["RepoPath"];
+                /** @description The pull request's number. */
+                number: components["parameters"]["Number"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The draft. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Draft"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    saveDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The account that owns the repository. */
+                owner: components["parameters"]["OwnerPath"];
+                /** @description The repository's name. */
+                repo: components["parameters"]["RepoPath"];
+                /** @description The pull request's number. */
+                number: components["parameters"]["Number"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftInput"];
+            };
+        };
+        responses: {
+            /** @description The draft as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Draft"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setViewed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The account that owns the repository. */
+                owner: components["parameters"]["OwnerPath"];
+                /** @description The repository's name. */
+                repo: components["parameters"]["RepoPath"];
+                /** @description The pull request's number. */
+                number: components["parameters"]["Number"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ViewedInput"];
+            };
+        };
+        responses: {
+            /** @description The files the caller has marked viewed at that commit. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ViewedFiles"];
                 };
             };
             default: components["responses"]["Error"];

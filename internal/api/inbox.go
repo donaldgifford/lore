@@ -19,21 +19,40 @@ type Inbox interface {
 }
 
 // GitHub's computed answers, as the projections keep them, and what the
-// API calls them.
+// API calls them. Anything else, an answer not yet known included, is
+// "none".
 var (
-	checksOf = map[string]gen.InboxRowChecks{
-		"SUCCESS":  gen.InboxRowChecksPassing,
-		"FAILURE":  gen.InboxRowChecksFailing,
-		"ERROR":    gen.InboxRowChecksFailing,
-		"PENDING":  gen.InboxRowChecksPending,
-		"EXPECTED": gen.InboxRowChecksPending,
+	checksOf = map[string]string{
+		"SUCCESS":  "passing",
+		"FAILURE":  "failing",
+		"ERROR":    "failing",
+		"PENDING":  "pending",
+		"EXPECTED": "pending",
 	}
-	decisionOf = map[string]gen.InboxRowReviewDecision{
-		"APPROVED":          gen.InboxRowReviewDecisionApproved,
-		"CHANGES_REQUESTED": gen.InboxRowReviewDecisionChangesRequested,
-		"REVIEW_REQUIRED":   gen.InboxRowReviewDecisionReviewRequired,
+	decisionOf = map[string]string{
+		"APPROVED":          "approved",
+		"CHANGES_REQUESTED": "changes_requested",
+		"REVIEW_REQUIRED":   "review_required",
 	}
 )
+
+const none = "none"
+
+// checks is the API's word for a check rollup state.
+func checks(state string) string {
+	if c, ok := checksOf[state]; ok {
+		return c
+	}
+	return none
+}
+
+// decision is the API's word for a review decision.
+func decision(d string) string {
+	if c, ok := decisionOf[d]; ok {
+		return c
+	}
+	return none
+}
 
 // val is what an optional parameter holds, or the zero value.
 func val[T any](p *T) T {
@@ -116,16 +135,10 @@ func inboxRow(r *service.Row) gen.InboxRow {
 		Number:     r.Number, Title: r.Title,
 		Author: gen.Actor{Login: r.AuthorLogin, Bot: r.AuthorIsBot},
 		State:  gen.InboxRowState(r.State), Draft: r.Draft,
-		Checks: gen.InboxRowChecksNone, ReviewDecision: gen.InboxRowReviewDecisionNone,
+		Checks: gen.InboxRowChecks(checks(r.ChecksState)), ReviewDecision: gen.InboxRowReviewDecision(decision(r.ReviewDecision)),
 		Labels:    make([]gen.Label, 0, len(r.Labels)),
 		Additions: r.Additions, Deletions: r.Deletions, ChangedFiles: r.ChangedFiles,
 		HeadSha: r.HeadSHA, LastActivityAt: r.UpdatedAt.UTC(), Reason: r.Reason,
-	}
-	if c, ok := checksOf[r.ChecksState]; ok {
-		row.Checks = c
-	}
-	if d, ok := decisionOf[r.ReviewDecision]; ok {
-		row.ReviewDecision = d
 	}
 	for _, l := range r.Labels {
 		row.Labels = append(row.Labels, gen.Label{Name: l.Name, Color: l.Color})
