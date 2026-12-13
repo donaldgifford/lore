@@ -7,7 +7,7 @@ import userEvent from "@testing-library/user-event";
 
 import { AppHarness, appRouter } from "../../testing/app";
 import { fakeApi, type FakeApiOptions } from "../../testing/api";
-import { PULLS } from "../mock/data";
+import { PULLS } from "../../testing/fixtures";
 import { VIEWS } from "./views";
 
 withDOM(cleanup);

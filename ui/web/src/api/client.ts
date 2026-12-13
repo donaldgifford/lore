@@ -13,11 +13,17 @@ export type Send = (request: Request) => Promise<Response>;
 
 let send: Send = (request) => fetch(request);
 
+const newClient = () => createClient<paths>({ baseUrl: "/api/v1", fetch: (request) => send(request) });
+
+// api is the client. It is a binding that setApiFetch replaces: the
+// client keeps the Request class of the window it was made in, and each
+// test file has a window of its own.
+export let api = newClient();
+
 export function setApiFetch(f: Send): void {
   send = f;
+  api = newClient();
 }
-
-export const api = createClient<paths>({ baseUrl: "/api/v1", fetch: (request) => send(request) });
 
 // toApiError reads a failed call's body as an RFC 9457 problem, falling
 // back to the status when it is not one.

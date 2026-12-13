@@ -1,11 +1,12 @@
-// Fixture data for the mockup. The shapes here are a first guess at what
-// the API returns for the inbox and the review screen; nothing is fetched.
+// Fixture pull requests for the tests and the screenshots: the ones the
+// mockup was drawn from. testing/api.ts answers the API's operations
+// with them.
 import { patches } from "./patches.gen";
 
 export const ME = "donaldgifford";
 
-export { type View, type ViewId, VIEWS } from "../views/views";
-import type { ViewId } from "../views/views";
+export { type View, type ViewId, VIEWS } from "../src/views/views";
+import type { ViewId } from "../src/views/views";
 
 export type Checks = "passing" | "failing" | "pending";
 export type ReviewDecision = "approved" | "changes_requested" | "review_required";

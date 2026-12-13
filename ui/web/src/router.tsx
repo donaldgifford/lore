@@ -1,9 +1,9 @@
-import { createRootRoute, createRoute, createRouter, Outlet } from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Outlet } from "@tanstack/react-router";
 
 import { NotFound, RouteError } from "./shell/errors";
 import { Shell } from "./shell/Shell";
 import { InboxView, parseInboxSearch } from "./views/inbox";
-import { parseReviewSearch, ReviewView } from "./views/review";
+import { parseReviewSearch } from "./views/review-search";
 import { parseSignedOutSearch, SignedOutView } from "./views/signed-out";
 
 const rootRoute = createRootRoute({ component: Outlet });
@@ -17,7 +17,14 @@ const shellRoute = createRoute({
 });
 
 const inboxRoute = createRoute({ getParentRoute: () => shellRoute, path: "/", validateSearch: parseInboxSearch, component: InboxView });
-const reviewRoute = createRoute({ getParentRoute: () => shellRoute, path: "/review", validateSearch: parseReviewSearch, component: ReviewView });
+// The review screen brings the diff library with it, so it is loaded when
+// someone opens it and stays out of the bundle the inbox needs.
+const reviewRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "/review",
+  validateSearch: parseReviewSearch,
+  component: lazyRouteComponent(() => import("./views/review"), "ReviewView"),
+});
 
 // Outside the shell: the shell asks who is signed in, and this page is
 // for when nobody is.

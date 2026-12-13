@@ -25,12 +25,10 @@ describe("the shell", () => {
     expect(getByText("review · history")).toBeTruthy();
   });
 
-  test("only the review screen still says its data is invented", async () => {
-    const inbox = mount();
-    await inbox.findByRole("navigation", { name: "Primary" });
-    expect(inbox.queryByText("fixture data")).toBeNull();
-    inbox.unmount();
-    expect(await mount("/review?view=needs-review").findByText("fixture data")).toBeTruthy();
+  test("no screen says its data is invented any more", async () => {
+    const review = mount("/review?view=needs-review");
+    await review.findByRole("navigation", { name: "Primary" });
+    expect(review.queryByText("fixture data")).toBeNull();
   });
 
   test("an unknown path is not found, inside the frame", async () => {

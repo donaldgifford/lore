@@ -3,7 +3,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 
 import { setApiFetch } from "../src/api/client";
-import { MockStore } from "../src/mock/store";
 import { routeTree } from "../src/router";
 import { type Me, SessionProvider, type SessionSource } from "../src/session";
 import { type FakeApi, fakeApi } from "./api";
@@ -41,9 +40,7 @@ export function AppHarness({ router, session = signedIn(), api }: HarnessProps) 
     <QueryClientProvider client={client}>
       <TimeZoneProvider storageKey="lore.test.zone">
         <SessionProvider source={session}>
-          <MockStore>
-            <RouterProvider router={router} />
-          </MockStore>
+          <RouterProvider router={router} />
         </SessionProvider>
       </TimeZoneProvider>
     </QueryClientProvider>

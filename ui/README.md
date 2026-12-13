@@ -6,24 +6,33 @@ The toolchain, the gates and the shell composition follow boop's `ui/`;
 the look and the components come from the package, and the app defines
 no colour tokens of its own.
 
-This is a mockup, not the app: the BFF serves the build and its health
-endpoints, and the SPA shows an inbox and a review screen over fixture
-data (`web/src/mock/`), with every action held in memory. Sign-in, the
-session, the `/api` proxy and the API client are not here yet. The top
-bar says "fixture data" on every page.
+The BFF signs people in, keeps the session and proxies `/api` to the
+lore API; the SPA reads everything it shows from that API. Nothing is
+sent to GitHub yet: a review is kept as a draft, and submitting it is
+the next phase.
 
 - **Inbox** (`/`): the named views with counts, and each pull request
   with why it is in its view. `j`/`k` move, `x` selects, Enter opens the
   row or the selection for review, `[`/`]` change view.
-- **Review** (`/review`): walks a queue. Diffs render with
+- **Review** (`/review`): walks a queue, a view or an explicit list
+  (`only=`), resolved once when the screen opens. Diffs render with
   [`@pierre/diffs`](https://diffs.com/docs), themed from the design
-  system's tokens; existing comment threads and draft comments sit on
-  their lines. `j`/`k` next and previous pull request, `n`/`p` file, `v`
-  viewed, `c` comment on the selected lines, `a` twice to approve, `r`
-  request changes, `s` stacked or split, `?` the list.
+  system's tokens and following the page's light or dark; existing
+  conversations and draft comments sit on their lines. The summary, the
+  line comments and the viewed marks are saved as they change, per head
+  commit. `j`/`k` next and previous pull request, `n`/`p` file, `v`
+  viewed, `c` comment on the selected lines, `s` stacked or split, `?`
+  the list. The next pull request's header and diff are fetched while
+  the current one is read.
 
-The fixture diffs are real ones from public pull requests in
-`donaldgifford/boop` (`web/src/mock/patches.gen.ts`); the people, the
+The review screen is its own chunk, loaded when it is opened: the diff
+library is not in the script the page starts with (`check:dist` fails if
+it gets there). Diffs highlight in a pool of web workers, built by Vite
+as a separate file and loaded from the page's own origin, and only the
+lines near the viewport are rendered.
+
+The tests' fixture diffs are real ones from public pull requests in
+`donaldgifford/boop` (`web/testing/patches.gen.ts`); the people, the
 other repositories and the inbox state are invented.
 
 ```text
@@ -35,10 +44,13 @@ ui/
     src/api/      the generated types, the client, TanStack Query hooks
     src/views/    pages: inbox, review, signed-out; views.ts names the inbox's views
     src/session.tsx  who is signed in: the gate the shell renders under
-    src/components/  badges, the @pierre/diffs wrapper and its theme
-    src/mock/     fixture pull requests, patches and the in-memory store
-    testing/      per-file DOM, the app harness, and the fixtures as the API answers (api.ts)
-  scripts/    gates: check-dist (CSP-clean build), check-tokens (design-system colours only)
+    src/review/   the review screen's parts: the queue, the draft editor, comment threads
+    src/components/  badges, the @pierre/diffs wrapper: its theme, workers and scroller
+    testing/      per-file DOM, the app harness, the fixture pull requests and
+                  patches, and the fixtures as the API answers (api.ts)
+  scripts/    gates: check-dist (CSP-clean build, diff library out of the entry
+              script), check-tokens (design-system colours only);
+              fixtures-server (the built SPA against the fixtures, for a look by hand)
 ```
 
 ## Commands

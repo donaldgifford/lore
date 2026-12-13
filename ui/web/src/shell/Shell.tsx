@@ -1,7 +1,6 @@
 import { EmptyState } from "@donaldgifford/design-system/blocks/empty-state";
 import { TimeZoneToggle } from "@donaldgifford/design-system/blocks/time";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage } from "@donaldgifford/design-system/components/breadcrumb";
-import { Badge } from "@donaldgifford/design-system/components/badge";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -161,13 +160,7 @@ function AppTopBar() {
           </Breadcrumb>
         </>
       }
-      end={
-        <>
-          {/* The review screen still shows the mockup's invented data. */}
-          {pathname === "/review" ? <Badge variant="warning">fixture data</Badge> : null}
-          <TimeZoneToggle />
-        </>
-      }
+      end={<TimeZoneToggle />}
     />
   );
 }
