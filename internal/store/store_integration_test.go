@@ -429,8 +429,10 @@ func everything() []store.Event {
 		event("team:members:again", 32, &store.TeamMembersSet{Team: team, Members: []store.User{bob, bot}}),
 		event("team:gone", 33, &store.TeamUpserted{Team: store.Team{ID: 502, OwnerID: org.ID, Slug: "old"}}),
 		event("team:gone:deleted", 34, &store.TeamDeleted{ID: 502}),
-		event("noted", 35, &store.Noted{Event: "issues", Action: "opened", RepoID: publicRepoID, Number: 40,
-			Payload: []byte(`{"action":"opened"}`)}),
+		event("noted", 35, &store.Noted{
+			Event: "issues", Action: "opened", RepoID: publicRepoID, Number: 40,
+			Payload: []byte(`{"action":"opened"}`),
+		}),
 		event("repo:third", 36, &store.RepoUpserted{Repo: repo(103, "old", false, true)}),
 		event("sync:third", 37, synced(103, 1, 37, "t1", "SUCCESS")),
 		event("comment:third", 38, comment(950, 103, 1, "soon gone", 38)),

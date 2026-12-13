@@ -40,7 +40,7 @@ func TestReaderTakesARepoSet(t *testing.T) {
 // subselects needs seven filters, not one.
 func TestReadQueriesFilterOnTheSet(t *testing.T) {
 	name := regexp.MustCompile(`(?m)^-- name: (\w+) `)
-	for _, file := range []string{"queries/read.sql", "queries/inbox.sql"} {
+	for _, file := range []string{"queries/read.sql", "queries/inbox.sql", "queries/review.sql"} {
 		raw, err := os.ReadFile(file)
 		if err != nil {
 			t.Fatal(err)
