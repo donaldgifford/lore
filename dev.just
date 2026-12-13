@@ -51,17 +51,27 @@ dev-worker:
         TEMPORAL_ADDRESS=127.0.0.1:${LORE_DEV_TEMPORAL_PORT:-7233} TEMPORAL_NAMESPACE=lore \
         go run ./cmd/lore worker --config {{ dev_config }}
 
+# With `just ui-dev` beside it the app is http://localhost:5173
+# (LORE_DEV_PUBLIC_URL to move it).
+# Run the UI's BFF from source on :3000 against dev-api
+[group('dev')]
+dev-ui: dev-store-secrets
+    @cd ui && PORT=3000 API_UPSTREAM=http://127.0.0.1:8080 PUBLIC_URL="${LORE_DEV_PUBLIC_URL:-http://localhost:5173}" \
+        GITHUB_CLIENT_ID="$(sed -n 's/^ *client_id *= *"\(.*\)"$/\1/p' ../{{ dev_config }})" \
+        UI_SESSION_KEYS="$(cat ../dev/secrets/ui/session-key)" bun run dev:server
+
 # Write the local Postgres DSN files the config names (not secret: each
 # role's password is its name, see dev/postgres/roles.sql), and make the
-# key that seals tokens locally if there is none
+# keys that seal tokens and the UI's cookies locally if there are none
 [group('dev')]
 dev-store-secrets:
     @mkdir -p dev/secrets/store
     @printf 'postgres://lore_owner:lore_owner@127.0.0.1:%s/lore?sslmode=disable\n' "${LORE_DEV_PG_PORT:-5433}" > dev/secrets/store/migrator-dsn
     @printf 'postgres://lore_writer:lore_writer@127.0.0.1:%s/lore?sslmode=disable\n' "${LORE_DEV_PG_PORT:-5433}" > dev/secrets/store/writer-dsn
     @printf 'postgres://lore_api:lore_api@127.0.0.1:%s/lore?sslmode=disable\n' "${LORE_DEV_PG_PORT:-5433}" > dev/secrets/store/api-dsn
-    @mkdir -p dev/secrets/tokens
+    @mkdir -p dev/secrets/tokens dev/secrets/ui
     @test -s dev/secrets/tokens/key || (umask 077 && openssl rand -base64 32 > dev/secrets/tokens/key)
+    @test -s dev/secrets/ui/session-key || (umask 077 && openssl rand -base64 48 > dev/secrets/ui/session-key)
 
 # Apply the store schema to the local Postgres
 [group('dev')]
