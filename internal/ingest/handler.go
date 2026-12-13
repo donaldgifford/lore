@@ -198,6 +198,7 @@ func (h *Handler) record(ctx context.Context, meta *Meta, payload []byte) (statu
 		ReceivedAt:     meta.ReceivedAt,
 		Payload:        payload,
 		Outbox:         tr.Outbox,
+		Access:         tr.Access,
 	}
 	events := tr.Events
 	if terr != nil {
@@ -206,6 +207,8 @@ func (h *Handler) record(ctx context.Context, meta *Meta, payload []byte) (statu
 		h.log.WarnContext(ctx, "delivery not understood",
 			"delivery_id", observability.LogSafe(meta.GUID), "event", meta.Event, "error", terr)
 		d.Error, d.Outbox, events = terr.Error(), nil, nil
+		// d.Access stands: it errs towards reading a listing again, and
+		// a revocation must not wait on the rest of the payload.
 	}
 
 	res, err := h.store.AppendDelivery(ctx, &d, events...)
@@ -218,7 +221,7 @@ func (h *Handler) record(ctx context.Context, meta *Meta, payload []byte) (statu
 		return http.StatusAccepted, OutcomeDuplicate
 	case terr != nil:
 		return http.StatusAccepted, OutcomeInvalid
-	case len(events) == 0 && len(d.Outbox) == 0:
+	case len(events) == 0 && len(d.Outbox) == 0 && d.Access.IsZero():
 		return http.StatusAccepted, OutcomeIgnored
 	}
 

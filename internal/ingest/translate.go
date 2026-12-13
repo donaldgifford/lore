@@ -34,6 +34,8 @@ type Translation struct {
 	Events         []store.Event
 	// Outbox is work that belongs to none of the events.
 	Outbox []store.OutboxItem
+	// Access is what the delivery does to what people may see.
+	Access store.AccessEffect
 }
 
 // Translator turns webhook payloads into store events. It reads lore.hcl
@@ -99,10 +101,10 @@ var handlers = map[string]func(*delivery) error{
 	eventInstallationRepos:       (*delivery).reconcile,
 	eventRepository:              (*delivery).repository,
 	eventTeam:                    (*delivery).team,
-	"membership":                 (*delivery).membership,
-	"member":                     (*delivery).note,
-	"team_add":                   (*delivery).note,
-	"organization":               (*delivery).note,
+	eventMembership:              (*delivery).membership,
+	eventMember:                  (*delivery).note,
+	eventTeamAdd:                 (*delivery).note,
+	eventOrganization:            (*delivery).note,
 }
 
 // threadEvents are the events about a thread, which lore takes only from
@@ -135,6 +137,8 @@ func (t *Translator) Translate(meta *Meta, body []byte) (Translation, error) {
 	if d.env.Repository != nil {
 		d.out.RepoID = d.env.Repository.ID
 	}
+
+	d.out.Access = d.access()
 
 	handle, ok := handlers[meta.Event]
 	if !ok {
@@ -578,7 +582,7 @@ func (d *delivery) membership() error {
 	d.add(&store.TeamMemberChanged{
 		Team:    p.Team.Store(d.env.Organization.ID),
 		Member:  *member,
-		Removed: d.env.Action == "removed",
+		Removed: d.env.Action == actionRemoved,
 	})
 	return nil
 }
