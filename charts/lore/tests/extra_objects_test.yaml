@@ -1,0 +1,33 @@
+---
+suite: extra objects
+templates:
+  - templates/extra-objects.yaml
+tests:
+  - it: renders nothing by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders an object and a template string, with the release in scope
+    set:
+      extraObjects:
+        - apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: "{{ .Release.Name }}-extra"
+        - |
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: {{ .Release.Name }}-text
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-extra
+        documentIndex: 0
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-text
+        documentIndex: 1

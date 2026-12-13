@@ -1,0 +1,118 @@
+---
+suite: lore.hcl
+templates:
+  - templates/config.yaml
+values:
+  - values/minimal.yaml
+tests:
+  - it: renders lore.hcl into a ConfigMap
+    asserts:
+      - isKind:
+          of: ConfigMap
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-lore-config
+      - matchRegex:
+          path: data["lore.hcl"]
+          pattern: 'app "home" \{\n  app_id = 123456\n  client_id = "Iv23liExampleClientId"\n'
+
+  - it: names the files the chart mounts, not values
+    asserts:
+      - matchRegex:
+          path: data["lore.hcl"]
+          pattern: 'private_key_file    = "/etc/lore/secrets/app/home/private-key.pem"'
+      - matchRegex:
+          path: data["lore.hcl"]
+          pattern: 'client_secret_file  = "/etc/lore/secrets/app/home/client-secret"'
+      - matchRegex:
+          path: data["lore.hcl"]
+          pattern: 'webhook_secret_file = "/etc/lore/secrets/app/home/webhook-secret"'
+      - matchRegex:
+          path: data["lore.hcl"]
+          pattern: 'api_dsn_file      = "/etc/lore/secrets/store/api-dsn"'
+      - matchRegex:
+          path: data["lore.hcl"]
+          pattern: 'token_file = "/etc/lore/secrets/openbao/token"'
+
+  - it: leaves out blocks and attributes that are not set
+    asserts:
+      - notMatchRegex:
+          path: data["lore.hcl"]
+          pattern: 'sync \{|visibility \{|retention \{|signin \{|review_footer|endpoint|exclude'
+
+  - it: renders the optional blocks, keeping false
+    set:
+      lore.scopes.donaldgifford.forks: false
+      lore.scopes.donaldgifford.exclude: ["scratch*"]
+      lore.sync.debounce: 5s
+      lore.sync.commentBodies: false
+      lore.visibility.maxAge: 10m
+      lore.retention.deliveries: 720h
+      lore.signin.orgs: [some-org]
+      lore.signin.sessionTTL: 168h
+    asserts:
+      - matchRegex:
+          path: data["lore.hcl"]
+          pattern: '  exclude = \["scratch\*"\]\n  forks = false\n'
+      - matchRegex:
+          path: data["lore.hcl"]
+          pattern: 'sync \{\n  comment_bodies = false\n  debounce = "5s"\n\}'
+      - matchRegex:
+          path: data["lore.hcl"]
+          pattern: 'visibility \{\n  max_age = "10m"\n\}'
+      - matchRegex:
+          path: data["lore.hcl"]
+          pattern: 'retention \{\n  deliveries = "720h"\n\}'
+      - matchRegex:
+          path: data["lore.hcl"]
+          pattern: 'signin \{\n  orgs = \["some-org"\]\n  session_ttl = "168h"\n\}'
+
+  - it: makes lore read only
+    set:
+      lore.actions.enabled: false
+    asserts:
+      - matchRegex:
+          path: data["lore.hcl"]
+          pattern: 'actions \{\n  enabled = false\n\}'
+
+  - it: keeps an empty review footer, which adds none
+    set:
+      lore.actions.reviewFooter: ""
+    asserts:
+      - matchRegex:
+          path: data["lore.hcl"]
+          pattern: 'review_footer = ""'
+
+  - it: escapes template syntax in a value
+    set:
+      lore.actions.reviewFooter: "via ${lore}"
+    asserts:
+      - matchRegex:
+          path: data["lore.hcl"]
+          pattern: 'review_footer = "via \$\$\{lore\}"'
+
+  - it: seals tokens with a key file in a local cluster
+    set:
+      lore.tokens.transit.address: ""
+      lore.tokens.keySecret.name: lore-dev
+    asserts:
+      - matchRegex:
+          path: data["lore.hcl"]
+          pattern: 'tokens \{\n  key_file = "/etc/lore/secrets/tokens/key"\n\}'
+
+  - it: reads the OpenBao token from a file something else provides
+    set:
+      lore.tokens.transit.tokenSecret.name: ""
+      lore.tokens.transit.tokenFile: /var/run/secrets/openbao/token
+      lore.tokens.transit.mount: kv-transit
+      lore.tokens.transit.caSecret.name: openbao-ca
+    asserts:
+      - matchRegex:
+          path: data["lore.hcl"]
+          pattern: 'mount = "kv-transit"'
+      - matchRegex:
+          path: data["lore.hcl"]
+          pattern: 'token_file = "/var/run/secrets/openbao/token"'
+      - matchRegex:
+          path: data["lore.hcl"]
+          pattern: 'ca_file    = "/etc/lore/secrets/openbao-ca/ca.crt"'

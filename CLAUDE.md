@@ -79,6 +79,13 @@ mise.toml                 # pinned toolchain: go, golangci-lint, helm, ct, k3d, 
 
 The chart manages the container environment — the service must honor:
 
+- The chart is one Deployment per role (`api`, `ingest`, `worker`) from
+  one image, the UI's Deployment, and a `migrate` hook Job. It does not
+  render without values (`charts/lore/tests/values/minimal.yaml` is the
+  least); `helm lint` runs with `ci/ci-values.yaml`.
+- `lore.hcl` is rendered from the `lore` values into a ConfigMap. Every
+  secret is a key of an existing Secret, mounted as a file under
+  `/etc/lore/secrets` into the roles that read it and no other.
 - `LISTEN_ADDR` / `METRICS_ADDR` / `LOG_LEVEL` (from `config.*` values)
   and `POD_NAME` (injected from the pod spec).
 - `LORE_CONFIG` names the config file, `lore.hcl` (default

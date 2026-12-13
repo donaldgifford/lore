@@ -1,0 +1,28 @@
+---
+# The least a release needs: one App, the store's Secret, Temporal, what
+# seals tokens, and the UI's origin and keys.
+lore:
+  apps:
+    home:
+      appId: 123456
+      clientId: Iv23liExampleClientId
+      existingSecret: lore-app
+  scopes:
+    donaldgifford:
+      app: home
+      include: ["*"]
+  admins:
+    logins: [donaldgifford]
+  tokens:
+    transit:
+      address: https://openbao.example.com:8200
+      key: lore-tokens
+      tokenSecret:
+        name: lore-openbao
+store:
+  existingSecret: lore-store
+temporal:
+  address: temporal-frontend.temporal.svc:7233
+ui:
+  publicURL: https://lore.example.com
+  existingSecret: lore-ui

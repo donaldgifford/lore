@@ -28,7 +28,7 @@ spec:
         {{- if $ruEnabled }}
         - alert: DeploymentReplicasUnavailable
           expr: >-
-            kube_deployment_status_replicas_unavailable{namespace="{{ .Release.Namespace }}",deployment="{{ include "lore.fullname" . }}"}
+            kube_deployment_status_replicas_unavailable{namespace="{{ .Release.Namespace }}",deployment=~"{{ include "lore.fullname" . }}-(api|ingest|worker|ui)"}
             > {{ $ruThreshold }}
           for: {{ $ru.for | default "10m" }}
           labels:
@@ -36,7 +36,7 @@ spec:
           annotations:
             summary: {{ include "lore.name" . }} has unavailable replicas
             description: >-
-              Deployment {{ include "lore.fullname" . }} in namespace
+              Deployment {{ "{{ $labels.deployment }}" }} in namespace
               {{ .Release.Namespace }} has had more than {{ $ruThreshold }}
               unavailable replica(s) for {{ $ru.for | default "10m" }}.
         {{- end }}
@@ -46,7 +46,7 @@ spec:
         {{- if $crEnabled }}
         - alert: ContainerRestarting
           expr: >-
-            increase(kube_pod_container_status_restarts_total{namespace="{{ .Release.Namespace }}",container="{{ .Chart.Name }}"}[15m])
+            increase(kube_pod_container_status_restarts_total{namespace="{{ .Release.Namespace }}",container=~"api|ingest|worker|ui",pod=~"{{ include "lore.fullname" . }}-.*"}[15m])
             > {{ $crThreshold }}
           for: {{ $cr.for | default "0m" }}
           labels:
@@ -54,7 +54,8 @@ spec:
           annotations:
             summary: {{ include "lore.name" . }} container is restarting
             description: >-
-              Container {{ .Chart.Name }} in namespace {{ .Release.Namespace }}
+              Container {{ "{{ $labels.container }}" }} of pod
+              {{ "{{ $labels.pod }}" }} in namespace {{ .Release.Namespace }}
               restarted more than {{ $crThreshold }} times in the last 15
               minutes.
         {{- end }}

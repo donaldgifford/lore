@@ -1,0 +1,3 @@
+# The worker role: the Temporal worker, the only holder of the App's
+# private key. Its Service exists for the metrics port.
+{{ include "lore.role.workload" (list . "worker") }}

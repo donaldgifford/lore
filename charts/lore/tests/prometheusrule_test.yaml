@@ -32,7 +32,7 @@ tests:
     asserts:
       - matchRegex:
           path: spec.groups[0].rules[0].expr
-          pattern: deployment="RELEASE-NAME-lore"
+          pattern: 'deployment=~"RELEASE-NAME-lore-\(api\|ingest\|worker\|ui\)"'
 
   - it: defaults severities to warning
     set:

@@ -1,0 +1,384 @@
+---
+suite: api role
+templates:
+  - templates/api.yaml
+values:
+  - values/minimal.yaml
+tests:
+  - it: renders a Deployment and a Service that select only this role
+    asserts:
+      - hasDocuments:
+          count: 2
+      - isKind:
+          of: Deployment
+        documentSelector:
+          path: kind
+          value: Deployment
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-lore-api
+      - equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/component"]
+          value: api
+        documentSelector:
+          path: kind
+          value: Deployment
+      - equal:
+          path: spec.selector["app.kubernetes.io/component"]
+          value: api
+        documentSelector:
+          path: kind
+          value: Service
+
+  - it: runs the one image as this role
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/donaldgifford/lore:0.0.0-dev
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: [api]
+      - notExists:
+          path: spec.template.spec.containers[0].command
+
+  - it: honors image.tag and api.replicaCount
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      image.tag: v1.2.3
+      api.replicaCount: 2
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/donaldgifford/lore:v1.2.3
+      - equal:
+          path: spec.replicas
+          value: 2
+
+  - it: sets the chart-managed environment
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LISTEN_ADDR
+            value: ":8080"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: METRICS_ADDR
+            value: ":9090"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LOG_LEVEL
+            value: info
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POD_NAME
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.name
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: LORE_CONFIG
+            value: /etc/lore/lore.hcl
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TEMPORAL_ADDRESS
+            value: temporal-frontend.temporal.svc:7233
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TEMPORAL_NAMESPACE
+            value: lore
+
+  - it: mounts lore.hcl and rolls when it changes
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: config
+            mountPath: /etc/lore/lore.hcl
+            subPath: lore.hcl
+            readOnly: true
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: config
+            configMap:
+              name: RELEASE-NAME-lore-config
+      - matchRegex:
+          path: spec.template.metadata.annotations["checksum/config"]
+          pattern: "^[0-9a-f]{64}$"
+
+  - it: mounts only the secret files this role reads
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: store-dsn
+            secret:
+              secretName: lore-store
+              defaultMode: 288
+              items:
+                - key: api-dsn
+                  path: api-dsn
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: app-0
+            secret:
+              secretName: lore-app
+              defaultMode: 288
+              items:
+                - key: client-secret
+                  path: client-secret
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: app-0
+            mountPath: /etc/lore/secrets/app/home
+            readOnly: true
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: store-dsn
+            mountPath: /etc/lore/secrets/store
+            readOnly: true
+
+  - it: reads the Secret's keys under the names it is given
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      lore.apps.home.keys.clientSecret: custom-key
+      store.keys.api: custom-dsn
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: app-0
+            secret:
+              secretName: lore-app
+              defaultMode: 288
+              items:
+                - key: custom-key
+                  path: client-secret
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: store-dsn
+            secret:
+              secretName: lore-store
+              defaultMode: 288
+              items:
+                - key: custom-dsn
+                  path: api-dsn
+
+  - it: mounts no ServiceAccount token and runs locked down
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - equal:
+          path: spec.template.spec.securityContext.fsGroup
+          value: 65532
+
+  - it: configures Temporal's TLS and OIDC from Secrets
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      temporal.tls.caSecret: temporal-ca
+      temporal.tls.serverName: temporal.example.com
+      temporal.oidc.tokenURL: https://idp.example.com/token
+      temporal.oidc.clientId: lore
+      temporal.oidc.existingSecret: lore-temporal
+      temporal.oidc.scopes: [temporal, openid]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TEMPORAL_TLS_CA_PATH
+            value: /etc/lore/temporal-ca/ca.crt
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TEMPORAL_TLS_SERVER_NAME
+            value: temporal.example.com
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TEMPORAL_OIDC_CLIENT_SECRET_PATH
+            value: /etc/lore/temporal-oidc/client-secret
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: TEMPORAL_OIDC_SCOPES
+            value: temporal openid
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: temporal-oidc
+            secret:
+              secretName: lore-temporal
+              defaultMode: 288
+              items:
+                - key: client-secret
+                  path: client-secret
+
+  - it: appends extraEnv, the role's own after the shared
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      extraEnv:
+        - name: SHARED
+          value: "1"
+      api.extraEnv:
+        - name: OWN
+          value: "2"
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SHARED
+            value: "1"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OWN
+            value: "2"
+
+  - it: injects configMap.data and secrets.stringData via envFrom
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      configMap.data.FOO: bar
+      secrets.stringData.BAZ: qux
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].envFrom
+          value:
+            - configMapRef:
+                name: RELEASE-NAME-lore
+            - secretRef:
+                name: RELEASE-NAME-lore
+
+  - it: replaces the entrypoint and the role argument with command
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      command: [sleep, "900"]
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value: [sleep, "900"]
+      - notExists:
+          path: spec.template.spec.containers[0].args
+
+  - it: serves the API to the cluster on the service port
+    documentSelector:
+      path: kind
+      value: Service
+    asserts:
+      - equal:
+          path: spec.type
+          value: ClusterIP
+      - equal:
+          path: spec.ports[0]
+          value:
+            port: 80
+            targetPort: http
+            protocol: TCP
+            name: http
+
+  - it: mounts the OpenBao token, and no App key or webhook secret
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: openbao-token
+            secret:
+              secretName: lore-openbao
+              defaultMode: 288
+              items:
+                - key: token
+                  path: token
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: openbao-token
+            mountPath: /etc/lore/secrets/openbao
+            readOnly: true
+      - notContains:
+          path: spec.template.spec.volumes
+          any: true
+          content:
+            secret:
+              items:
+                - key: private-key.pem
+                  path: private-key.pem
+      - notContains:
+          path: spec.template.spec.volumes
+          any: true
+          content:
+            secret:
+              items:
+                - key: webhook-secret
+                  path: webhook-secret
+
+  - it: mounts the local token key instead of OpenBao's token
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      lore.tokens.transit.address: ""
+      lore.tokens.keySecret.name: lore-dev
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: tokens-key
+            secret:
+              secretName: lore-dev
+              defaultMode: 288
+              items:
+                - key: key
+                  path: key
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: tokens-key
+            mountPath: /etc/lore/secrets/tokens
+            readOnly: true

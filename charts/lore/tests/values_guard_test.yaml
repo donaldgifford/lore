@@ -1,13 +1,106 @@
 ---
-suite: env collision guard
-# `extraEnv`, `configMap.data`, and `secrets.stringData` may not
-# redeclare a chart-managed env var — explicit `env` beats `envFrom`,
-# so the operator's value would be silently shadowed at runtime. The
-# guard fails the render with the offender list instead.
+suite: values guards
+# A value the service would refuse to start with, or that would start it
+# without what it needs, fails the render with what is missing.
 templates:
-  - templates/deployment.yaml
+  - templates/config.yaml
+  - templates/api.yaml
+values:
+  - values/minimal.yaml
 tests:
+  - it: fails when an app has no Secret
+    template: templates/config.yaml
+    set:
+      lore.apps.home.existingSecret: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "lore.apps.home.existingSecret is required"
+
+  - it: fails when a scope names an app that is not configured
+    template: templates/config.yaml
+    set:
+      lore.scopes.donaldgifford.app: nope
+    asserts:
+      - failedTemplate:
+          errorPattern: 'lore.scopes.donaldgifford.app names "nope"'
+
+  - it: fails without the store's Secret
+    template: templates/config.yaml
+    set:
+      store.existingSecret: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "store.existingSecret is required"
+
+  - it: fails without Temporal's address
+    template: templates/config.yaml
+    set:
+      temporal.address: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "temporal.address is required"
+
+  - it: fails when nothing seals tokens
+    template: templates/config.yaml
+    set:
+      lore.tokens.transit.address: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "lore.tokens is required by the api role"
+
+  - it: fails when tokens are sealed two ways
+    template: templates/config.yaml
+    set:
+      lore.tokens.keySecret.name: lore-dev
+    asserts:
+      - failedTemplate:
+          errorPattern: "are both set"
+
+  - it: fails when the api role has no OpenBao token to read
+    template: templates/config.yaml
+    set:
+      lore.tokens.transit.tokenSecret.name: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs tokenSecret.name or tokenFile"
+
+  - it: fails when the UI has no origin
+    template: templates/config.yaml
+    set:
+      ui.publicURL: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "ui.publicURL is required"
+
+  - it: fails when the UI cannot tell which app people sign in with
+    template: templates/config.yaml
+    set:
+      lore.apps.other:
+        appId: 2
+        clientId: Iv23liOther
+        existingSecret: lore-other
+    asserts:
+      - failedTemplate:
+          errorPattern: "ui.githubClientId is required"
+
+  - it: fails on an unknown migrate hook
+    template: templates/config.yaml
+    set:
+      store.migrate.hook: flux
+    asserts:
+      - failedTemplate:
+          errorPattern: "value must be one of 'helm', 'argocd'"
+
+  - it: fails on a knob the reshaped chart no longer has
+    template: templates/config.yaml
+    set:
+      replicaCount: 3
+    asserts:
+      - failedTemplate:
+          errorPattern: "replicaCount was removed"
+
   - it: fails when extraEnv shadows a chart-managed env var
+    template: templates/api.yaml
     set:
       extraEnv:
         - name: LISTEN_ADDR
@@ -16,43 +109,39 @@ tests:
       - failedTemplate:
           errorPattern: "chart-managed env vars are shadowed: extraEnv\\[LISTEN_ADDR\\]"
 
-  - it: fails when configMap.data shadows a chart-managed env var
+  - it: fails when a role's extraEnv shadows one
+    template: templates/api.yaml
     set:
-      configMap.data:
-        METRICS_ADDR: ":1"
+      worker.extraEnv:
+        - name: TEMPORAL_ADDRESS
+          value: elsewhere:7233
     asserts:
       - failedTemplate:
-          errorPattern: "configMap.data\\[METRICS_ADDR\\]"
+          errorPattern: "worker.extraEnv\\[TEMPORAL_ADDRESS\\]"
+
+  - it: fails when configMap.data shadows a chart-managed env var
+    template: templates/api.yaml
+    set:
+      configMap.data:
+        LORE_CONFIG: /tmp/other.hcl
+    asserts:
+      - failedTemplate:
+          errorPattern: "configMap.data\\[LORE_CONFIG\\]"
 
   - it: fails when secrets.stringData shadows a chart-managed env var
+    template: templates/api.yaml
     set:
       secrets.stringData:
         LOG_LEVEL: debug
     asserts:
       - failedTemplate:
           errorPattern: "secrets.stringData\\[LOG_LEVEL\\]"
-
-  - it: reports multiple offenders in one failure
-    set:
-      extraEnv:
-        - name: LISTEN_ADDR
-          value: ":9999"
-      configMap.data:
-        LOG_LEVEL: debug
+---
+suite: values guards, the chart's defaults
+templates:
+  - templates/config.yaml
+tests:
+  - it: fails with no values at all
     asserts:
       - failedTemplate:
-          errorPattern: "extraEnv\\[LISTEN_ADDR\\], configMap.data\\[LOG_LEVEL\\]"
-
-  - it: renders cleanly with non-colliding extras
-    set:
-      extraEnv:
-        - name: FEATURE_FLAG
-          value: "on"
-      configMap.data:
-        APP_MODE: standard
-      secrets.stringData:
-        API_TOKEN: hunter2
-    asserts:
-      - notFailedTemplate: {}
-      - isKind:
-          of: Deployment
+          errorPattern: "lore.apps needs at least one GitHub App"

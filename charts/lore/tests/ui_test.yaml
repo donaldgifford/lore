@@ -1,0 +1,131 @@
+---
+suite: ui
+templates:
+  - templates/ui.yaml
+values:
+  - values/minimal.yaml
+tests:
+  - it: renders the UI's Deployment and Service
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-lore-ui
+
+  - it: renders nothing when the UI is off
+    set:
+      ui.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: runs the lore-ui image at the release's version
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/donaldgifford/lore-ui:0.0.0-dev
+
+  - it: points the BFF at the api role's Service
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: API_UPSTREAM
+            value: http://RELEASE-NAME-lore-api.NAMESPACE.svc:80
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PUBLIC_URL
+            value: https://lore.example.com
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: PORT
+            value: "3000"
+
+  - it: takes the client id from the only app
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GITHUB_CLIENT_ID
+            value: Iv23liExampleClientId
+
+  - it: takes the client id from the app people sign in with
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      lore.apps.other:
+        appId: 2
+        clientId: Iv23liOther
+        existingSecret: lore-other
+      lore.signin.app: other
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GITHUB_CLIENT_ID
+            value: Iv23liOther
+
+  - it: reads the cookie keys from the Secret, never from values
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: UI_SESSION_KEYS
+            valueFrom:
+              secretKeyRef:
+                name: lore-ui
+                key: session-keys
+
+  - it: mounts nothing, neither lore.hcl nor a secret file nor a token
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notExists:
+          path: spec.template.spec.volumes
+      - notExists:
+          path: spec.template.spec.containers[0].volumeMounts
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+
+  - it: sends sign-in to GitHub Enterprise Server when told
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      ui.githubAuthorizeURL: https://github.example.com/login/oauth/authorize
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: GITHUB_AUTHORIZE_URL
+            value: https://github.example.com/login/oauth/authorize
+
+  - it: probes /healthz and /readyz
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].livenessProbe.httpGet.path
+          value: /healthz
+      - equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /readyz

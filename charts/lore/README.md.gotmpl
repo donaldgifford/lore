@@ -6,31 +6,74 @@
 
 {{ template "chart.description" . }}
 
+## What it installs
+
+One Deployment per role of the service, all from one image, plus the UI:
+
+| Workload | Does | Reads |
+| --- | --- | --- |
+| `<release>-api` | The HTTP API the UI calls | The App's client secret, the `api` DSN, what seals people's tokens |
+| `<release>-ingest` | Receives GitHub's webhooks at `/webhooks/github` | The App's webhook secret, the `writer` DSN |
+| `<release>-worker` | The Temporal worker | The App's private key, the `writer` DSN |
+| `<release>-ui` | The BFF and the SPA it serves | The cookie-sealing keys |
+| `<release>-migrate` | A hook Job: `lore migrate`, before the roles roll | The `migrator` DSN |
+
+Postgres, Temporal and OpenBao are not installed by this chart.
+
 ## Installing
 
-The chart is published as an OCI artifact to GHCR alongside the
-container image:
+The chart is published as an OCI artifact to GHCR alongside the two
+images, all at one version:
 
 ```sh
-helm install lore oci://ghcr.io/donaldgifford/charts/lore
+helm install lore oci://ghcr.io/donaldgifford/charts/lore -f values.yaml
 ```
 
-Render locally against the checked-out chart:
+It does not render without values: a release needs a GitHub App, the
+store's Secret, Temporal's address, what seals tokens, and the UI's
+origin and keys. `tests/values/minimal.yaml` is the least of it:
 
 ```sh
-helm template lore charts/lore
+helm template lore charts/lore -f charts/lore/tests/values/minimal.yaml
 ```
 
 ## Configuration
 
-App configuration flows to the container as environment variables:
+`lore.hcl` is rendered from the `lore` values into a ConfigMap and
+mounted at `/etc/lore/lore.hcl` in every role; the keys follow the
+file's blocks, and a key left out keeps the service's default. A change
+to it rolls the Deployments.
 
-- The chart manages `LISTEN_ADDR`, `METRICS_ADDR`, `LOG_LEVEL`, and
-  `POD_NAME` from the `config` values.
+Secrets are never values. Each is a key of a Secret that already exists
+(`lore.apps.<name>.existingSecret`, `store.existingSecret`,
+`lore.tokens.transit.tokenSecret`, `ui.existingSecret`), mounted as a
+file under `/etc/lore/secrets` into the roles that read it and no
+other: the worker is the only pod holding the App's private key.
+`extraObjects` renders manifests with the release, for an
+`ExternalSecret` that makes those Secrets.
+
+| Secret | Keys |
+| --- | --- |
+| `lore.apps.<name>.existingSecret` | `private-key.pem`, `client-secret`, `webhook-secret` (or `lore.apps.<name>.keys`) |
+| `store.existingSecret` | `migrator-dsn`, `writer-dsn`, `api-dsn` (or `store.keys`) |
+| `lore.tokens.transit.tokenSecret.name` | `token`: the api role's OpenBao token |
+| `ui.existingSecret` | `session-keys`: comma-separated, newest first, 32 bytes or more each |
+
+The rest of the container environment:
+
+- The chart manages `LISTEN_ADDR`, `METRICS_ADDR`, `LOG_LEVEL`,
+  `POD_NAME`, `LORE_CONFIG` and the `TEMPORAL_*` variables (from the
+  `config` and `temporal` values).
 - `configMap.data` and `secrets.stringData` are projected into a
-  chart-managed ConfigMap/Secret and injected via `envFrom`.
-- `extraEnv` appends raw env entries. Collisions with the
-  chart-managed names fail the render.
+  chart-managed ConfigMap/Secret and injected into the three service
+  roles via `envFrom`.
+- `extraEnv` appends raw env entries, for every service role or for one
+  (`api.extraEnv`). Collisions with the chart-managed names fail the
+  render.
+
+The store's schema is applied by a hook Job before the roles roll:
+`pre-install,pre-upgrade` under Helm, `PreSync` with
+`store.migrate.hook: argocd`.
 
 Optional monitoring integrations (`serviceMonitor.enabled`,
 `prometheusRule.enabled`) are off by default and require the

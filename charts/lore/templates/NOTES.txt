@@ -1,28 +1,32 @@
-{{ include "lore.fullname" . }} has been deployed!
+{{ include "lore.fullname" . }} has been deployed: the api, ingest and worker roles
+{{- if .Values.ui.enabled }} and the UI{{ end }}.
 
-Health check:     GET /healthz
-Readiness check:  GET /readyz
-Metrics:          GET :{{ .Values.config.metricsPort }}/metrics
+Every role answers GET /healthz and GET /readyz on its HTTP port, and
+the three service roles serve metrics on :{{ .Values.config.metricsPort }}/metrics.
+{{- if .Values.ui.enabled }}
 
-Port-forward the service locally:
+The UI is the Service {{ include "lore.role.fullname" (list . "ui") }}, and browsers reach it at
+{{ .Values.ui.publicURL }}. To look at it without an Ingress:
 
   kubectl -n {{ .Release.Namespace }} port-forward \
-    svc/{{ include "lore.fullname" . }} \
-    {{ .Values.service.httpPort }}:{{ .Values.service.httpPort }}
-
-{{- if .Values.serviceMonitor.enabled }}
-
-ServiceMonitor is enabled — Prometheus Operator will scrape the
-`metrics` port every {{ .Values.serviceMonitor.interval }}.
+    svc/{{ include "lore.role.fullname" (list . "ui") }} 3000:{{ .Values.ui.service.port }}
 {{- end }}
 
+GitHub delivers webhooks to POST /webhooks/github on the Service
+{{ include "lore.role.fullname" (list . "ingest") }}.
+{{- if .Values.store.migrate.enabled }}
+
+The store's schema was applied by the Job {{ include "lore.role.fullname" (list . "migrate") }} before
+the roles rolled; its logs are kept until the next release.
+{{- end }}
+{{- if .Values.serviceMonitor.enabled }}
+
+ServiceMonitor is enabled: Prometheus Operator scrapes the `metrics`
+port of the three roles every {{ .Values.serviceMonitor.interval }}.
+{{- end }}
 {{- if .Values.prometheusRule.enabled }}
 
 PrometheusRule is enabled with the starter alert pack
 (DeploymentReplicasUnavailable, ContainerRestarting). Tune or disable
 individual alerts under `prometheusRule.alerts`.
 {{- end }}
-
-To expose the HTTP endpoint, configure an Ingress or LoadBalancer to
-route traffic to the {{ include "lore.fullname" . }} service
-on port {{ .Values.service.httpPort }}.

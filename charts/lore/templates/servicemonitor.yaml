@@ -13,6 +13,11 @@ spec:
   selector:
     matchLabels:
       {{- include "lore.selectorLabels" . | nindent 6 }}
+    # The UI's Service has no metrics port and is left out.
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values: [api, ingest, worker]
   endpoints:
     - port: metrics
       interval: {{ .Values.serviceMonitor.interval }}

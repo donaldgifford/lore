@@ -1,0 +1,3 @@
+# The api role: the HTTP API the UI's BFF calls. It reads the App's client
+# secret, the api database role's DSN and what seals people's tokens.
+{{ include "lore.role.workload" (list . "api") }}

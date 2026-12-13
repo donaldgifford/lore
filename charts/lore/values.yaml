@@ -1,14 +1,9 @@
 ---
-# -- Number of replicas
-replicaCount: 1
-
-# -- Number of old ReplicaSets retained for rollback. Defaults to 3 to
-# keep the kubectl `get rs` view tidy; bump if you need more rollback
-# headroom. Kubernetes default is 10.
+# -- Number of old ReplicaSets each Deployment keeps for rollback
 revisionHistoryLimit: 3
 
 image:
-  # -- Container image repository
+  # -- Image of the api, ingest and worker roles and the migrate hook
   repository: ghcr.io/donaldgifford/lore
   # -- Image pull policy
   pullPolicy: IfNotPresent
@@ -22,29 +17,289 @@ nameOverride: ""
 # -- Override the full release name
 fullnameOverride: ""
 
-# -- Override the container command (default: image entrypoint)
+# -- Replaces the entrypoint and the role argument of the api, ingest and
+# worker containers. For stand-in images in chart tests.
 command: []
 
 config:
-  # -- Container HTTP port (published to the container as LISTEN_ADDR)
+  # -- HTTP port of each role's container (published as LISTEN_ADDR)
   port: 8080
-  # -- Container metrics port (published as METRICS_ADDR)
+  # -- Metrics port of each role's container (published as METRICS_ADDR)
   metricsPort: 9090
   # -- Log level (published as LOG_LEVEL)
   logLevel: info
 
+# lore.hcl, rendered into a ConfigMap and mounted at /etc/lore/lore.hcl
+# in every role. The keys follow the file's blocks (examples/lore.hcl);
+# a key left out keeps the service's default. Secrets are never values:
+# each is a key of a Secret that already exists, mounted as a file into
+# the roles that read it and nowhere else.
+lore:
+  # -- GitHub Apps by name. Each takes `appId`, `clientId`, `endpoint`
+  # (GitHub Enterprise Server), `existingSecret` (the Secret with the
+  # App's private key, client secret and webhook secret) and `keys`
+  # (`privateKey`, `clientSecret`, `webhookSecret`: the Secret's key
+  # names, by default `private-key.pem`, `client-secret` and
+  # `webhook-secret`). At least one is required.
+  apps: {}
+  # -- Accounts to ingest, by owner. Each takes `app`, `include`,
+  # `exclude`, `archived` and `forks`.
+  scopes: {}
+  # -- The sync block: `backfillSince`, `commentBodies`, `debounce`,
+  # `repairEvery`, `gracePeriod`
+  sync: {}
+  # -- The visibility block: `maxAge`
+  visibility: {}
+  # -- The retention block: `deliveries`, `eventPayloads`
+  retention: {}
+  admins:
+    # -- GitHub logins that administer lore and may always sign in
+    logins: []
+  # -- The signin block: `app`, `logins`, `orgs`, `sessionTTL`
+  signin: {}
+  tokens:
+    transit:
+      # -- OpenBao's address. Setting it seals people's tokens with
+      # OpenBao transit.
+      address: ""
+      # -- The transit mount (default `transit`)
+      mount: ""
+      # -- The transit key
+      key: ""
+      # -- Where the api role reads its OpenBao token, when
+      # `tokenSecret` is not used: a file something else puts there
+      # (see `api.extraVolumes`)
+      tokenFile: ""
+      tokenSecret:
+        # -- A Secret holding the OpenBao token, mounted into the api
+        # role
+        name: ""
+        # -- Its key
+        key: token
+      caSecret:
+        # -- A Secret holding the CA bundle OpenBao's certificate is
+        # checked against
+        name: ""
+        # -- Its key
+        key: ca.crt
+    keySecret:
+      # -- A Secret holding a 32-byte key that seals tokens in place of
+      # OpenBao. For local clusters and tests only.
+      name: ""
+      # -- Its key
+      key: key
+  actions:
+    # -- false makes lore read only: nothing is written to GitHub
+    enabled: true
+    # -- The last line of a review sent through lore; "" adds none
+    # @default -- the service's own ("Reviewed in lore")
+    reviewFooter: null
+
+store:
+  # -- The Secret with one Postgres DSN per database role. Required.
+  existingSecret: ""
+  keys:
+    # -- Key of the migrator's DSN (the migrate hook)
+    migrator: migrator-dsn
+    # -- Key of the writer's DSN (ingest and worker)
+    writer: writer-dsn
+    # -- Key of the api role's DSN
+    api: api-dsn
+  migrate:
+    # -- Apply the store schema with `lore migrate` before the roles
+    # roll
+    enabled: true
+    # -- How the hook is declared: `helm` (pre-install, pre-upgrade) or
+    # `argocd` (PreSync)
+    hook: helm
+    # -- Retries before the hook fails
+    backoffLimit: 3
+    # -- Seconds the hook may run
+    activeDeadlineSeconds: 600
+    # -- Resources of the hook's container
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 128Mi
+
+temporal:
+  # -- The Temporal frontend, `host:port` (TEMPORAL_ADDRESS). Required.
+  address: ""
+  # -- Temporal namespace
+  namespace: lore
+  # -- Task queue (default: the service's own)
+  taskQueue: ""
+  tls:
+    # -- Talk to a frontend that authorises tokens without serving TLS
+    disabled: false
+    # -- A Secret with `tls.crt`, `tls.key` and `ca.crt` for mutual TLS
+    existingSecret: ""
+    # -- A Secret with `ca.crt` only, to check the frontend's
+    # certificate
+    caSecret: ""
+    # -- The name the frontend's certificate is checked against
+    serverName: ""
+  oidc:
+    # -- The IdP's token endpoint. Setting it authenticates to Temporal
+    # with a client-credentials token.
+    tokenURL: ""
+    # -- The OAuth2 client id
+    clientId: ""
+    # -- The Secret holding the client secret
+    existingSecret: ""
+    # -- Its key
+    secretKey: client-secret
+    # -- Scopes asked for with the token
+    scopes: []
+    # -- The `audience` parameter, for IdPs that take one
+    audience: ""
+
+api:
+  # -- Replicas of the api role
+  replicaCount: 1
+  service:
+    # -- Service type
+    type: ClusterIP
+    # -- Service port. The UI's BFF is the only caller.
+    port: 80
+  # -- Resources of the api container
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+  # -- Environment variables for the api role only
+  extraEnv: []
+  # -- Volumes for the api role only
+  extraVolumes: []
+  # -- Volume mounts for the api role only
+  extraVolumeMounts: []
+
+ingest:
+  # -- Replicas of the ingest role
+  replicaCount: 1
+  service:
+    # -- Service type
+    type: ClusterIP
+    # -- Service port
+    port: 80
+  # -- Resources of the ingest container
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+  # -- Environment variables for the ingest role only
+  extraEnv: []
+  # -- Volumes for the ingest role only
+  extraVolumes: []
+  # -- Volume mounts for the ingest role only
+  extraVolumeMounts: []
+
+worker:
+  # -- Replicas of the worker role
+  replicaCount: 1
+  # -- Activities one worker runs at once (default: the service's own)
+  activityConcurrency: null
+  # -- The Temporal build id (default: the binary's version)
+  buildId: ""
+  # -- Resources of the worker container
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+  # -- Environment variables for the worker role only
+  extraEnv: []
+  # -- Volumes for the worker role only
+  extraVolumes: []
+  # -- Volume mounts for the worker role only
+  extraVolumeMounts: []
+
+ui:
+  # -- Run the UI: the BFF and the SPA it serves
+  enabled: true
+  image:
+    # -- The UI's image
+    repository: ghcr.io/donaldgifford/lore-ui
+    # -- Image pull policy
+    pullPolicy: IfNotPresent
+    # -- Overrides the image tag (default: appVersion)
+    tag: ""
+  # -- Replaces the UI container's entrypoint. For stand-in images in
+  # chart tests.
+  command: []
+  # -- Replicas of the UI
+  replicaCount: 1
+  # -- The origin browsers use, `https://…` (PUBLIC_URL). Required.
+  publicURL: ""
+  # -- The GitHub App's client id people sign in with (default: the
+  # `clientId` of `lore.signin.app`, or of the only app)
+  githubClientId: ""
+  # -- Where sign-in sends the browser (default: github.com). For GitHub
+  # Enterprise Server.
+  githubAuthorizeURL: ""
+  # -- The Secret holding the cookie-sealing keys. Required.
+  existingSecret: ""
+  # -- Its key: comma-separated secrets, newest first, 32 bytes or more
+  # each
+  sessionKeysKey: session-keys
+  service:
+    # -- Service type
+    type: ClusterIP
+    # -- Service port
+    port: 80
+  # -- Resources of the UI container
+  resources:
+    requests:
+      cpu: 50m
+      memory: 96Mi
+    limits:
+      memory: 256Mi
+  livenessProbe:
+    # @default -- See values.yaml
+    httpGet:
+      path: /healthz
+      port: http
+    periodSeconds: 15
+  readinessProbe:
+    # @default -- See values.yaml
+    httpGet:
+      path: /readyz
+      port: http
+    periodSeconds: 10
+  # -- Environment variables for the UI
+  extraEnv: []
+
 configMap:
   # -- Key/value pairs projected into a chart-managed ConfigMap and
-  # injected into the container via envFrom. Keys must not collide with
-  # the chart-managed env vars (LISTEN_ADDR, METRICS_ADDR, LOG_LEVEL,
-  # POD_NAME) — the render fails fast on collisions.
+  # injected into the api, ingest and worker containers via envFrom.
+  # Keys must not collide with the chart-managed env vars: the render
+  # fails on collisions.
   data: {}
   # -- Use an existing ConfigMap for envFrom instead of rendering one
   existingConfigMap: ""
 
-serviceAccount:
-  # -- Create a ServiceAccount
+secrets:
+  # -- Create the Secret resource (false = use existingSecret)
   create: true
+  # -- Key/value pairs projected into the chart-managed Secret and
+  # injected via envFrom. Not for lore's own secrets, which are files.
+  # Same collision guard as configMap.data.
+  stringData: {}
+  # -- Name of an existing Secret for envFrom (when create=false)
+  existingSecret: ""
+
+serviceAccount:
+  # -- Create a ServiceAccount, shared by every pod of the release
+  create: true
+  # -- Mount its token into the pods. lore does not talk to Kubernetes.
+  automount: false
   # -- Annotations for the ServiceAccount
   annotations: {}
   # -- Override the ServiceAccount name
@@ -55,32 +310,25 @@ podAnnotations: {}
 # -- Pod labels
 podLabels: {}
 
-# -- Pod security context
-podSecurityContext: {}
+# -- Pod security context. The group lets the nonroot user read the
+# mounted secret files.
+podSecurityContext:
+  runAsNonRoot: true
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
 
 # -- Container security context (65532 = distroless nonroot uid)
 securityContext:
+  allowPrivilegeEscalation: false
   readOnlyRootFilesystem: true
   runAsNonRoot: true
   runAsUser: 65532
+  capabilities:
+    drop:
+      - ALL
 
-service:
-  # -- Service type
-  type: ClusterIP
-  # -- HTTP port
-  httpPort: 80
-  # -- Metrics port
-  metricsPort: 9090
-
-# -- Container resource requests and limits
-resources:
-  requests:
-    cpu: 100m
-    memory: 128Mi
-  limits:
-    cpu: 500m
-    memory: 256Mi
-
+# Probes of the api, ingest and worker containers.
 livenessProbe:
   # @default -- See values.yaml
   httpGet:
@@ -97,18 +345,8 @@ readinessProbe:
   initialDelaySeconds: 5
   periodSeconds: 10
 
-secrets:
-  # -- Create the Secret resource (false = use existingSecret)
-  create: true
-  # -- Key/value pairs projected into the chart-managed Secret
-  # (stringData) and injected via envFrom. Same collision guard as
-  # configMap.data.
-  stringData: {}
-  # -- Name of an existing Secret for envFrom (when create=false)
-  existingSecret: ""
-
 serviceMonitor:
-  # -- Create Prometheus ServiceMonitor
+  # -- Create a Prometheus ServiceMonitor over the three roles
   enabled: false
   # -- Scrape interval
   interval: 30s
@@ -127,13 +365,18 @@ prometheusRule:
   # `severity`, and `threshold`.
   alerts: {}
 
-# -- Additional environment variables (must not collide with the
-# chart-managed env vars — render fails fast)
+# -- Additional environment variables for the api, ingest and worker
+# containers (must not collide with the chart-managed env vars: the
+# render fails)
 extraEnv: []
-# -- Additional volumes
+# -- Additional volumes for the api, ingest and worker pods
 extraVolumes: []
-# -- Additional volume mounts
+# -- Additional volume mounts for the api, ingest and worker containers
 extraVolumeMounts: []
+
+# -- Extra manifests rendered with the release, each a template string
+# or an object: an ExternalSecret for the Secrets named above, say
+extraObjects: []
 
 # -- Node selector
 nodeSelector: {}

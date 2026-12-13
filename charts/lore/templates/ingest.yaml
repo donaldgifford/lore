@@ -1,0 +1,3 @@
+# The ingest role: the webhook receiver. It reads the webhook secret and
+# the writer's DSN, and holds no App key.
+{{ include "lore.role.workload" (list . "ingest") }}

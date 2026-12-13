@@ -83,7 +83,8 @@ jobs:
         uses: azure/setup-helm@v5
 
       - name: Lint Helm chart
-        run: helm lint charts/*/
+        # The chart has required values: lint it with the ones CI installs.
+        run: helm lint charts/lore -f charts/lore/ci/ci-values.yaml
 
   # lore-ui: the design system installs from GitHub Packages with this
   # workflow's token.

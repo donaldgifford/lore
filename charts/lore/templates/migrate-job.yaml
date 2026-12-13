@@ -1,0 +1,93 @@
+{{- if .Values.store.migrate.enabled -}}
+{{- $m := .Values.store.migrate -}}
+{{- $name := include "lore.role.fullname" (list . "migrate") -}}
+# The store's schema: `lore migrate` as the migrator, the only DSN it
+# mounts, before the roles roll. A hook runs before the release's own
+# ConfigMap exists on a first install, so it carries its own copy of
+# lore.hcl.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "lore.role.labels" (list . "migrate") | nindent 4 }}
+  annotations:
+    {{- include "lore.migrate.hook" (list . -10) | nindent 4 }}
+data:
+  lore.hcl: |
+    {{- include "lore.configFile" . | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "lore.role.labels" (list . "migrate") | nindent 4 }}
+  annotations:
+    {{- include "lore.migrate.hook" (list . 0) | nindent 4 }}
+spec:
+  backoffLimit: {{ $m.backoffLimit }}
+  activeDeadlineSeconds: {{ $m.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "lore.role.labels" (list . "migrate") | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: migrate
+          image: {{ include "lore.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - migrate
+          env:
+            - name: LOG_LEVEL
+              value: {{ .Values.config.logLevel | quote }}
+            - name: LORE_CONFIG
+              value: /etc/lore/lore.hcl
+          volumeMounts:
+            - name: config
+              mountPath: /etc/lore/lore.hcl
+              subPath: lore.hcl
+              readOnly: true
+            {{- include "lore.role.secretMounts" (list . "migrate") | nindent 12 }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $m.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $name }}
+        {{- include "lore.role.secretVolumes" (list . "migrate") | nindent 8 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

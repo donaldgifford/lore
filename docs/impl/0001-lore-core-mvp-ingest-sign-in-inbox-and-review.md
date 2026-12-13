@@ -872,7 +872,7 @@ under real use.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] Reshape `charts/lore` for the service as built
+- [x] Reshape `charts/lore` for the service as built
       ([OQ11](#open-questions)): `api`, `ingest` and `worker` Deployments
       from one image, the UI Deployment, `lore.hcl` rendered into a
       ConfigMap, secrets as mounted files, the migrate hook, and

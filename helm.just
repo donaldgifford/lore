@@ -23,15 +23,16 @@ helm-plugins:
 # Lint the chart: helm lint + chart-testing lint
 [group('helm')]
 helm-lint:
-    @helm lint {{ chart_dir }}
+    @helm lint {{ chart_dir }} -f {{ chart_dir }}/ci/ci-values.yaml
     @ct lint --config ct.yaml --all
 
-# Render templates with default values
+# Render templates with the least values a release needs
 [group('helm')]
 helm-template:
-    @helm template {{ project_name }} {{ chart_dir }}
+    @helm template {{ project_name }} {{ chart_dir }} \
+        -f {{ chart_dir }}/tests/values/minimal.yaml
 
-# Render templates with CI values (busybox stand-in image, probes off)
+# Render templates with CI values (busybox stand-in images, probes off)
 [group('helm')]
 helm-template-ci:
     @helm template {{ project_name }} {{ chart_dir }} \
