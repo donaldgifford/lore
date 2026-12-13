@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -124,13 +125,22 @@ func (s *Server) RecordUndelivered(tb testing.TB, event string, payload any, opt
 // it is sent as, the secret it is signed with and its GUID.
 func (s *Server) prepare(tb testing.TB, event string, payload any, opts []DeliverOption) ([]byte, *deliverOptions) {
 	tb.Helper()
+	body, o, err := s.prepared(event, payload, opts)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return body, o
+}
+
+// prepared is the body of a delivery and what it is sent with.
+func (s *Server) prepared(event string, payload any, opts []DeliverOption) ([]byte, *deliverOptions, error) {
 	o := &deliverOptions{}
 	for _, opt := range opts {
 		opt(o)
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
-		tb.Fatalf("fakegithub: marshal %s payload: %v", event, err)
+		return nil, nil, fmt.Errorf("fakegithub: marshal %s payload: %w", event, err)
 	}
 	s.mu.Lock()
 	secret, appID := s.appSecretLocked(o.app)
@@ -140,9 +150,34 @@ func (s *Server) prepare(tb testing.TB, event string, payload any, opts []Delive
 		o.secret = &secret
 	}
 	if o.guid == "" {
-		o.guid = newGUID(tb)
+		if o.guid, err = newGUID(); err != nil {
+			return nil, nil, err
+		}
 	}
-	return body, o
+	return body, o, nil
+}
+
+// Send is Deliver for a caller that is not a test, the standalone fake
+// (cmd/fakegithub): it delivers payload as an event to the webhook URL
+// (see SetWebhookURL) and records the attempt.
+func (s *Server) Send(ctx context.Context, event string, payload any, opts ...DeliverOption) (Delivery, error) {
+	s.mu.Lock()
+	url := s.webhookURL
+	s.mu.Unlock()
+	if url == "" {
+		return Delivery{}, errors.New("fakegithub: Send needs SetWebhookURL")
+	}
+	body, o, err := s.prepared(event, payload, opts)
+	if err != nil {
+		return Delivery{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, deliverTimeout)
+	defer cancel()
+	req, err := deliveryRequest(ctx, url, event, o, body)
+	if err != nil {
+		return Delivery{}, err
+	}
+	return s.record(event, body, o.guid, o.app, s.answer(req)), nil
 }
 
 // deliveryRequest is the POST GitHub makes for one delivery. o is
@@ -337,13 +372,12 @@ func (s *Server) redeliver(w http.ResponseWriter, r *http.Request, appID int64, 
 }
 
 // newGUID is a random version-4 UUID, as X-GitHub-Delivery carries.
-func newGUID(tb testing.TB) string {
-	tb.Helper()
+func newGUID() (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
-		tb.Fatal(err)
+		return "", fmt.Errorf("fakegithub: delivery id: %w", err)
 	}
 	b[6] = b[6]&0x0f | 0x40
 	b[8] = b[8]&0x3f | 0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
 }

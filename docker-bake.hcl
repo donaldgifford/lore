@@ -156,3 +156,12 @@ target "ui-release" {
   ]
   output = ["type=registry"]
 }
+
+// The standalone fake GitHub the k3d suite runs lore against
+// (test/k3d). Local and CI only: it is in no group and is never pushed.
+target "fakegithub" {
+  context    = "."
+  dockerfile = "test/fakegithub/Dockerfile"
+  tags       = ["ghcr.io/donaldgifford/lore-fakegithub:${TAG}"]
+  output     = ["type=docker"]
+}

@@ -1,0 +1,51 @@
+---
+# The release the k3d suite installs: the images built from this tree,
+# GitHub at the fake, and Postgres and Temporal beside it in the
+# namespace. `just k3d-e2e-up` makes the Secret these values name.
+image:
+  tag: dev
+  pullPolicy: Never
+
+lore:
+  apps:
+    home:
+      appId: 1
+      # The fake's own OAuth client (fakegithub.Server.OAuthClient).
+      clientId: Iv23liFakeClientId
+      endpoint: http://fakegithub:8080/
+      existingSecret: lore-e2e
+  scopes:
+    acme:
+      app: home
+      include: ["*"]
+  sync:
+    debounce: 1s
+  admins:
+    logins: [alice]
+  signin:
+    logins: [bob]
+  tokens:
+    keySecret:
+      name: lore-e2e
+      key: tokens-key
+
+store:
+  existingSecret: lore-e2e
+
+temporal:
+  address: temporal:7233
+
+ui:
+  image:
+    tag: dev
+    pullPolicy: Never
+  # The suite reaches the UI through a port-forward on this port
+  # (test/k3d: uiPort). http is allowed on localhost only.
+  publicURL: http://localhost:13000
+  githubAuthorizeURL: http://fakegithub:8080/login/oauth/authorize
+  existingSecret: lore-e2e
+
+# The api role then answers the UI's pods only: the suite's requests
+# all go through the BFF, as a browser's do.
+networkPolicy:
+  enabled: true

@@ -882,7 +882,7 @@ under real use.
       beside the existing ones
 - [x] Ingress for the UI and for the webhook endpoint, and nothing else
       reachable from outside
-- [ ] End-to-end suite in k3d with the fake GitHub, real Postgres and
+- [x] End-to-end suite in k3d with the fake GitHub, real Postgres and
       real Temporal, in CI
 - [ ] Playwright flows against that stack: sign in, inbox, open a review,
       approve, and axe checks on both screens

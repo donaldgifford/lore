@@ -1,0 +1,49 @@
+---
+# A Temporal dev server for the k3d suite: in memory, with the `lore`
+# namespace made at start, as in dev/compose.yaml.
+apiVersion: v1
+kind: Service
+metadata:
+  name: temporal
+  labels:
+    app.kubernetes.io/name: temporal
+spec:
+  ports:
+    - port: 7233
+      targetPort: grpc
+      name: grpc
+  selector:
+    app.kubernetes.io/name: temporal
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: temporal
+  labels:
+    app.kubernetes.io/name: temporal
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: temporal
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: temporal
+    spec:
+      containers:
+        - name: temporal
+          # renovate: datasource=docker depName=temporalio/temporal
+          image: temporalio/temporal:1.9.1
+          args:
+            - server
+            - start-dev
+            - --ip=0.0.0.0
+            - --namespace=lore
+          ports:
+            - containerPort: 7233
+              name: grpc
+          readinessProbe:
+            exec:
+              command: ["temporal", "operator", "cluster", "health", "--address=127.0.0.1:7233"]
+            periodSeconds: 2

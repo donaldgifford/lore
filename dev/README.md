@@ -127,6 +127,7 @@ and `dev-migrate`.
 ```sh
 just test               # unit tests
 just test-integration   # tests that need Docker or a Temporal dev server
+just k3d-e2e            # the chart in a local k3d cluster, end to end
 ```
 
 The integration tests start their own Temporal dev server and containers.
@@ -134,3 +135,17 @@ They do not use this stack. `test/e2e` runs ingest, the dispatcher and a
 worker against a fake GitHub ([`test/fakegithub`](../test/fakegithub)):
 install and backfill, duplicate and out-of-order deliveries, a burst
 collapsing into one sync, and an outage repaired from the schedule.
+
+`just k3d-e2e` is the deployment's own test ([`test/k3d`](../test/k3d)).
+It builds the `lore`, `lore-ui` and fake GitHub images, makes a fresh
+`lore` namespace in a k3d cluster named `lore` with Postgres, a Temporal
+dev server and the fake GitHub as a pod, installs the chart
+(`test/k3d/values.yaml`), and then walks a first day from outside the
+cluster through the UI's origin: the App is installed, someone signs in
+through the BFF, the backfill and a webhook fill their inbox, and an
+approval is theirs on GitHub and leaves it. It needs Docker, `k3d`,
+`kubectl` and `helm` (all pinned in `mise.toml`), and the registry token
+`just ui-install` needs. Every command names the `k3d-lore` context, so
+the one you are on is left alone. `just k3d-install` leaves the same
+stack running without the tests, and `just k3d-down` deletes the
+cluster.

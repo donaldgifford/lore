@@ -40,7 +40,7 @@ internal/                 # library code; not importable outside this module
 api/                      # openapi.yaml (the API contract) + oapi-codegen config
 dev/                      # local stack: compose.yaml, lore.hcl, README
 examples/lore.hcl         # a complete example configuration
-test/                     # fakegithub/ (the fake) and e2e/ (integration tag: Postgres + Temporal dev server)
+test/                     # fakegithub/ (the fake, and cmd/fakegithub: it as a server), e2e/ (integration tag: Postgres + Temporal dev server), k3d/ (k3d tag: the chart in a cluster)
 docs/                     # docz: rfc, adr, design, impl, investigation
 ui/                       # Bun + Hono BFF and React SPA on @donaldgifford/design-system
 charts/lore/   # Helm chart + unittest suites + values.schema.json
@@ -71,9 +71,13 @@ mise.toml                 # pinned toolchain: go, golangci-lint, helm, ct, k3d, 
 - `just ui-install` / `just ui-check` — UI dependencies (needs
   `NPM_TOKEN` or `gh auth` with `read:packages`), then typecheck + lint +
   tests + build. See `ui/README.md`.
-- `just k3d-install` — build dev image → import into local k3d cluster
-  → `helm upgrade --install` (the inner dev loop; `just k3d-down` to
-  tear down)
+- `just k3d-e2e` — the end-to-end suite against the chart: build the
+  three images (lore, lore-ui, the fake GitHub), bring up Postgres,
+  Temporal and the fake in a fresh namespace of a local k3d cluster,
+  `helm upgrade --install`, then `go test -tags k3d ./test/k3d/`. It
+  names the `k3d-lore` context everywhere and leaves the current one
+  alone. `just k3d-install` is the same stack without the tests (the
+  inner dev loop; `just k3d-down` to tear down)
 
 ## Configuration contract
 
