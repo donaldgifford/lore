@@ -41,7 +41,7 @@ api/                      # openapi.yaml (the API contract) + oapi-codegen confi
 dev/                      # local stack: compose.yaml, lore.hcl, README
 examples/lore.hcl         # a complete example configuration
 test/                     # fakegithub/ (the fake, and cmd/fakegithub: it as a server), e2e/ (integration tag: Postgres + Temporal dev server), k3d/ (k3d tag: the chart in a cluster)
-docs/                     # docz: rfc, adr, design, impl, investigation
+docs/                     # docz: rfc, adr, design, impl, investigation, runbook
 ui/                       # Bun + Hono BFF and React SPA on @donaldgifford/design-system
 charts/lore/   # Helm chart + unittest suites + values.schema.json
 Dockerfile                # multi-stage distroless build (VERSION/COMMIT/DATE args)

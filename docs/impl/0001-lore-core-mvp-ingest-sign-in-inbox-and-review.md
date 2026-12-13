@@ -893,7 +893,7 @@ under real use.
 - [ ] Load: replay a recorded week of deliveries at ten times speed and
       watch lag and budget
 - [x] Dashboards and alerts for the metrics in DESIGN-0001
-- [ ] A runbook: rotate the App key and the token key, resync a
+- [x] A runbook: rotate the App key and the token key, resync a
       repository, rebuild projections, revoke a person
 - [ ] Use it for a week of real review and write down what is wrong
 - [ ] Update DESIGN-0001 with what changed during the build, and set this
@@ -914,6 +914,35 @@ under real use.
   one version, all signed
 - RFC-0001's success criteria for the inbox, single review and repair
   are met. The ones for sweeps, search, Jira and agents are untouched
+
+The chart, the release train's `lore-ui` jobs, the k3d suite and the
+alerts are built and pass locally: `just helm-test`, and `just k3d-e2e`
+against a k3d cluster with the three images. The runbook is
+[RUNBOOK-0001](../runbook/0001-operate-lore.md); it needed entry points
+that did not exist, so `lore admin rebuild`, `resync` and `revoke` were
+added (`cmd/lore/admin.go`) and run in the k3d stack. The chart also has
+an HTTPRoute beside each Ingress, a NetworkPolicy and `extraObjects`.
+
+**Deferred - human required:** everything that needs the homelab, real
+accounts or time.
+
+- The Playwright flows and their axe checks: adding `@playwright/test`
+  was declined in the session that built this, so the dependency is
+  yours to approve. The k3d suite walks the same flow (sign in, inbox,
+  approve, sign out) over HTTP through the BFF, without a browser
+- Deploying to the homelab, installing the App on `donaldgifford` and
+  the backfill: needs your cluster, OpenBao and the real App's secrets
+- The hour-long `ingest` outage in the homelab. `test/e2e` repairs an
+  outage from the schedule against the fake
+- The second account with partial access. The visibility harness holds
+  the same property over every API method against the fake
+- The load replay: there is no recorded week of deliveries until the
+  homelab has run for one
+- A week of real review, and the list of what is wrong
+- "The k3d suite passes in CI" and "a release publishes all three at one
+  version, signed": the jobs exist (`k3d-e2e` in `ci.yml`; `ui-image` and
+  `ui-image-slsa` in `release.yml`) and have not run, because nothing is
+  pushed. The first PR and the first merge are their proof
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
