@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/donaldgifford/lore/internal/github/internal/seam"
 	"github.com/donaldgifford/lore/internal/github/wire"
 	"github.com/donaldgifford/lore/internal/platform/github"
 )
@@ -27,6 +28,12 @@ func New(accessToken, endpoint string, opts ...github.ClientOption) (*Client, er
 	}
 	return &Client{gh: gh}, nil
 }
+
+// Raw returns the client under c, which can send any request as the
+// person. It takes a seam.Key so that only a package under
+// internal/github can ask: package act does, for the writes, and no one
+// else should.
+func (c *Client) Raw(seam.Key) *github.Client { return c.gh }
 
 // User reads who the token belongs to.
 func (c *Client) User(ctx context.Context) (*wire.User, error) {

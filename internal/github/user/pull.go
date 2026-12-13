@@ -68,3 +68,20 @@ func (c *Client) Files(ctx context.Context, owner, repo string, number int) (fil
 	}
 	return files, false, nil
 }
+
+// Head reads the commit a pull request's branch is at now, as GitHub
+// shows it to the person.
+func (c *Client) Head(ctx context.Context, owner, repo string, number int) (string, error) {
+	var out struct {
+		Head struct {
+			SHA string `json:"sha"`
+		} `json:"head"`
+	}
+	if _, err := c.gh.Do(ctx, http.MethodGet, fmt.Sprintf("repos/%s/%s/pulls/%d", owner, repo, number), nil, &out, ""); err != nil {
+		return "", err
+	}
+	if out.Head.SHA == "" {
+		return "", fmt.Errorf("github: pull request %s/%s#%d answered with no head commit", owner, repo, number)
+	}
+	return out.Head.SHA, nil
+}
