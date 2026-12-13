@@ -180,3 +180,53 @@ func TestClient(t *testing.T) {
 		t.Errorf("User() after the authorisation was revoked: error = %v, want ErrUnauthorized", err)
 	}
 }
+
+func TestPullDiff(t *testing.T) {
+	fake, oauth := newFake(t)
+	fake.SetRepos(
+		fakegithub.Repo{ID: 10, Owner: "acme", OwnerID: 1000, Name: "api", Private: true, InstallationID: 1},
+		fakegithub.Repo{ID: 11, Owner: "acme", OwnerID: 1000, Name: "web", InstallationID: 1},
+		fakegithub.Repo{ID: 12, Owner: "acme", OwnerID: 1000, Name: "vault", Private: true, InstallationID: 1},
+	)
+	files := []fakegithub.File{
+		{Path: "a.go", Status: "MODIFIED", Additions: 1, Deletions: 1, Patch: "@@ -1 +1 @@\n-old\n+new"},
+		{Path: "logo.png", Status: "ADDED"},
+	}
+	fake.SetPulls(
+		fakegithub.PR{RepoID: 10, Number: 1, Files: files},
+		fakegithub.PR{RepoID: 10, Number: 2, Files: files, DiffTooLarge: true},
+		fakegithub.PR{RepoID: 12, Number: 1, Files: files},
+	)
+	ctx := t.Context()
+	tok, err := oauth.Exchange(ctx, code(t, fake, oauth), verifier, redirectURI)
+	if err != nil {
+		t.Fatalf("Exchange() error = %v", err)
+	}
+	c, err := user.New(tok.Access, fake.BaseURL(), github.WithRateLimit(rate.Inf, 1))
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+
+	diff, err := c.Diff(ctx, "acme", "api", 1)
+	want := "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n-old\n+new\n"
+	if err != nil || string(diff) != want {
+		t.Errorf("Diff(acme/api#1) = %q, %v, want %q", diff, err, want)
+	}
+	if _, err := c.Diff(ctx, "acme", "api", 2); !errors.Is(err, user.ErrDiffTooLarge) {
+		t.Errorf("Diff(acme/api#2) error = %v, want ErrDiffTooLarge", err)
+	}
+	if _, err := c.Diff(ctx, "acme", "vault", 1); !errors.Is(err, github.ErrNotFound) {
+		t.Errorf("Diff(acme/vault#1) error = %v, want ErrNotFound: alice holds no role there", err)
+	}
+
+	got, more, err := c.Files(ctx, "acme", "api", 2)
+	if err != nil || more || len(got) != 2 {
+		t.Fatalf("Files(acme/api#2) = %+v, %v, %v, want two files and no more", got, more, err)
+	}
+	if got[0].Path != "a.go" || got[0].Status != "modified" || got[0].Patch == "" {
+		t.Errorf("Files(acme/api#2)[0] = %+v, want a.go modified with its patch", got[0])
+	}
+	if got[1].Path != "logo.png" || got[1].Status != "added" || got[1].Patch != "" {
+		t.Errorf("Files(acme/api#2)[1] = %+v, want logo.png added with no patch", got[1])
+	}
+}

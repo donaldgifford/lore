@@ -618,6 +618,10 @@ func (s *Server) serveInstallation(w http.ResponseWriter, r *http.Request, path 
 	defer s.mu.Unlock()
 	tok, ok := s.tokenLocked(r)
 	if !ok {
+		if p := s.userLocked(r); p != nil && isRead(r.Method) && strings.HasPrefix(path, reposPrefix) {
+			s.userPullLocked(w, r, p, strings.TrimPrefix(path, reposPrefix))
+			return
+		}
 		badCredentials(w)
 		return
 	}

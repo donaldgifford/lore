@@ -264,7 +264,7 @@ func deliveryJSON(d *Delivery) map[string]any {
 	}
 	return map[string]any{
 		"id": d.ID, "guid": d.GUID, "delivered_at": formatTime(d.DeliveredAt),
-		"redelivery": d.Redelivery, "duration": 0.1, "status": status, "status_code": d.StatusCode,
+		"redelivery": d.Redelivery, "duration": 0.1, keyStatus: status, "status_code": d.StatusCode,
 		"event": d.Event, keyAction: d.Action, "installation_id": d.InstallationID, "repository_id": d.RepositoryID,
 	}
 }

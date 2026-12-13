@@ -91,7 +91,7 @@ func Ping(appID int64) map[string]any {
 		"zen": "Design for failure.", "hook_id": 1,
 		"hook": map[string]any{keyType: "App", "app_id": appID, "events": []string{
 			keyPull, "pull_request_review", "pull_request_review_comment", "issues", "issue_comment",
-			keyLabel, "check_suite", "status", keyRepository, keyInstallation, "installation_repositories",
+			keyLabel, "check_suite", keyStatus, keyRepository, keyInstallation, "installation_repositories",
 			"membership", keyTeam,
 		}},
 	}

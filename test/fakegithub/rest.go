@@ -24,6 +24,7 @@ const (
 	keyPrivate     = "private"
 	keySlug        = "slug"
 	keyState       = "state"
+	keyStatus      = "status"
 	keyTitle       = "title"
 	keyType        = "type"
 	keyUpdatedAt   = "updated_at"

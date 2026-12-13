@@ -80,6 +80,10 @@ type PR struct {
 	RequestedTeams []Team
 	// Files are the changed files; changedFiles is their number.
 	Files []File
+	// DiffTooLarge makes GitHub refuse the diff media type for the pull
+	// request, as it does past its size limits. The files listing still
+	// answers.
+	DiffTooLarge bool
 	// Reviews, Comments and ReviewComments are served oldest first, in
 	// the order given.
 	Reviews        []Review
@@ -114,6 +118,9 @@ type File struct {
 	PreviousPath string
 	Additions    int
 	Deletions    int
+	// Patch is the file's hunks, from the first "@@" line. Empty is a
+	// file GitHub gives no patch for: a binary, or one too large.
+	Patch string
 }
 
 // Review is one review of a pull request.
