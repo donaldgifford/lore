@@ -75,6 +75,15 @@
 // Reader.RepoSet makes a set that sees anything, and the zero value sees
 // nothing.
 //
+// # The inbox
+//
+// Reader.InboxView reads one view of a person's inbox and
+// Reader.InboxCounts the size of every view (queries/inbox.sql). A view
+// is one query; it answers with the threads in it and the facts the
+// reason for each is made from, and the words are internal/service's.
+// The counts repeat the views' predicates, and a test holds each count
+// to the rows its view pages through.
+//
 // # Roles
 //
 // Migrations run as lore_owner (Migrate, `lore migrate`). A Writer's pool

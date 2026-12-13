@@ -602,6 +602,15 @@ Each row shows why it is in that view (for example "requested from
 narrowed by organisation, repository, author and label, and the narrowing
 lives in the URL.
 
+Each view is one query, and the sidebar's counts are one more that
+repeats the seven predicates; a store test holds every count to the rows
+its view pages through. A view answers with the facts its reason is made
+from (who asked, when, the state of the person's last review), and
+`internal/service` turns them into the sentence, so the same words reach
+any transport. Pages are keyset-paged on `(updated_at, repo_id, number)`.
+Narrowing to a repository the person cannot see answers exactly as
+narrowing to one that does not exist: an empty page.
+
 "Needs my review" is checked against GitHub's own
 `is:open review-requested:@me` search in the end-to-end tests, since that
 is the list people already trust.

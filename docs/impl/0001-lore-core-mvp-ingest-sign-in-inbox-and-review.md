@@ -591,32 +591,32 @@ Replace the mockup's fixtures for the inbox and the sidebar with the API.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] `internal/service`: inbox functions that take a `Principal`, shared
+- [x] `internal/service`: inbox functions that take a `Principal`, shared
       by every transport that will ever call them
-- [ ] One query per view over the projections, each restricted to
+- [x] One query per view over the projections, each restricted to
       `AllowedRepos`: needs my review, changes since my review, mine needs
       attention, mine waiting on others, mine ready, mine drafts, recently
       done ([OQ10](#open-questions) for assigned and mentioned)
-- [ ] "Needs my review" counts a team request when the person is in the
+- [x] "Needs my review" counts a team request when the person is in the
       team, and drops a pull request once they have reviewed its current
       head
-- [ ] Compute the reason string for each row on the server
-- [ ] `GetInbox` returning the count for every view in one call, and
+- [x] Compute the reason string for each row on the server
+- [x] `GetInbox` returning the count for every view in one call, and
       `ListView` returning rows with a cursor on `(last_activity_at, id)`
-- [ ] Rows carry repository, number, title, author and bot flag, state,
+- [x] Rows carry repository, number, title, author and bot flag, state,
       draft, check rollup, review decision, labels, additions, deletions,
       file count, head commit, last activity and the reason
-- [ ] UI: the API client and TanStack Query, replacing
+- [x] UI: the API client and TanStack Query, replacing
       `web/src/mock/store` for the inbox and the sidebar counts
-- [ ] UI: loading, empty and error states for the list, and polling at
+- [x] UI: loading, empty and error states for the list, and polling at
       the interval boop uses for lists
-- [ ] UI: narrowing a view by organisation and repository, held in the
+- [x] UI: narrowing a view by organisation and repository, held in the
       URL
-- [ ] Keep the fixtures as the test data for the UI's own tests, shaped
+- [x] Keep the fixtures as the test data for the UI's own tests, shaped
       like the API's responses
-- [ ] Inbox parity test: "needs my review" compared with the fake's
+- [x] Inbox parity test: "needs my review" compared with the fake's
       `is:open review-requested:@me` result for the same fixtures
-- [ ] Run every inbox method through the visibility harness
+- [x] Run every inbox method through the visibility harness
 
 <!--docz:tasks:end-->
 
@@ -633,6 +633,34 @@ Replace the mockup's fixtures for the inbox and the sidebar with the API.
 - The inbox answers in under 300 ms at the homelab's data size with a
   warm visibility cache
 - No inbox page imports from `web/src/mock`
+
+Met against the fake: `TestNeedsReviewMatchesGitHub` holds "needs my
+review" to the fake's `review-requested` search after a real backfill and
+repair; `TestInbox` in `internal/store` holds every view's rows, its
+count and the facts behind each reason, with and without the private
+repository; `TestNothingLeaks` probes every view as someone with no
+access to a private repository seeded for every view of their inbox.
+The inbox page, the sidebar and the badges import nothing from
+`web/src/mock`; the review screen still does, until Phase 7.
+
+As built: `internal/service.Inbox` takes the `Principal`, which now says
+which GitHub user it is (`UserID`). The store has one query per view
+plus one for the seven counts and one for what a row shows; a guard test
+wants an `@allowed` filter for every read of threads. "Changes since my
+review" leaves out a pull request that asks for the person's review
+again, which is in "needs my review". "Recently done" counts a pull
+request the person merged, one of their own that was closed, and one
+they approved at the head it still has. When someone was asked for
+review is known only from a webhook, so a row from the backfill reads
+"requested from you" without a time. Narrowing is by owner and
+repository in the URL (`?owner=&repo=`), chosen by clicking a row's
+repository; author and label narrowing are not in this phase's tasks.
+"Assigned and mentioned" is out of the sidebar ([OQ10](#open-questions)).
+
+**Deferred - human required:** the comparison with GitHub's own search,
+the truth of each reason on GitHub and the second account's counts need
+the real App and a second GitHub account; the 300 ms target needs the
+homelab's data (Phase 9).
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->

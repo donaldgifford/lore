@@ -29,6 +29,7 @@ internal/                 # library code; not importable outside this module
   ingest/                 # webhook handler: verify, translate, append
   observability/          # slog JSON, OTel metrics to Prometheus, health
   platform/github/        # App and token clients, rate limits, error classes
+  service/                # what lore does for a principal, apart from HTTP: the inbox
   seal/                   # Sealer: OpenBao transit, or a key file for local development
   store/                  # Postgres: event log, projections, migrations; db/ is sqlc-generated
   temporal/               # Temporal config, dial, worker options
