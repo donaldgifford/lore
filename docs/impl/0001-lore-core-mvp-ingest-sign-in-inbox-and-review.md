@@ -892,7 +892,7 @@ under real use.
       what it can and cannot see
 - [ ] Load: replay a recorded week of deliveries at ten times speed and
       watch lag and budget
-- [ ] Dashboards and alerts for the metrics in DESIGN-0001
+- [x] Dashboards and alerts for the metrics in DESIGN-0001
 - [ ] A runbook: rotate the App key and the token key, resync a
       repository, rebuild projections, revoke a person
 - [ ] Use it for a week of real review and write down what is wrong

@@ -90,9 +90,31 @@ role then answers the UI's pods only and the worker nobody, and
 `networkPolicy.ingressFrom` limits the two ways in to the ingress
 controller.
 
-Optional monitoring integrations (`serviceMonitor.enabled`,
-`prometheusRule.enabled`) are off by default and require the
-Prometheus Operator CRDs in the cluster.
+## Monitoring
+
+All off by default. The first two need the Prometheus Operator's CRDs.
+
+- `serviceMonitor.enabled` scrapes the metrics port of the three service
+  roles.
+- `prometheusRule.enabled` adds alerts: two generic ones, and lore's own
+  on the metrics its roles serve.
+- `dashboards.enabled` adds a ConfigMap with a Grafana dashboard of the
+  same metrics, labelled for Grafana's dashboard sidecar.
+
+| Alert | Fires when | Override key |
+| --- | --- | --- |
+| `LoreWebhookSignatureFailures` | Deliveries arrive whose signature does not check | `webhookUnverified` |
+| `LoreWebhooksNotStored` | The store refuses deliveries | `webhookFailed` |
+| `LoreWebhookDelayHigh` | 95% of deliveries are applied more than 60s after GitHub's event | `webhookDelay` |
+| `LoreSyncLagHigh` | 95% of live syncs commit more than 120s after their oldest hint | `syncLag` |
+| `LoreOutboxBacklog` | More than 100 outbox rows wait for Temporal | `outboxBacklog` |
+| `LoreRateLimitBudgetLow` | An installation has under 10% of a rate limit left | `budgetLow` |
+
+Each takes `enabled`, `for`, `severity` and `threshold` under
+`prometheusRule.alerts.<key>`. The budget metrics carry Temporal's own
+`namespace` label; with a ServiceMonitor's default `honorLabels: false`
+Prometheus keeps the pod's namespace, which is what the alerts and the
+dashboard select on.
 
 ## Values
 
@@ -112,6 +134,9 @@ Prometheus Operator CRDs in the cluster.
 | config.port | int | `8080` | HTTP port of each role's container (published as LISTEN_ADDR) |
 | configMap.data | object | `{}` | Key/value pairs projected into a chart-managed ConfigMap and injected into the api, ingest and worker containers via envFrom. Keys must not collide with the chart-managed env vars: the render fails on collisions. |
 | configMap.existingConfigMap | string | `""` | Use an existing ConfigMap for envFrom instead of rendering one |
+| dashboards.annotations | object | `{}` | Annotations, for a sidecar that reads the folder from one |
+| dashboards.enabled | bool | `false` | Create a ConfigMap holding lore's Grafana dashboard, for a Grafana whose sidecar loads dashboards by label |
+| dashboards.labels | object | `{"grafana_dashboard":"1"}` | Labels the sidecar selects on |
 | extraEnv | list | `[]` | Additional environment variables for the api, ingest and worker containers (must not collide with the chart-managed env vars: the render fails) |
 | extraObjects | list | `[]` | Extra manifests rendered with the release, each a template string or an object: an ExternalSecret for the Secrets named above, say |
 | extraVolumeMounts | list | `[]` | Additional volume mounts for the api, ingest and worker containers |
@@ -168,8 +193,8 @@ Prometheus Operator CRDs in the cluster.
 | podAnnotations | object | `{}` | Pod annotations |
 | podLabels | object | `{}` | Pod labels |
 | podSecurityContext | object | `{"fsGroup":65532,"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}` | Pod security context. The group lets the nonroot user read the mounted secret files. |
-| prometheusRule.alerts | object | `{}` | Per-alert overrides: keys `replicasUnavailable` and `containerRestarting`, each accepting `enabled`, `for`, `severity`, and `threshold`. |
-| prometheusRule.enabled | bool | `false` | Create PrometheusRule with the generic starter alerts (DeploymentReplicasUnavailable, ContainerRestarting). |
+| prometheusRule.alerts | object | `{}` | Per-alert overrides, each accepting `enabled`, `for`, `severity` and `threshold`: `replicasUnavailable`, `containerRestarting`, `webhookUnverified`, `webhookFailed`, `webhookDelay` (seconds), `syncLag` (seconds), `outboxBacklog` (rows) and `budgetLow` (the fraction of the rate limit left). |
+| prometheusRule.enabled | bool | `false` | Create a PrometheusRule: two generic alerts (DeploymentReplicasUnavailable, ContainerRestarting) and lore's own, on the metrics its roles serve |
 | prometheusRule.labels | object | `{}` | Additional labels (e.g., to match Prometheus operator `ruleSelector`). |
 | readinessProbe.httpGet.path | string | `"/readyz"` |  |
 | readinessProbe.httpGet.port | string | `"http"` |  |

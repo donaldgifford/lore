@@ -92,9 +92,31 @@ role then answers the UI's pods only and the worker nobody, and
 `networkPolicy.ingressFrom` limits the two ways in to the ingress
 controller.
 
-Optional monitoring integrations (`serviceMonitor.enabled`,
-`prometheusRule.enabled`) are off by default and require the
-Prometheus Operator CRDs in the cluster.
+## Monitoring
+
+All off by default. The first two need the Prometheus Operator's CRDs.
+
+- `serviceMonitor.enabled` scrapes the metrics port of the three service
+  roles.
+- `prometheusRule.enabled` adds alerts: two generic ones, and lore's own
+  on the metrics its roles serve.
+- `dashboards.enabled` adds a ConfigMap with a Grafana dashboard of the
+  same metrics, labelled for Grafana's dashboard sidecar.
+
+| Alert | Fires when | Override key |
+| --- | --- | --- |
+| `LoreWebhookSignatureFailures` | Deliveries arrive whose signature does not check | `webhookUnverified` |
+| `LoreWebhooksNotStored` | The store refuses deliveries | `webhookFailed` |
+| `LoreWebhookDelayHigh` | 95% of deliveries are applied more than 60s after GitHub's event | `webhookDelay` |
+| `LoreSyncLagHigh` | 95% of live syncs commit more than 120s after their oldest hint | `syncLag` |
+| `LoreOutboxBacklog` | More than 100 outbox rows wait for Temporal | `outboxBacklog` |
+| `LoreRateLimitBudgetLow` | An installation has under 10% of a rate limit left | `budgetLow` |
+
+Each takes `enabled`, `for`, `severity` and `threshold` under
+`prometheusRule.alerts.<key>`. The budget metrics carry Temporal's own
+`namespace` label; with a ServiceMonitor's default `honorLabels: false`
+Prometheus keeps the pod's namespace, which is what the alerts and the
+dashboard select on.
 
 {{ template "chart.requirementsSection" . }}
 

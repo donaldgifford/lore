@@ -769,6 +769,24 @@
             },
             "containerRestarting": {
               "$ref": "#/$defs/alertOverride"
+            },
+            "webhookUnverified": {
+              "$ref": "#/$defs/alertOverride"
+            },
+            "webhookFailed": {
+              "$ref": "#/$defs/alertOverride"
+            },
+            "webhookDelay": {
+              "$ref": "#/$defs/alertOverride"
+            },
+            "syncLag": {
+              "$ref": "#/$defs/alertOverride"
+            },
+            "outboxBacklog": {
+              "$ref": "#/$defs/alertOverride"
+            },
+            "budgetLow": {
+              "$ref": "#/$defs/alertOverride"
             }
           }
         }
@@ -809,6 +827,23 @@
           "items": {
             "type": "object"
           }
+        }
+      }
+    },
+    "dashboards": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "annotations": {
+          "type": "object"
         }
       }
     }

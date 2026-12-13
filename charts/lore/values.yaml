@@ -408,16 +408,29 @@ serviceMonitor:
   labels: {}
 
 prometheusRule:
-  # -- Create PrometheusRule with the generic starter alerts
-  # (DeploymentReplicasUnavailable, ContainerRestarting).
+  # -- Create a PrometheusRule: two generic alerts
+  # (DeploymentReplicasUnavailable, ContainerRestarting) and lore's own,
+  # on the metrics its roles serve
   enabled: false
   # -- Additional labels (e.g., to match Prometheus operator
   # `ruleSelector`).
   labels: {}
-  # -- Per-alert overrides: keys `replicasUnavailable` and
-  # `containerRestarting`, each accepting `enabled`, `for`,
-  # `severity`, and `threshold`.
+  # -- Per-alert overrides, each accepting `enabled`, `for`, `severity`
+  # and `threshold`: `replicasUnavailable`, `containerRestarting`,
+  # `webhookUnverified`, `webhookFailed`, `webhookDelay` (seconds),
+  # `syncLag` (seconds), `outboxBacklog` (rows) and `budgetLow` (the
+  # fraction of the rate limit left).
   alerts: {}
+
+dashboards:
+  # -- Create a ConfigMap holding lore's Grafana dashboard, for a
+  # Grafana whose sidecar loads dashboards by label
+  enabled: false
+  # -- Labels the sidecar selects on
+  labels:
+    grafana_dashboard: "1"
+  # -- Annotations, for a sidecar that reads the folder from one
+  annotations: {}
 
 # -- Additional environment variables for the api, ingest and worker
 # containers (must not collide with the chart-managed env vars: the
