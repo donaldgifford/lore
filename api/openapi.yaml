@@ -31,6 +31,8 @@ tags:
     description: The service and its contract.
   - name: session
     description: Signing in and out, and who is signed in.
+  - name: inbox
+    description: The pull requests that want the signed-in person, by view.
 paths:
   /meta:
     get:
@@ -106,7 +108,83 @@ paths:
                 $ref: "#/components/schemas/Me"
         default:
           $ref: "#/components/responses/Error"
+  /inbox:
+    get:
+      operationId: getInbox
+      summary: Every inbox view and how many pull requests it holds.
+      description: |
+        One call for the sidebar. The counts are of pull requests the
+        person can see, narrowed the same way listView is.
+      tags: [inbox]
+      parameters:
+        - $ref: "#/components/parameters/Owner"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "200":
+          description: The views, in the order the sidebar shows them.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Inbox"
+        default:
+          $ref: "#/components/responses/Error"
+  /inbox/{view}:
+    get:
+      operationId: listView
+      summary: The pull requests in one inbox view.
+      description: Most recent activity first, each row with why it is in the view.
+      tags: [inbox]
+      parameters:
+        - name: view
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/ViewID"
+        - $ref: "#/components/parameters/Owner"
+        - $ref: "#/components/parameters/Repo"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of the view.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InboxPage"
+        default:
+          $ref: "#/components/responses/Error"
 components:
+  parameters:
+    Owner:
+      name: owner
+      in: query
+      description: Narrow to repositories of this account (a person or an organisation).
+      schema:
+        type: string
+        maxLength: 64
+    Repo:
+      name: repo
+      in: query
+      description: Narrow to the repository of this name. Meant to be used with owner.
+      schema:
+        type: string
+        maxLength: 128
+    PageToken:
+      name: page_token
+      in: query
+      description: The next_page_token of the page before. Opaque.
+      schema:
+        type: string
+        maxLength: 256
+    Limit:
+      name: limit
+      in: query
+      description: The most items to answer with.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
   securitySchemes:
     session:
       type: http
@@ -196,6 +274,129 @@ components:
           description: |
             How many repositories lore shows them. Left out of the
             createSession answer, where it is not known yet.
+    ViewID:
+      description: An inbox view. The set is open, so a client treats one it does not know as opaque.
+      type: string
+      examples: [needs-review]
+      x-known-values: [needs-review, changed-since, mine-attention, mine-waiting, mine-ready, mine-drafts, done]
+    Inbox:
+      description: The inbox's views and their sizes.
+      type: object
+      required: [views]
+      properties:
+        views:
+          type: array
+          items:
+            $ref: "#/components/schemas/InboxView"
+    InboxView:
+      type: object
+      required: [id, count]
+      properties:
+        id:
+          $ref: "#/components/schemas/ViewID"
+        count:
+          type: integer
+          description: Pull requests in the view that the person can see.
+    InboxPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/InboxRow"
+        next_page_token:
+          type: string
+          description: Present when there is more.
+    InboxRow:
+      description: A pull request in a view.
+      type: object
+      required:
+        - repository
+        - number
+        - title
+        - author
+        - state
+        - draft
+        - checks
+        - review_decision
+        - labels
+        - additions
+        - deletions
+        - changed_files
+        - head_sha
+        - last_activity_at
+        - reason
+      properties:
+        repository:
+          $ref: "#/components/schemas/RepositoryRef"
+        number:
+          type: integer
+        title:
+          type: string
+        author:
+          $ref: "#/components/schemas/Actor"
+        state:
+          type: string
+          enum: [open, closed, merged]
+        draft:
+          type: boolean
+        checks:
+          type: string
+          description: The head commit's check rollup. "none" when there are no checks or they are not known yet.
+          enum: [passing, failing, pending, none]
+        review_decision:
+          type: string
+          description: GitHub's review decision. "none" when the repository asks for no review or it is not known yet.
+          enum: [approved, changes_requested, review_required, none]
+        labels:
+          type: array
+          items:
+            $ref: "#/components/schemas/Label"
+        additions:
+          type: integer
+        deletions:
+          type: integer
+        changed_files:
+          type: integer
+        head_sha:
+          type: string
+        last_activity_at:
+          type: string
+          format: date-time
+        reason:
+          type: string
+          description: Why the pull request is in this view, for a person to read.
+          examples: [requested from you 2d ago]
+    RepositoryRef:
+      type: object
+      required: [id, owner, name]
+      properties:
+        id:
+          type: integer
+          format: int64
+        owner:
+          type: string
+        name:
+          type: string
+    Actor:
+      description: An account that did something.
+      type: object
+      required: [login, bot]
+      properties:
+        login:
+          type: string
+        bot:
+          type: boolean
+    Label:
+      type: object
+      required: [name, color]
+      properties:
+        name:
+          type: string
+        color:
+          type: string
+          description: Six hex digits, or "" when not known.
     Problem:
       description: RFC 9457 problem details.
       type: object

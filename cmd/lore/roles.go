@@ -16,6 +16,7 @@ import (
 	"github.com/donaldgifford/lore/internal/dispatch"
 	"github.com/donaldgifford/lore/internal/ingest"
 	"github.com/donaldgifford/lore/internal/observability"
+	"github.com/donaldgifford/lore/internal/service"
 	"github.com/donaldgifford/lore/internal/store"
 	"github.com/donaldgifford/lore/internal/temporal"
 	"github.com/donaldgifford/lore/internal/worker"
@@ -34,6 +35,7 @@ func runAPI(args []string, stdout, stderr io.Writer) int {
 		srv := api.NewServer(&api.Options{
 			Build:  api.Build{Version: version, Commit: commit, Date: date},
 			Auth:   signIn,
+			Inbox:  service.NewInbox(store.NewReader(r.store), nil),
 			Logger: r.log,
 		})
 		mux.Handle(api.BasePath+"/", srv.Handler())

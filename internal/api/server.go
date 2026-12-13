@@ -33,7 +33,10 @@ type Options struct {
 	Build Build
 	// Auth signs people in and resolves sessions. Without it only the
 	// operations that need no session answer.
-	Auth   Auth
+	Auth Auth
+	// Inbox answers the inbox operations. Without it they are
+	// unavailable.
+	Inbox  Inbox
 	Logger *slog.Logger
 }
 
@@ -41,6 +44,7 @@ type Options struct {
 type Server struct {
 	build Build
 	auth  Auth
+	inbox Inbox
 	log   *slog.Logger
 }
 
@@ -52,7 +56,7 @@ func NewServer(opts *Options) *Server {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Server{build: opts.Build, auth: opts.Auth, log: log}
+	return &Server{build: opts.Build, auth: opts.Auth, inbox: opts.Inbox, log: log}
 }
 
 // Handler returns the API mounted under BasePath, with the OpenAPI

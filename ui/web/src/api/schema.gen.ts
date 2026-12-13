@@ -69,6 +69,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every inbox view and how many pull requests it holds.
+         * @description One call for the sidebar. The counts are of pull requests the
+         *     person can see, narrowed the same way listView is.
+         */
+        get: operations["getInbox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/{view}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The pull requests in one inbox view.
+         * @description Most recent activity first, each row with why it is in the view.
+         */
+        get: operations["listView"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -126,6 +167,73 @@ export interface components {
              */
             visible_repositories?: number;
         };
+        /**
+         * @description An inbox view. The set is open, so a client treats one it does not know as opaque.
+         * @example needs-review
+         */
+        ViewID: string;
+        /** @description The inbox's views and their sizes. */
+        Inbox: {
+            views: components["schemas"]["InboxView"][];
+        };
+        InboxView: {
+            id: components["schemas"]["ViewID"];
+            /** @description Pull requests in the view that the person can see. */
+            count: number;
+        };
+        InboxPage: {
+            items: components["schemas"]["InboxRow"][];
+            /** @description Present when there is more. */
+            next_page_token?: string;
+        };
+        /** @description A pull request in a view. */
+        InboxRow: {
+            repository: components["schemas"]["RepositoryRef"];
+            number: number;
+            title: string;
+            author: components["schemas"]["Actor"];
+            /** @enum {string} */
+            state: "open" | "closed" | "merged";
+            draft: boolean;
+            /**
+             * @description The head commit's check rollup. "none" when there are no checks or they are not known yet.
+             * @enum {string}
+             */
+            checks: "passing" | "failing" | "pending" | "none";
+            /**
+             * @description GitHub's review decision. "none" when the repository asks for no review or it is not known yet.
+             * @enum {string}
+             */
+            review_decision: "approved" | "changes_requested" | "review_required" | "none";
+            labels: components["schemas"]["Label"][];
+            additions: number;
+            deletions: number;
+            changed_files: number;
+            head_sha: string;
+            /** Format: date-time */
+            last_activity_at: string;
+            /**
+             * @description Why the pull request is in this view, for a person to read.
+             * @example requested from you 2d ago
+             */
+            reason: string;
+        };
+        RepositoryRef: {
+            /** Format: int64 */
+            id: number;
+            owner: string;
+            name: string;
+        };
+        /** @description An account that did something. */
+        Actor: {
+            login: string;
+            bot: boolean;
+        };
+        Label: {
+            name: string;
+            /** @description Six hex digits, or "" when not known. */
+            color: string;
+        };
         /** @description RFC 9457 problem details. */
         Problem: {
             /** @description A URI reference identifying the problem type. "about:blank" when only the status applies. */
@@ -155,7 +263,16 @@ export interface components {
             };
         };
     };
-    parameters: never;
+    parameters: {
+        /** @description Narrow to repositories of this account (a person or an organisation). */
+        Owner: string;
+        /** @description Narrow to the repository of this name. Meant to be used with owner. */
+        Repo: string;
+        /** @description The next_page_token of the page before. Opaque. */
+        PageToken: string;
+        /** @description The most items to answer with. */
+        Limit: number;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;
@@ -246,6 +363,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getInbox: {
+        parameters: {
+            query?: {
+                /** @description Narrow to repositories of this account (a person or an organisation). */
+                owner?: components["parameters"]["Owner"];
+                /** @description Narrow to the repository of this name. Meant to be used with owner. */
+                repo?: components["parameters"]["Repo"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The views, in the order the sidebar shows them. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Inbox"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listView: {
+        parameters: {
+            query?: {
+                /** @description Narrow to repositories of this account (a person or an organisation). */
+                owner?: components["parameters"]["Owner"];
+                /** @description Narrow to the repository of this name. Meant to be used with owner. */
+                repo?: components["parameters"]["Repo"];
+                /** @description The next_page_token of the page before. Opaque. */
+                page_token?: components["parameters"]["PageToken"];
+                /** @description The most items to answer with. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                view: components["schemas"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the view. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxPage"];
                 };
             };
             default: components["responses"]["Error"];

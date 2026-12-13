@@ -10,6 +10,7 @@ import (
 	"compress/flate"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -20,6 +21,150 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/oapi-codegen/runtime"
 )
+
+// Defines values for InboxRowChecks.
+const (
+	InboxRowChecksFailing InboxRowChecks = "failing"
+	InboxRowChecksNone    InboxRowChecks = "none"
+	InboxRowChecksPassing InboxRowChecks = "passing"
+	InboxRowChecksPending InboxRowChecks = "pending"
+)
+
+// Valid indicates whether the value is a known member of the InboxRowChecks enum.
+func (e InboxRowChecks) Valid() bool {
+	switch e {
+	case InboxRowChecksFailing:
+		return true
+	case InboxRowChecksNone:
+		return true
+	case InboxRowChecksPassing:
+		return true
+	case InboxRowChecksPending:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for InboxRowReviewDecision.
+const (
+	InboxRowReviewDecisionApproved         InboxRowReviewDecision = "approved"
+	InboxRowReviewDecisionChangesRequested InboxRowReviewDecision = "changes_requested"
+	InboxRowReviewDecisionNone             InboxRowReviewDecision = "none"
+	InboxRowReviewDecisionReviewRequired   InboxRowReviewDecision = "review_required"
+)
+
+// Valid indicates whether the value is a known member of the InboxRowReviewDecision enum.
+func (e InboxRowReviewDecision) Valid() bool {
+	switch e {
+	case InboxRowReviewDecisionApproved:
+		return true
+	case InboxRowReviewDecisionChangesRequested:
+		return true
+	case InboxRowReviewDecisionNone:
+		return true
+	case InboxRowReviewDecisionReviewRequired:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for InboxRowState.
+const (
+	Closed InboxRowState = "closed"
+	Merged InboxRowState = "merged"
+	Open   InboxRowState = "open"
+)
+
+// Valid indicates whether the value is a known member of the InboxRowState enum.
+func (e InboxRowState) Valid() bool {
+	switch e {
+	case Closed:
+		return true
+	case Merged:
+		return true
+	case Open:
+		return true
+	default:
+		return false
+	}
+}
+
+// Actor An account that did something.
+type Actor struct {
+	Bot   bool   `json:"bot"`
+	Login string `json:"login"`
+}
+
+// Inbox The inbox's views and their sizes.
+type Inbox struct {
+	Views []InboxView `json:"views"`
+}
+
+// InboxPage defines model for InboxPage.
+type InboxPage struct {
+	Items []InboxRow `json:"items"`
+
+	// NextPageToken Present when there is more.
+	NextPageToken *string `json:"next_page_token,omitempty"`
+}
+
+// InboxRow A pull request in a view.
+type InboxRow struct {
+	Additions int `json:"additions"`
+
+	// Author An account that did something.
+	Author       Actor `json:"author"`
+	ChangedFiles int   `json:"changed_files"`
+
+	// Checks The head commit's check rollup. "none" when there are no checks or they are not known yet.
+	Checks         InboxRowChecks `json:"checks"`
+	Deletions      int            `json:"deletions"`
+	Draft          bool           `json:"draft"`
+	HeadSha        string         `json:"head_sha"`
+	Labels         []Label        `json:"labels"`
+	LastActivityAt time.Time      `json:"last_activity_at"`
+	Number         int            `json:"number"`
+
+	// Reason Why the pull request is in this view, for a person to read.
+	//
+	// Examples: requested from you 2d ago
+	Reason     string        `json:"reason"`
+	Repository RepositoryRef `json:"repository"`
+
+	// ReviewDecision GitHub's review decision. "none" when the repository asks for no review or it is not known yet.
+	ReviewDecision InboxRowReviewDecision `json:"review_decision"`
+	State          InboxRowState          `json:"state"`
+	Title          string                 `json:"title"`
+}
+
+// InboxRowChecks The head commit's check rollup. "none" when there are no checks or they are not known yet.
+type InboxRowChecks string
+
+// InboxRowReviewDecision GitHub's review decision. "none" when the repository asks for no review or it is not known yet.
+type InboxRowReviewDecision string
+
+// InboxRowState defines model for InboxRow.State.
+type InboxRowState string
+
+// InboxView defines model for InboxView.
+type InboxView struct {
+	// Count Pull requests in the view that the person can see.
+	Count int `json:"count"`
+
+	// Id An inbox view. The set is open, so a client treats one it does not know as opaque.
+	//
+	// Examples: needs-review
+	Id ViewID `json:"id"`
+}
+
+// Label defines model for Label.
+type Label struct {
+	// Color Six hex digits, or "" when not known.
+	Color string `json:"color"`
+	Name  string `json:"name"`
+}
 
 // Me The signed-in person.
 type Me struct {
@@ -77,6 +222,13 @@ type Problem struct {
 	Type string `json:"type"`
 }
 
+// RepositoryRef defines model for RepositoryRef.
+type RepositoryRef struct {
+	Id    int64  `json:"id"`
+	Name  string `json:"name"`
+	Owner string `json:"owner"`
+}
+
 // Session A session that was just started.
 type Session struct {
 	ExpiresAt time.Time `json:"expires_at"`
@@ -102,14 +254,61 @@ type SignIn struct {
 	UserAgent *string `json:"user_agent,omitempty"`
 }
 
+// ViewID An inbox view. The set is open, so a client treats one it does not know as opaque.
+//
+// Examples: needs-review
+type ViewID = string
+
+// Limit defines model for Limit.
+type Limit = int
+
+// Owner defines model for Owner.
+type Owner = string
+
+// PageToken defines model for PageToken.
+type PageToken = string
+
+// Repo defines model for Repo.
+type Repo = string
+
 // Error RFC 9457 problem details.
 type Error = Problem
+
+// GetInboxParams defines parameters for GetInbox.
+type GetInboxParams struct {
+	// Owner Narrow to repositories of this account (a person or an organisation).
+	Owner *Owner `form:"owner,omitempty" json:"owner,omitempty"`
+
+	// Repo Narrow to the repository of this name. Meant to be used with owner.
+	Repo *Repo `form:"repo,omitempty" json:"repo,omitempty"`
+}
+
+// ListViewParams defines parameters for ListView.
+type ListViewParams struct {
+	// Owner Narrow to repositories of this account (a person or an organisation).
+	Owner *Owner `form:"owner,omitempty" json:"owner,omitempty"`
+
+	// Repo Narrow to the repository of this name. Meant to be used with owner.
+	Repo *Repo `form:"repo,omitempty" json:"repo,omitempty"`
+
+	// PageToken The next_page_token of the page before. Opaque.
+	PageToken *PageToken `form:"page_token,omitempty" json:"page_token,omitempty"`
+
+	// Limit The most items to answer with.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
 
 // CreateSessionJSONRequestBody defines body for CreateSession for application/json ContentType.
 type CreateSessionJSONRequestBody = SignIn
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// GetInbox Every inbox view and how many pull requests it holds.
+	// (GET /inbox)
+	GetInbox(w http.ResponseWriter, r *http.Request, params GetInboxParams)
+	// ListView The pull requests in one inbox view.
+	// (GET /inbox/{view})
+	ListView(w http.ResponseWriter, r *http.Request, view ViewID, params ListViewParams)
 	// GetMe Who is signed in.
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -132,6 +331,133 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// GetInbox operation middleware
+func (siw *ServerInterfaceWrapper) GetInbox(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetInboxParams
+
+	// ------------- Optional query parameter "owner" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "owner", r.URL.Query(), &params.Owner, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "owner"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "owner", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "repo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "repo", r.URL.Query(), &params.Repo, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetInbox(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListView operation middleware
+func (siw *ServerInterfaceWrapper) ListView(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "view" -------------
+	var view ViewID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "view", r.PathValue("view"), &view, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListViewParams
+
+	// ------------- Optional query parameter "owner" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "owner", r.URL.Query(), &params.Owner, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "owner"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "owner", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "repo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "repo", r.URL.Query(), &params.Repo, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page_token" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page_token", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page_token"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page_token", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListView(w, r, view, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
@@ -313,11 +639,92 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/session", wrapper.DeleteSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/session", wrapper.CreateSession)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me", wrapper.GetMe)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/inbox", wrapper.GetInbox)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/inbox/{view}", wrapper.ListView)
 
 	return m
 }
 
 type ErrorApplicationProblemPlusJSONResponse Problem
+
+type GetInboxRequestObject struct {
+	Params GetInboxParams
+}
+
+type GetInboxResponseObject interface {
+	VisitGetInboxResponse(w http.ResponseWriter) error
+}
+
+type GetInbox200JSONResponse Inbox
+
+func (response GetInbox200JSONResponse) VisitGetInboxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetInboxdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetInboxdefaultApplicationProblemPlusJSONResponse) VisitGetInboxResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListViewRequestObject struct {
+	View   ViewID `json:"view"`
+	Params ListViewParams
+}
+
+type ListViewResponseObject interface {
+	VisitListViewResponse(w http.ResponseWriter) error
+}
+
+type ListView200JSONResponse InboxPage
+
+func (response ListView200JSONResponse) VisitListViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListViewdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListViewdefaultApplicationProblemPlusJSONResponse) VisitListViewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type GetMeRequestObject struct {
 }
@@ -484,6 +891,12 @@ func (response CreateSessiondefaultApplicationProblemPlusJSONResponse) VisitCrea
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// GetInbox Every inbox view and how many pull requests it holds.
+	// (GET /inbox)
+	GetInbox(ctx context.Context, request GetInboxRequestObject) (GetInboxResponseObject, error)
+	// ListView The pull requests in one inbox view.
+	// (GET /inbox/{view})
+	ListView(ctx context.Context, request ListViewRequestObject) (ListViewResponseObject, error)
 	// GetMe Who is signed in.
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -538,6 +951,59 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// GetInbox operation middleware
+func (sh *strictHandler) GetInbox(w http.ResponseWriter, r *http.Request, params GetInboxParams) {
+	var request GetInboxRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetInbox(ctx, request.(GetInboxRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetInbox")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetInboxResponseObject); ok {
+		if err := validResponse.VisitGetInboxResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListView operation middleware
+func (sh *strictHandler) ListView(w http.ResponseWriter, r *http.Request, view ViewID, params ListViewParams) {
+	var request ListViewRequestObject
+
+	request.View = view
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListView(ctx, request.(ListViewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListView")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListViewResponseObject); ok {
+		if err := validResponse.VisitListViewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // GetMe operation middleware
@@ -648,41 +1114,60 @@ func (sh *strictHandler) CreateSession(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,
