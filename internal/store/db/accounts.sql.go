@@ -256,6 +256,31 @@ func (q *Queries) InsertUserRepoAccess(ctx context.Context, arg InsertUserRepoAc
 	return err
 }
 
+const listUserIDsByLogin = `-- name: ListUserIDsByLogin :many
+SELECT id FROM users WHERE lower(login) = lower($1::text) ORDER BY id
+`
+
+// Logins are matched as GitHub matches them, without regard to case.
+func (q *Queries) ListUserIDsByLogin(ctx context.Context, login string) ([]int64, error) {
+	rows, err := q.db.Query(ctx, listUserIDsByLogin, login)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockUserTokens = `-- name: LockUserTokens :one
 SELECT user_id, login, app, access_token, refresh_token, access_expires_at, refresh_expires_at, created_at, updated_at FROM user_tokens WHERE user_id = $1 FOR UPDATE
 `

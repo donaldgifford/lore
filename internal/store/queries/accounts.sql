@@ -52,6 +52,10 @@ WHERE user_id = ANY (@user_ids::bigint[])
   AND (@app::text = '' OR app = @app)
 RETURNING user_id;
 
+-- name: ListUserIDsByLogin :many
+-- Logins are matched as GitHub matches them, without regard to case.
+SELECT id FROM users WHERE lower(login) = lower(@login::text) ORDER BY id;
+
 -- name: DeleteUserSessions :exec
 DELETE FROM sessions WHERE user_id = ANY (@user_ids::bigint[]);
 

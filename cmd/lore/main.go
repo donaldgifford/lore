@@ -9,6 +9,7 @@
 //	lore ingest [--config file]   run the webhook ingest role until SIGTERM
 //	lore worker [--config file]   run the Temporal worker until SIGTERM
 //	lore migrate [--config file]  apply the store schema, then exit
+//	lore admin <verb> ...         an operator's one-off; see admin.go
 //
 // The config file defaults to $LORE_CONFIG, then /etc/lore/lore.hcl. Every
 // role serves /healthz and /readyz on $LISTEN_ADDR and /metrics on
@@ -43,6 +44,9 @@ const usage = `usage:
   lore ingest [--config file]
   lore worker [--config file]
   lore migrate [--config file]
+  lore admin rebuild [--config file]
+  lore admin resync [--config file] <owner>/<repo>
+  lore admin revoke [--config file] <login>
 `
 
 func main() {
@@ -58,6 +62,7 @@ const (
 	cmdIngest   = "ingest"
 	cmdWorker   = "worker"
 	cmdMigrate  = "migrate"
+	cmdAdmin    = "admin"
 )
 
 // commands are the subcommands that take their own flags.
@@ -66,6 +71,7 @@ var commands = map[string]func(args []string, stdout, stderr io.Writer) int{
 	cmdIngest:  runIngest,
 	cmdWorker:  runWorker,
 	cmdMigrate: runMigrate,
+	cmdAdmin:   runAdmin,
 }
 
 func run(args []string, stdout, stderr io.Writer) int {

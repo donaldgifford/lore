@@ -51,6 +51,22 @@ func TestRun(t *testing.T) {
 			want: exitInvalid, wantStderr: "Cannot read config file",
 		},
 		{name: "role with stray argument", args: []string{"api", "extra"}, want: exitUsage},
+		{name: "admin with no verb", args: []string{"admin"}, want: exitUsage, wantStderr: "lore admin rebuild"},
+		{name: "admin with an unknown verb", args: []string{"admin", "frobnicate"}, want: exitUsage, wantStderr: "usage:"},
+		{name: "admin resync with no repository", args: []string{"admin", "resync"}, want: exitUsage, wantStderr: "usage:"},
+		{name: "admin rebuild with a stray argument", args: []string{"admin", "rebuild", "now"}, want: exitUsage},
+		{
+			name: "admin with bad config", args: []string{"admin", "revoke", "--config", bad, "alice"},
+			want: exitInvalid, wantStderr: "invalid config",
+		},
+		{
+			name: "admin rebuild where the writer's DSN is not mounted", args: []string{"admin", "rebuild", "--config", good},
+			want: exitInvalid, wantStderr: "run this in a worker pod",
+		},
+		{
+			name: "admin revoke where the api DSN is not mounted", args: []string{"admin", "revoke", "--config", good, "alice"},
+			want: exitInvalid, wantStderr: "run this in an api pod",
+		},
 		{
 			name: "role with bad config", args: []string{"api", "--config", bad},
 			want: exitInvalid, wantStderr: "invalid config",

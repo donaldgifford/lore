@@ -18,7 +18,7 @@ together as OCI artifacts on every release.
 ## Layout
 
 ```text
-cmd/lore/      # main package — subcommands api, ingest, worker, migrate, config validate
+cmd/lore/      # main package — subcommands api, ingest, worker, migrate, config validate, admin (rebuild, resync, revoke)
 internal/                 # library code; not importable outside this module
   activities/             # Temporal activities: everything the worker does to GitHub and the store
   api/                    # HTTP handlers over api/openapi.yaml; gen/ is generated

@@ -150,6 +150,29 @@ func (a *Accounts) Revoke(ctx context.Context, userID int64) error {
 	return nil
 }
 
+// RevokeLogin is Revoke for an operator, who knows a person by their
+// login: it signs out everyone recorded under it and returns how many
+// people that was. Zero means lore has never seen the login.
+func (a *Accounts) RevokeLogin(ctx context.Context, login string) (int, error) {
+	var found int
+	err := pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		ids, err := q.ListUserIDsByLogin(ctx, login)
+		if err != nil {
+			return err
+		}
+		found = len(ids)
+		if found == 0 {
+			return nil
+		}
+		return revoke(ctx, q, ids, "")
+	})
+	if err != nil {
+		return 0, fmt.Errorf("revoke %s: %w", login, err)
+	}
+	return found, nil
+}
+
 // revoke removes the tokens of users for app (any App when it is empty)
 // and, for each person whose tokens went, their sessions and listed
 // repositories.
