@@ -5,6 +5,7 @@ package e2e_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/donaldgifford/lore/internal/api/gen"
 	"github.com/donaldgifford/lore/internal/github/user"
 	"github.com/donaldgifford/lore/internal/store"
 	"github.com/donaldgifford/lore/internal/tokens"
@@ -224,10 +226,15 @@ func TestAccessChanges(t *testing.T) {
 
 // TestNothingLeaks is the visibility harness: someone with no role on a
 // private repository gets byte-identical answers from every probed
-// operation whether or not the repository exists.
+// operation whether or not the repository and everything in it exist.
+// The repository holds pull requests that would be in every view of
+// their inbox if they could see it.
 func TestNothingLeaks(t *testing.T) {
 	s := startSignIn(t)
 	outsider, insider := s.signIn("dave"), s.signIn("alice")
+	// The outsider's inbox is not empty: an answer that never changes
+	// because it never holds anything would prove nothing.
+	s.seedInbox(&web, dave, "public")
 
 	ask := func(session string) map[string][]byte {
 		out := make(map[string][]byte)
@@ -235,27 +242,55 @@ func TestNothingLeaks(t *testing.T) {
 			for _, p := range calls {
 				a := s.call(p.method, p.path, session, nil)
 				if a.status != http.StatusOK {
-					t.Fatalf("%s: %s %s = %d, want 200", id, p.method, p.path, a.status)
+					t.Fatalf("%s: %s %s = %d %s, want 200", id, p.method, p.path, a.status, a.body)
 				}
 				out[id+" "+p.method+" "+p.path] = a.body
 			}
 		}
 		return out
 	}
-	before, insiderBefore := ask(outsider), s.visible(insider)
+	counts := func(session string) map[string]int {
+		var inbox gen.Inbox
+		if err := json.Unmarshal(s.call(http.MethodGet, "/inbox", session, nil).body, &inbox); err != nil {
+			t.Fatal(err)
+		}
+		out := make(map[string]int)
+		for _, v := range inbox.Views {
+			out[v.Id] = v.Count
+		}
+		return out
+	}
+	before, insiderBefore, insiderInbox := ask(outsider), s.visible(insider), counts(insider)
+	for view, n := range counts(outsider) {
+		if n == 0 {
+			t.Fatalf("the outsider's %s is empty before the canary: the comparison would be vacuous", view)
+		}
+	}
 
+	if vault.Name != canaryRepo {
+		t.Fatalf("the canary repository is %q and the probes narrow to %q", vault.Name, canaryRepo)
+	}
 	s.seed(&vault)
+	s.seedInbox(&vault, dave, "canarytext")
 	s.deliver("installation_repositories", fakegithub.InstallationRepositoriesEvent("added", &installation, alice, vault))
 
-	// The control: the repository is there for someone who holds a role.
+	// The control: it is all there for someone who holds a role.
 	if got := s.visible(insider); got != insiderBefore+1 {
 		t.Fatalf("alice sees %d after the private repository appeared, want %d", got, insiderBefore+1)
 	}
+	if got := counts(insider)["needs-review"]; got != insiderInbox["needs-review"]+1 {
+		t.Fatalf("alice's needs-review = %d after the canary, want %d", got, insiderInbox["needs-review"]+1)
+	}
+	narrowed := s.call(http.MethodGet, "/inbox/needs-review?repo="+canaryRepo, insider, nil)
+	if !strings.Contains(string(narrowed.body), "canarytext") {
+		t.Fatalf("alice's view of the canary does not show it: %s", narrowed.body)
+	}
+
 	for call, body := range ask(outsider) {
 		if !bytes.Equal(body, before[call]) {
 			t.Errorf("%s changed when a private repository appeared:\n before %s\n after  %s", call, before[call], body)
 		}
-		if hit, found := containsAny(string(body), []string{vault.Name, "4444444"}); found {
+		if hit, found := containsAny(string(body), []string{vault.Name, "4444444", "canarytext"}); found {
 			t.Errorf("%s mentions %q", call, hit)
 		}
 	}

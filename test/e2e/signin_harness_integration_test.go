@@ -32,6 +32,7 @@ import (
 	"github.com/donaldgifford/lore/internal/ingest"
 	"github.com/donaldgifford/lore/internal/platform/github"
 	"github.com/donaldgifford/lore/internal/seal"
+	"github.com/donaldgifford/lore/internal/service"
 	"github.com/donaldgifford/lore/internal/store"
 	"github.com/donaldgifford/lore/internal/tokens"
 	"github.com/donaldgifford/lore/internal/visibility"
@@ -116,12 +117,17 @@ type signInStack struct {
 	logs     *syncBuffer
 	log      *slog.Logger
 	sessions []string
+	// now is the clock the inbox reads: fixed, so the same request
+	// answers with the same bytes however long the test takes.
+	now func() time.Time
 }
 
 func startSignIn(t *testing.T) *signInStack {
 	t.Helper()
 	ctx := t.Context()
 	s := &signInStack{t: t, logs: new(syncBuffer)}
+	started := time.Now().UTC().Truncate(time.Second)
+	s.now = func() time.Time { return started }
 	s.log = slog.New(slog.NewJSONHandler(s.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 
 	database := postgres.Database(t)
@@ -182,7 +188,9 @@ func startSignIn(t *testing.T) *signInStack {
 		Config: cfg, OAuth: s.oauth, Accounts: s.accounts, Tokens: s.source, Visibility: s.cache,
 		Endpoint: s.gh.BaseURL(), ClientOptions: fastClient(), Logger: s.log,
 	})
-	srv := httptest.NewServer(loreapi.NewServer(&loreapi.Options{Auth: svc, Logger: s.log}).Handler())
+	srv := httptest.NewServer(loreapi.NewServer(&loreapi.Options{
+		Auth: svc, Inbox: service.NewInbox(store.NewReader(s.apiPool), s.now), Logger: s.log,
+	}).Handler())
 	t.Cleanup(srv.Close)
 	s.url = srv.URL + loreapi.BasePath
 

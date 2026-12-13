@@ -355,3 +355,40 @@ func (s *Server) pullsOfLocked(repoID int64, states []string) []*PR {
 	})
 	return out
 }
+
+// PullRef names a pull request.
+type PullRef struct {
+	RepoID int64
+	Number int
+}
+
+// ReviewRequested is GitHub's answer to the search
+// `is:pr is:open draft:false review-requested:<login>`: the open pull
+// requests, drafts aside, whose review is requested from the person or
+// from a team they are a member of. It is the list lore's "needs my
+// review" is held to. The order is by repository and number.
+func (s *Server) ReviewRequested(login string) []PullRef {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	member := make(map[int64]bool)
+	for i := range s.teams {
+		if slices.ContainsFunc(s.teams[i].Members, func(u User) bool { return strings.EqualFold(u.Login, login) }) {
+			member[s.teams[i].ID] = true
+		}
+	}
+	var out []PullRef
+	for key, pr := range s.pulls {
+		if (pr.State != "" && pr.State != StateOpen) || pr.Draft {
+			continue
+		}
+		asked := slices.ContainsFunc(pr.RequestedUsers, func(u User) bool { return strings.EqualFold(u.Login, login) }) ||
+			slices.ContainsFunc(pr.RequestedTeams, func(t Team) bool { return member[t.ID] })
+		if asked {
+			out = append(out, PullRef{RepoID: key.repoID, Number: key.number})
+		}
+	}
+	slices.SortFunc(out, func(a, b PullRef) int {
+		return cmp.Or(cmp.Compare(a.RepoID, b.RepoID), cmp.Compare(a.Number, b.Number))
+	})
+	return out
+}

@@ -22,7 +22,27 @@ type probe struct {
 var probes = map[string][]probe{
 	"GetMeta": {{method: http.MethodGet, path: "/meta"}},
 	"GetMe":   {{method: http.MethodGet, path: "/me"}},
+	"GetInbox": {
+		{method: http.MethodGet, path: "/inbox"},
+		{method: http.MethodGet, path: "/inbox?owner=acme"},
+		{method: http.MethodGet, path: "/inbox?owner=acme&repo=" + canaryRepo},
+	},
+	"ListView": {
+		{method: http.MethodGet, path: "/inbox/needs-review"},
+		{method: http.MethodGet, path: "/inbox/changed-since"},
+		{method: http.MethodGet, path: "/inbox/mine-attention"},
+		{method: http.MethodGet, path: "/inbox/mine-waiting"},
+		{method: http.MethodGet, path: "/inbox/mine-ready"},
+		{method: http.MethodGet, path: "/inbox/mine-drafts"},
+		{method: http.MethodGet, path: "/inbox/done"},
+		{method: http.MethodGet, path: "/inbox/needs-review?limit=1"},
+		{method: http.MethodGet, path: "/inbox/needs-review?owner=acme&repo=" + canaryRepo},
+		{method: http.MethodGet, path: "/inbox/done?repo=" + canaryRepo},
+	},
 }
+
+// canaryRepo is the name of the private repository the harness seeds.
+const canaryRepo = "vault-canary-7f3"
 
 // unprobed is the operations the harness does not call, each with why it
 // cannot say anything about a repository.
