@@ -1,7 +1,7 @@
 ---
 id: IMPL-0001
 title: "lore core MVP: ingest, sign-in, inbox and review"
-status: Draft
+status: In Progress
 author: Donald Gifford
 created: 2026-12-11
 ---
@@ -896,7 +896,7 @@ under real use.
 - [x] A runbook: rotate the App key and the token key, resync a
       repository, rebuild projections, revoke a person
 - [ ] Use it for a week of real review and write down what is wrong
-- [ ] Update DESIGN-0001 with what changed during the build, and set this
+- [x] Update DESIGN-0001 with what changed during the build, and set this
       document's status
 
 <!--docz:tasks:end-->
@@ -943,6 +943,8 @@ accounts or time.
   version, signed": the jobs exist (`k3d-e2e` in `ci.yml`; `ui-image` and
   `ui-image-slsa` in `release.yml`) and have not run, because nothing is
   pushed. The first PR and the first merge are their proof
+
+This document is **In Progress**, not Completed, until those are done.
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
@@ -1156,23 +1158,28 @@ second-organisation stage that is outside this plan.
 
 End-to-end tests are preferred over mocks, as in boop.
 
-- [ ] Unit tests: config validation, reason strings, scope filters, the
+- [x] Unit tests: config validation, reason strings, scope filters, the
       refresh race, token sealing, and every parser, as table tests
-- [ ] Store integration tests on testcontainers Postgres: append and
+- [x] Store integration tests on testcontainers Postgres: append and
       apply, idempotency, ordering, rebuild equality, role permissions
-- [ ] The visibility harness over every API method, failing the build for
+- [x] The visibility harness over every API method, failing the build for
       an uncovered method that returns thread data
-- [ ] Inbox parity against the fake's `review-requested` search
-- [ ] End to end in k3d with the fake GitHub, real Postgres and real
+- [x] Inbox parity against the fake's `review-requested` search
+- [x] End to end in k3d with the fake GitHub, real Postgres and real
       Temporal: install and backfill, out-of-order and duplicate
       deliveries, an outage repaired, sign-in and refresh, revoke, review
       submit, a moved head
-- [ ] Token handling: no token in logs, traces or workflow history
-- [ ] UI unit tests with `bun test` and Testing Library, keeping the
+- [x] Token handling: no token in logs, traces or workflow history
+- [x] UI unit tests with `bun test` and Testing Library, keeping the
       mockup's keyboard tests as the screens move to the API
 - [ ] Playwright against the real API with a seeded store, with axe
       checks and screenshots of the review screen in light and dark
 - [ ] A replayed week of deliveries at ten times speed
+
+The last two are deferred with Phase 9: the Playwright dependency needs
+approving, and there is no recorded week until the homelab has run one.
+The end-to-end cases run in `test/e2e` against a Temporal dev server and
+Postgres, and the chart's own in `test/k3d`.
 
 <!--docz:testing:end-->
 

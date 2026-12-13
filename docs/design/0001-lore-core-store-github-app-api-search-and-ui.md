@@ -40,6 +40,7 @@ created: 2026-12-11
   - [The API](#the-api)
   - [The UI](#the-ui)
   - [Observability](#observability)
+  - [As built by IMPL-0001](#as-built-by-impl-0001)
 - [API / Interface Changes](#api--interface-changes)
 - [Data Model](#data-model)
 - [Testing Strategy](#testing-strategy)
@@ -915,6 +916,50 @@ OpenTelemetry traces and Prometheus metrics, set up as in boop's
 - visibility cache hits, refreshes and refresh failures;
 - actions and sweep items by result, and secondary-limit pauses;
 - token refreshes and failures.
+
+The last three are not exported by the first version: what it has for
+them is the `audit_log` row for every action and the api role's log.
+The chart's alerts and dashboard are over the metrics above them, which
+`ingest` and `worker` do export.
+
+### As built by IMPL-0001
+
+What the first version settled that this document left open, or does
+differently. IMPL-0001 has the detail, phase by phase.
+
+- **Covered.** Ingestion, sign-in and tokens, visibility, the inbox,
+  diffs, the review screen and review actions. Sweeps, the thread list
+  and page, search, issues and Meilisearch are not built.
+- **One binary, four roles.** `lore api`, `ingest`, `worker` and
+  `migrate`, plus `lore config validate` and `lore admin`. The
+  dispatcher that drains the outbox into Temporal runs inside `ingest`.
+- **Operator commands.** `lore admin rebuild` replays the event log into
+  the projections, `lore admin resync <owner>/<repo>` starts a
+  repository's backfill again, and `lore admin revoke <login>` ends a
+  person's sessions and forgets their tokens. Each runs in a pod of the
+  role whose database rights it needs.
+  [RUNBOOK-0001](../runbook/0001-operate-lore.md) is how they are used.
+- **The API and the BFF.** OpenAPI, generated on both sides. The API
+  does the code exchange and keeps the tokens; the BFF holds a session
+  id in a sealed cookie and no GitHub secret.
+- **Tokens.** Sealed by OpenBao transit, or a key file for local
+  development. There is no rewrap pass: a token is sealed again when
+  GitHub refreshes it.
+- **Configuration.** One `lore.hcl`, and every secret a file it names.
+  `actions { enabled = false }` is the read-only switch.
+- **The chart.** One Deployment and Service per role from one image, the
+  UI's Deployment, and `migrate` as a Helm or Argo CD hook. `lore.hcl`
+  is rendered from values into a ConfigMap; secrets are keys of existing
+  Secrets, mounted into the roles that read them and no others. Only the
+  UI and `/webhooks/github` have an Ingress or HTTPRoute, and a
+  NetworkPolicy lets only the UI's pods reach `api`. It ships alerts and
+  a Grafana dashboard.
+- **Testing.** A fake GitHub (`test/fakegithub`) stands in for the real
+  one in the integration suite (`test/e2e`) and, as a pod, in the k3d
+  suite that installs the chart (`test/k3d`). The Playwright flows are
+  not written.
+- **Releases.** The `lore` and `lore-ui` images, the binary and the
+  chart carry one version, published on merge to `main`.
 <!--docz:detailed-design:end-->
 
 <!--docz:api-changes:start-->
