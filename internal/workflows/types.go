@@ -96,6 +96,11 @@ type Hint struct {
 	Deep bool
 	// At is when lore learned of the change, for the lag metric.
 	At time.Time
+	// Acted is set when the change is one a person made through lore.
+	// The thread is read without waiting for a burst to settle, and what
+	// is read is recorded as the action's (ADR-0005): the api role cannot
+	// write the log itself.
+	Acted bool
 }
 
 // SyncThreadInput starts a SyncThread.
@@ -118,6 +123,9 @@ type SyncThreadRequest struct {
 	Deep           bool
 	// HintedAt is when the oldest hint this sync answers arrived.
 	HintedAt time.Time
+	// Acted records the snapshot as following an action made through
+	// lore.
+	Acted bool
 }
 
 // SyncThreadResult is SyncThreadOnce's result.

@@ -47,9 +47,13 @@ func (a *Activities) SyncThreadOnce(ctx context.Context, in *workflows.SyncThrea
 		return res, err
 	}
 
+	source := store.SourceSync
+	if in.Acted {
+		source = store.SourceAction
+	}
 	job := recording{
-		inst: inst, repo: &repo, source: store.SourceSync, deep: in.Deep,
-		key: eventKey(ctx, store.SourceSync), usage: &res.Usage,
+		inst: inst, repo: &repo, source: source, deep: in.Deep,
+		key: eventKey(ctx, source), usage: &res.Usage,
 	}
 	outcome, snap, err := a.syncThread(ctx, &job, in.Number)
 	res.Gone, err = a.settle(inst.ID, inst.client, &res.Usage, err)

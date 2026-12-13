@@ -50,7 +50,11 @@ func SyncThread(ctx workflow.Context, in *SyncThreadInput) error {
 			return workflow.NewContinueAsNewError(ctx, SyncThreadName, &next)
 		}
 
-		wait := in.Debounce + backoff(failures)
+		// Someone who has just acted is waiting to see it: no settling.
+		wait := backoff(failures)
+		if !pending.Acted {
+			wait += in.Debounce
+		}
 		if rechecks > 0 {
 			wait += recheckAfter
 		}
@@ -71,7 +75,7 @@ func SyncThread(ctx workflow.Context, in *SyncThreadInput) error {
 		cur = drainHints(hints, cur)
 		req := SyncThreadRequest{
 			InstallationID: in.InstallationID, RepoID: in.RepoID, Number: in.Number,
-			Class: cur.Class, Deep: cur.Deep, HintedAt: cur.At,
+			Class: cur.Class, Deep: cur.Deep, HintedAt: cur.At, Acted: cur.Acted,
 		}
 		var res SyncThreadResult
 		err = leases.run(ctx, lease, cur.Class, SyncThreadOnceActivity, &req, &res)
@@ -101,7 +105,7 @@ func cost(h *Hint) Cost {
 }
 
 // drainHints folds every waiting hint into pending: the most urgent
-// class, the earliest time, and deep if any was.
+// class, the earliest time, and deep or acted if any was.
 func drainHints(hints workflow.ReceiveChannel, pending *Hint) *Hint {
 	for {
 		var h Hint
@@ -125,6 +129,7 @@ func mergeHints(a, b *Hint) *Hint {
 		out.Class = b.Class
 	}
 	out.Deep = out.Deep || b.Deep
+	out.Acted = out.Acted || b.Acted
 	if out.At.IsZero() || (!b.At.IsZero() && b.At.Before(out.At)) {
 		out.At = b.At
 	}
