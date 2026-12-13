@@ -75,6 +75,23 @@ The store's schema is applied by a hook Job before the roles roll:
 `pre-install,pre-upgrade` under Helm, `PreSync` with
 `store.migrate.hook: argocd`.
 
+## Ways in
+
+Nothing is reachable from outside the cluster by default: every Service
+is a ClusterIP. There are two ways in to turn on, each as an Ingress or
+a Gateway API HTTPRoute:
+
+- `ui.ingress` / `ui.httpRoute`: the UI, for people. The BFF serves the
+  SPA, sign-in and `/api`, which it proxies to the api role.
+- `ingest.ingress` / `ingest.httpRoute`: the webhook endpoint, for
+  GitHub. Only `/webhooks/github` is routed.
+
+The api and worker roles have neither in any configuration.
+`networkPolicy.enabled` holds the cluster to the same shape: the api
+role then answers the UI's pods only and the worker nobody, and
+`networkPolicy.ingressFrom` limits the two ways in to the ingress
+controller.
+
 Optional monitoring integrations (`serviceMonitor.enabled`,
 `prometheusRule.enabled`) are off by default and require the
 Prometheus Operator CRDs in the cluster.

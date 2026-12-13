@@ -880,7 +880,7 @@ under real use.
 - [x] Publish the `lore-ui` image from the release train: a
       `ui-release` bake target, and image, signing and provenance jobs
       beside the existing ones
-- [ ] Ingress for the UI and for the webhook endpoint, and nothing else
+- [x] Ingress for the UI and for the webhook endpoint, and nothing else
       reachable from outside
 - [ ] End-to-end suite in k3d with the fake GitHub, real Postgres and
       real Temporal, in CI

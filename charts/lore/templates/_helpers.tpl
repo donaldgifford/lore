@@ -486,6 +486,15 @@ pod stuck in ContainerCreating, and a missing App is a crash loop.
 {{- fail "lore.tokens.transit needs tokenSecret.name or tokenFile: where the api role reads its OpenBao token" -}}
 {{- end -}}
 {{- end -}}
+{{- range $role := list "ingest" "ui" -}}
+{{- $r := index $.Values $role -}}
+{{- if and $r.ingress.enabled (not $r.ingress.hosts) -}}
+{{- fail (printf "%s.ingress.enabled needs %s.ingress.hosts" $role $role) -}}
+{{- end -}}
+{{- if and $r.httpRoute.enabled (not $r.httpRoute.parentRefs) -}}
+{{- fail (printf "%s.httpRoute.enabled needs %s.httpRoute.parentRefs: the Gateway to attach to" $role $role) -}}
+{{- end -}}
+{{- end -}}
 {{- if .Values.ui.enabled -}}
 {{- if not .Values.ui.publicURL -}}
 {{- fail "ui.publicURL is required with ui.enabled: the origin browsers use" -}}
@@ -497,4 +506,12 @@ pod stuck in ContainerCreating, and a missing App is a crash loop.
 {{- fail "ui.githubClientId is required: no clientId could be taken from lore.signin.app or from a single app" -}}
 {{- end -}}
 {{- end -}}
+{{- end }}
+
+{{/*
+Where GitHub delivers webhooks: the one path of the ingest role that is
+routed from outside. internal/ingest serves it.
+*/}}
+{{- define "lore.ingest.path" -}}
+/webhooks/github
 {{- end }}

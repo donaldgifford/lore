@@ -73,6 +73,23 @@ The store's schema is applied by a hook Job before the roles roll:
 `pre-install,pre-upgrade` under Helm, `PreSync` with
 `store.migrate.hook: argocd`.
 
+## Ways in
+
+Nothing is reachable from outside the cluster by default: every Service
+is a ClusterIP. There are two ways in to turn on, each as an Ingress or
+a Gateway API HTTPRoute:
+
+- `ui.ingress` / `ui.httpRoute`: the UI, for people. The BFF serves the
+  SPA, sign-in and `/api`, which it proxies to the api role.
+- `ingest.ingress` / `ingest.httpRoute`: the webhook endpoint, for
+  GitHub. Only `/webhooks/github` is routed.
+
+The api and worker roles have neither in any configuration.
+`networkPolicy.enabled` holds the cluster to the same shape: the api
+role then answers the UI's pods only and the worker nobody, and
+`networkPolicy.ingressFrom` limits the two ways in to the ingress
+controller.
+
 Optional monitoring integrations (`serviceMonitor.enabled`,
 `prometheusRule.enabled`) are off by default and require the
 Prometheus Operator CRDs in the cluster.
@@ -107,6 +124,15 @@ Prometheus Operator CRDs in the cluster.
 | ingest.extraEnv | list | `[]` | Environment variables for the ingest role only |
 | ingest.extraVolumeMounts | list | `[]` | Volume mounts for the ingest role only |
 | ingest.extraVolumes | list | `[]` | Volumes for the ingest role only |
+| ingest.httpRoute.annotations | object | `{}` | HTTPRoute annotations |
+| ingest.httpRoute.enabled | bool | `false` | Expose the webhook endpoint with a Gateway API HTTPRoute instead |
+| ingest.httpRoute.hostnames | list | `[]` | Hostnames the route answers for |
+| ingest.httpRoute.parentRefs | list | `[]` | The Gateways the route attaches to |
+| ingest.ingress.annotations | object | `{}` | Ingress annotations |
+| ingest.ingress.className | string | `""` | Ingress class |
+| ingest.ingress.enabled | bool | `false` | Expose the webhook endpoint with an Ingress |
+| ingest.ingress.hosts | list | `[]` | Hosts, each `host: name`. Only `/webhooks/github` is routed: not health, not metrics. |
+| ingest.ingress.tls | list | `[]` | TLS blocks, as in the Ingress spec |
 | ingest.replicaCount | int | `1` | Replicas of the ingest role |
 | ingest.resources | object | `{"limits":{"memory":"128Mi"},"requests":{"cpu":"50m","memory":"64Mi"}}` | Resources of the ingest container |
 | ingest.service.port | int | `80` | Service port |
@@ -135,6 +161,9 @@ Prometheus Operator CRDs in the cluster.
 | lore.tokens.transit.tokenSecret.name | string | `""` | A Secret holding the OpenBao token, mounted into the api role |
 | lore.visibility | object | `{}` | The visibility block: `maxAge` |
 | nameOverride | string | `""` | Override the chart name |
+| networkPolicy.enabled | bool | `false` | Create NetworkPolicies that hold the release to its two ways in: the UI and the webhook endpoint. The api role then takes requests from the UI's pods only, and the worker none. Needs a CNI that enforces NetworkPolicy. |
+| networkPolicy.ingressFrom | list | `[]` | Peers that may reach the UI and the webhook endpoint (the ingress controller's pods, as NetworkPolicy `from` entries). Empty allows any source. |
+| networkPolicy.metricsFrom | list | `[]` | Peers that may scrape the metrics ports (Prometheus). Empty allows any source. |
 | nodeSelector | object | `{}` | Node selector |
 | podAnnotations | object | `{}` | Pod annotations |
 | podLabels | object | `{}` | Pod labels |
@@ -187,9 +216,18 @@ Prometheus Operator CRDs in the cluster.
 | ui.extraEnv | list | `[]` | Environment variables for the UI |
 | ui.githubAuthorizeURL | string | `""` | Where sign-in sends the browser (default: github.com). For GitHub Enterprise Server. |
 | ui.githubClientId | string | `""` | The GitHub App's client id people sign in with (default: the `clientId` of `lore.signin.app`, or of the only app) |
+| ui.httpRoute.annotations | object | `{}` | HTTPRoute annotations |
+| ui.httpRoute.enabled | bool | `false` | Expose the UI with a Gateway API HTTPRoute instead |
+| ui.httpRoute.hostnames | list | `[]` | Hostnames the route answers for |
+| ui.httpRoute.parentRefs | list | `[]` | The Gateways the route attaches to |
 | ui.image.pullPolicy | string | `"IfNotPresent"` | Image pull policy |
 | ui.image.repository | string | `"ghcr.io/donaldgifford/lore-ui"` | The UI's image |
 | ui.image.tag | string | `""` | Overrides the image tag (default: appVersion) |
+| ui.ingress.annotations | object | `{}` | Ingress annotations |
+| ui.ingress.className | string | `""` | Ingress class |
+| ui.ingress.enabled | bool | `false` | Expose the UI with an Ingress |
+| ui.ingress.hosts | list | `[]` | Hosts, each `host: name`. Everything the BFF serves is routed. |
+| ui.ingress.tls | list | `[]` | TLS blocks, as in the Ingress spec |
 | ui.livenessProbe.httpGet.path | string | `"/healthz"` |  |
 | ui.livenessProbe.httpGet.port | string | `"http"` |  |
 | ui.livenessProbe.periodSeconds | int | `15` |  |

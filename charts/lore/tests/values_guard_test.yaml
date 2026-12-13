@@ -136,6 +136,21 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "secrets.stringData\\[LOG_LEVEL\\]"
+  - it: fails when an Ingress has no host
+    template: templates/config.yaml
+    set:
+      ingest.ingress.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "ingest.ingress.enabled needs ingest.ingress.hosts"
+
+  - it: fails when a route has no Gateway
+    template: templates/config.yaml
+    set:
+      ui.httpRoute.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "ui.httpRoute.enabled needs ui.httpRoute.parentRefs"
 ---
 suite: values guards, the chart's defaults
 templates:

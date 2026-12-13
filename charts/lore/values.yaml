@@ -186,6 +186,26 @@ ingest:
     type: ClusterIP
     # -- Service port
     port: 80
+  ingress:
+    # -- Expose the webhook endpoint with an Ingress
+    enabled: false
+    # -- Ingress class
+    className: ""
+    # -- Ingress annotations
+    annotations: {}
+    # -- Hosts, each `host: name`. Only `/webhooks/github` is routed: not health, not metrics.
+    hosts: []
+    # -- TLS blocks, as in the Ingress spec
+    tls: []
+  httpRoute:
+    # -- Expose the webhook endpoint with a Gateway API HTTPRoute instead
+    enabled: false
+    # -- HTTPRoute annotations
+    annotations: {}
+    # -- Hostnames the route answers for
+    hostnames: []
+    # -- The Gateways the route attaches to
+    parentRefs: []
   # -- Resources of the ingest container
   resources:
     requests:
@@ -254,6 +274,26 @@ ui:
     type: ClusterIP
     # -- Service port
     port: 80
+  ingress:
+    # -- Expose the UI with an Ingress
+    enabled: false
+    # -- Ingress class
+    className: ""
+    # -- Ingress annotations
+    annotations: {}
+    # -- Hosts, each `host: name`. Everything the BFF serves is routed.
+    hosts: []
+    # -- TLS blocks, as in the Ingress spec
+    tls: []
+  httpRoute:
+    # -- Expose the UI with a Gateway API HTTPRoute instead
+    enabled: false
+    # -- HTTPRoute annotations
+    annotations: {}
+    # -- Hostnames the route answers for
+    hostnames: []
+    # -- The Gateways the route attaches to
+    parentRefs: []
   # -- Resources of the UI container
   resources:
     requests:
@@ -344,6 +384,20 @@ readinessProbe:
     port: http
   initialDelaySeconds: 5
   periodSeconds: 10
+
+networkPolicy:
+  # -- Create NetworkPolicies that hold the release to its two ways in:
+  # the UI and the webhook endpoint. The api role then takes requests
+  # from the UI's pods only, and the worker none. Needs a CNI that
+  # enforces NetworkPolicy.
+  enabled: false
+  # -- Peers that may reach the UI and the webhook endpoint (the ingress
+  # controller's pods, as NetworkPolicy `from` entries). Empty allows
+  # any source.
+  ingressFrom: []
+  # -- Peers that may scrape the metrics ports (Prometheus). Empty
+  # allows any source.
+  metricsFrom: []
 
 serviceMonitor:
   # -- Create a Prometheus ServiceMonitor over the three roles

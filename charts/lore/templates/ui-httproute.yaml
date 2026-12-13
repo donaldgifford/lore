@@ -1,0 +1,30 @@
+{{- if and .Values.ui.enabled .Values.ui.httpRoute.enabled -}}
+{{- $h := .Values.ui.httpRoute -}}
+# The UI is the way in for people. The api role has no route.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ include "lore.role.fullname" (list . "ui") }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "lore.role.labels" (list . "ui") | nindent 4 }}
+  {{- with $h.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  parentRefs:
+    {{- toYaml $h.parentRefs | nindent 4 }}
+  {{- with $h.hostnames }}
+  hostnames:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: {{ include "lore.role.fullname" (list . "ui") }}
+          port: {{ .Values.ui.service.port }}
+{{- end }}

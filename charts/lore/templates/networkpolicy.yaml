@@ -1,0 +1,56 @@
+{{- if .Values.networkPolicy.enabled -}}
+{{- $np := .Values.networkPolicy -}}
+{{- $roles := list "api" "ingest" "worker" -}}
+{{- if .Values.ui.enabled }}{{ $roles = append $roles "ui" }}{{ end -}}
+# What may reach each role's pods. The release has two ways in from
+# outside, the UI and the webhook endpoint; the api role answers the UI's
+# pods only, and the worker answers nobody. Probes come from the node and
+# are not held by a NetworkPolicy.
+{{- range $n, $role := $roles }}
+{{- if $n }}
+---
+{{- end }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "lore.role.fullname" (list $ $role) }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "lore.role.labels" (list $ $role) | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "lore.role.selectorLabels" (list $ $role) | nindent 6 }}
+  policyTypes:
+    - Ingress
+  ingress:
+    {{- if eq $role "api" }}
+    {{- if $.Values.ui.enabled }}
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "lore.role.selectorLabels" (list $ "ui") | nindent 14 }}
+      ports:
+        - port: http
+          protocol: TCP
+    {{- end }}
+    {{- else if ne $role "worker" }}
+    - ports:
+        - port: http
+          protocol: TCP
+      {{- with $np.ingressFrom }}
+      from:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- end }}
+    {{- if ne $role "ui" }}
+    - ports:
+        - port: metrics
+          protocol: TCP
+      {{- with $np.metricsFrom }}
+      from:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- end }}
+{{- end }}
+{{- end }}
