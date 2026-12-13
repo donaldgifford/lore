@@ -27,15 +27,19 @@ import (
 
 // Defaults for attributes the file may omit.
 const (
-	DefaultEndpoint      = "https://api.github.com"
-	DefaultDebounce      = 5 * time.Second
-	DefaultRepairEvery   = 15 * time.Minute
-	DefaultVisibilityAge = 10 * time.Minute
-	DefaultGracePeriod   = 30 * 24 * time.Hour
-	DefaultWebhookPath   = "/webhooks/github"
-	DefaultCommentBodies = true
-	DefaultSessionTTL    = 7 * 24 * time.Hour
-	DefaultTransitMount  = "transit"
+	DefaultEndpoint       = "https://api.github.com"
+	DefaultDebounce       = 5 * time.Second
+	DefaultRepairEvery    = 15 * time.Minute
+	DefaultVisibilityAge  = 10 * time.Minute
+	DefaultGracePeriod    = 30 * 24 * time.Hour
+	DefaultWebhookPath    = "/webhooks/github"
+	DefaultCommentBodies  = true
+	DefaultActionsEnabled = true
+	DefaultReviewFooter   = "Reviewed in lore"
+	// MaxReviewFooter is the longest review footer, in bytes.
+	MaxReviewFooter     = 200
+	DefaultSessionTTL   = 7 * 24 * time.Hour
+	DefaultTransitMount = "transit"
 )
 
 // Bounds on durations, so a typo cannot turn a debounce into a busy loop
@@ -66,6 +70,18 @@ type Config struct {
 	Admins []string
 	SignIn SignIn
 	Tokens Tokens
+	// Actions is what lore may do on GitHub as the person asking.
+	Actions Actions
+}
+
+// Actions is the actions block.
+type Actions struct {
+	// Enabled false makes the service read only: nothing is written to
+	// GitHub from any path (ADR-0005).
+	Enabled bool
+	// ReviewFooter is the line a review submitted through lore ends
+	// with. Empty adds none.
+	ReviewFooter string
 }
 
 // App is one app block: a GitHub App and where its secrets are mounted.

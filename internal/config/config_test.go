@@ -77,6 +77,23 @@ func TestParseDefaults(t *testing.T) {
 	if cfg.IsAdmin("anyone") {
 		t.Error(`IsAdmin("anyone") = true with no admins block`)
 	}
+	if want := (config.Actions{Enabled: true, ReviewFooter: config.DefaultReviewFooter}); cfg.Actions != want {
+		t.Errorf("Actions = %+v, want %+v", cfg.Actions, want)
+	}
+}
+
+func TestParseActions(t *testing.T) {
+	cfg, diags := config.Parse("lore.hcl", []byte(minimal+`
+actions {
+  enabled       = false
+  review_footer = ""
+}`))
+	if diags.HasErrors() {
+		t.Fatalf("Parse() has errors: %v", diags.Diagnostics)
+	}
+	if cfg.Actions != (config.Actions{}) {
+		t.Errorf("Actions = %+v, want actions off and no footer", cfg.Actions)
+	}
 }
 
 func TestParseRejects(t *testing.T) {
@@ -89,6 +106,7 @@ func TestParseRejects(t *testing.T) {
 		{name: "syntax error", src: `app "home" {`, want: "lore.hcl:1"},
 		{name: "unknown attribute", src: minimal + `colour = "red"`, want: "colour"},
 		{name: "unknown block", src: minimal + `sweep {}`, want: "sweep"},
+		{name: "footer of two lines", src: minimal + "actions {\n  review_footer = \"a\\nb\"\n}", want: "Invalid review_footer"},
 		{name: "missing private key", src: `app "home" { app_id = 1 }`, want: "private_key_file"},
 		{name: "empty private key", src: `app "home" {
   app_id = 1

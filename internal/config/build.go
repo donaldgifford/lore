@@ -51,6 +51,7 @@ func (b *builder) build(raw *fileSchema) *Config {
 		Visibility: b.visibility(raw.Visibility),
 		Store:      b.store(raw.Store),
 		Retention:  b.retention(raw.Retention),
+		Actions:    b.actions(raw.Actions),
 	}
 	if len(raw.Apps) == 0 {
 		b.diags = append(b.diags, &hcl.Diagnostic{
@@ -231,6 +232,24 @@ func (b *builder) sync(raw *syncBlock) Sync {
 	sync.RepairEvery = b.duration(raw.RepairEvery, DefaultRepairEvery, "sync.repair_every", MinRepairEvery, 0)
 	sync.GracePeriod = b.duration(raw.GracePeriod, DefaultGracePeriod, "sync.grace_period", 0, 0)
 	return sync
+}
+
+func (b *builder) actions(raw *actionsBlock) Actions {
+	actions := Actions{Enabled: DefaultActionsEnabled, ReviewFooter: DefaultReviewFooter}
+	if raw == nil {
+		return actions
+	}
+	if raw.Enabled != nil {
+		actions.Enabled = *raw.Enabled
+	}
+	if raw.ReviewFooter != nil {
+		actions.ReviewFooter = strings.TrimSpace(*raw.ReviewFooter)
+		if len(actions.ReviewFooter) > MaxReviewFooter || strings.ContainsAny(actions.ReviewFooter, "\r\n") {
+			b.errorf(raw.ReviewFooterRange, "Invalid review_footer",
+				"The footer is one line of at most %d bytes. An empty string adds none.", MaxReviewFooter)
+		}
+	}
+	return actions
 }
 
 func (b *builder) visibility(raw *visibilityBlock) Visibility {

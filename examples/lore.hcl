@@ -85,3 +85,10 @@ tokens {
   # Local development only, instead of transit: a 32-byte key in a file.
   # key_file = "dev/secrets/tokens/key"
 }
+
+# What lore does on GitHub for the person asking: reviews and comments,
+# each made with that person's own token. Optional.
+actions {
+  enabled       = true               # false makes lore read only
+  review_footer = "Reviewed in lore" # the last line of a review; "" adds none
+}

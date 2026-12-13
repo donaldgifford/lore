@@ -17,6 +17,13 @@ type fileSchema struct {
 	Admins     *adminsBlock     `hcl:"admins,block"`
 	SignIn     *signInBlock     `hcl:"signin,block"`
 	Tokens     *tokensBlock     `hcl:"tokens,block"`
+	Actions    *actionsBlock    `hcl:"actions,block"`
+}
+
+type actionsBlock struct {
+	Enabled           *bool     `hcl:"enabled,optional"`
+	ReviewFooter      *string   `hcl:"review_footer,optional"`
+	ReviewFooterRange hcl.Range `hcl:"review_footer,attr_value_range"`
 }
 
 type appBlock struct {
