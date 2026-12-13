@@ -713,6 +713,59 @@ func TestAPIRoleCannotWriteProjections(t *testing.T) {
 	}
 }
 
+// An action is in the log before it is attempted, and completed once.
+func TestAudit(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	audit := store.NewAudit(e.api)
+	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+
+	id, err := audit.Begin(ctx, &store.Intent{
+		UserID: 11, Login: "alice", Action: "review.approve", RepoID: 101, Number: 7,
+		CommitSHA: "head1", RequestID: "req-1", Detail: map[string]any{"comments": 2},
+	}, now)
+	if err != nil {
+		t.Fatalf("Begin() error = %v", err)
+	}
+	unseen, err := audit.Begin(ctx, &store.Intent{UserID: 11, Login: "alice", Action: "comment"}, now)
+	if err != nil {
+		t.Fatalf("Begin() with no thread error = %v", err)
+	}
+
+	got, err := audit.OfUser(ctx, 11, 10)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("OfUser() = %+v, %v, want two rows", got, err)
+	}
+	if first := got[1]; first.ID != id || first.Outcome != store.AuditIntent || first.CompletedAt != nil ||
+		first.Surface != store.SurfaceUI || first.RepoID != 101 || first.Number != 7 || first.CommitSHA != "head1" {
+		t.Errorf("the intent = %+v, want an open row for 101/7 at head1 from the ui", first)
+	}
+	if got[0].ID != unseen || got[0].RepoID != 0 || got[0].Number != 0 {
+		t.Errorf("the intent with no thread = %+v, want no repository and no number", got[0])
+	}
+
+	res := &store.AuditResult{Outcome: store.AuditRefused, GitHubStatus: 403, Error: "no", Detail: map[string]any{"review_id": 5}}
+	if err := audit.Complete(ctx, id, res, now.Add(time.Second)); err != nil {
+		t.Fatalf("Complete() error = %v", err)
+	}
+	if err := audit.Complete(ctx, id, &store.AuditResult{Outcome: store.AuditDone}, now); !errors.Is(err, store.ErrAuditClosed) {
+		t.Errorf("Complete() twice error = %v, want ErrAuditClosed", err)
+	}
+	got, err = audit.OfUser(ctx, 11, 1)
+	if err != nil {
+		t.Fatalf("OfUser() error = %v", err)
+	}
+	if len(got) != 1 || got[0].ID != unseen {
+		t.Fatalf("OfUser(limit 1) = %+v, want the newest row only", got)
+	}
+	got, _ = audit.OfUser(ctx, 11, 10)
+	done := got[1]
+	if done.Outcome != store.AuditRefused || done.GitHubStatus != 403 || done.Error != "no" || done.CompletedAt == nil ||
+		done.Detail["comments"] != float64(2) || done.Detail["review_id"] != float64(5) {
+		t.Errorf("the completed row = %+v, want it refused with 403 and both details", done)
+	}
+}
+
 // With comment bodies off, what people wrote reaches neither the
 // projections nor the log.
 func TestMetadataOnly(t *testing.T) {
