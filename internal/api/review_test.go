@@ -17,7 +17,10 @@ import (
 	"github.com/donaldgifford/lore/internal/store"
 )
 
-const head = "d31467b0000000000000000000000000000000aa"
+const (
+	head     = "d31467b0000000000000000000000000000000aa"
+	approved = gitHubApproved
+)
 
 // fakeReview records what it was asked and answers with what it holds.
 type fakeReview struct {
@@ -34,6 +37,10 @@ type fakeReview struct {
 	path   string
 	viewed bool
 	asker  auth.Principal
+
+	sent      service.Sent
+	review    *service.ReviewInput
+	requestID string
 }
 
 func (f *fakeReview) Pull(_ context.Context, p auth.Principal, ref service.PullRef) (*service.Pull, error) {
@@ -68,6 +75,18 @@ func (f *fakeReview) SetViewed(
 ) ([]string, error) {
 	f.ref, f.head, f.path, f.viewed = ref, headSHA, path, viewed
 	return []string{path}, f.err
+}
+
+func (f *fakeReview) SubmitReview(
+	_ context.Context, _ auth.Principal, ref service.PullRef, in *service.ReviewInput,
+) (*service.Sent, error) {
+	f.ref, f.review = ref, in
+	return &f.sent, f.err
+}
+
+func (f *fakeReview) Comment(_ context.Context, _ auth.Principal, ref service.PullRef, body, requestID string) (*service.Sent, error) {
+	f.ref, f.body, f.requestID = ref, body, requestID
+	return &f.sent, f.err
 }
 
 func reviewServer(review Review) http.Handler {
@@ -262,6 +281,8 @@ func TestReviewFailures(t *testing.T) {
 		{http.MethodGet, pullPath + "/draft?head_sha=" + head, ""},
 		{http.MethodPut, pullPath + "/draft", `{"head_sha":"` + head + `","body":"","comments":[]}`},
 		{http.MethodPut, pullPath + "/viewed", `{"head_sha":"` + head + `","path":"a","viewed":true}`},
+		{http.MethodPost, pullPath + "/reviews", `{"head_sha":"` + head + `","event":"APPROVE","body":"","comments":[]}`},
+		{http.MethodPost, pullPath + "/conversation", `{"body":"hello"}`},
 	}
 	for _, tt := range tests {
 		for _, c := range calls {
@@ -301,5 +322,95 @@ func TestReviewNeedsASessionAndAService(t *testing.T) {
 		"",
 	); rec.Code != http.StatusBadRequest {
 		t.Errorf("GET pull x = %d, want 400", rec.Code)
+	}
+}
+
+func TestSubmitReview(t *testing.T) {
+	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.FixedZone("x", 3600))
+	review := &fakeReview{sent: service.Sent{ID: 55, URL: "https://github.com/acme/api/pull/418#pullrequestreview-55", State: approved, At: at}}
+	body := `{"head_sha":"` + head + `","event":"APPROVE","body":"Looks right.","comments":[
+		{"id":"c1","path":"a.go","side":"RIGHT","line":12,"start_line":10,"start_side":"RIGHT","body":"Why?"}]}`
+	rec := do(t, reviewServer(review), http.MethodPost, pullPath+"/reviews", goodSession, body)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST reviews = %d %s, want 201", rec.Code, rec.Body)
+	}
+	var got gen.Sent
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Id != 55 || got.State == nil || *got.State != approved || got.At.Location() != time.UTC || got.Url == "" {
+		t.Errorf("POST reviews = %+v, want review 55, approved, in UTC, with its page", got)
+	}
+	in := review.review
+	if review.ref != wantRef || in.HeadSHA != head || in.Event != "APPROVE" || in.Body != "Looks right." || in.RequestID == "" {
+		t.Errorf("the service was asked for %+v of %+v, want an approval of %s with the request's id", in, review.ref, head)
+	}
+	want := store.DraftComment{ID: "c1", Path: "a.go", Side: "RIGHT", Line: 12, StartLine: 10, StartSide: "RIGHT", Body: "Why?"}
+	if len(in.Comments) != 1 || in.Comments[0] != want {
+		t.Errorf("the service was given comments %+v, want %+v", in.Comments, want)
+	}
+}
+
+func TestComment(t *testing.T) {
+	review := &fakeReview{sent: service.Sent{ID: 9, URL: "https://github.com/acme/api/pull/418#issuecomment-9", At: time.Now()}}
+	rec := do(t, reviewServer(review), http.MethodPost, pullPath+"/conversation", goodSession, `{"body":"Thanks."}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST conversation = %d %s, want 201", rec.Code, rec.Body)
+	}
+	var got gen.Sent
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Id != 9 || got.State != nil || review.body != "Thanks." || review.ref != wantRef || review.requestID == "" {
+		t.Errorf("POST conversation = %+v after asking for %q of %+v", got, review.body, review.ref)
+	}
+}
+
+// TestActionRefusals: what stops an action is told apart, and GitHub's
+// own refusal is passed on in its words with its status.
+func TestActionRefusals(t *testing.T) {
+	tests := []struct {
+		name   string
+		err    error
+		status int
+		code   Code
+		detail string
+	}{
+		{name: "actions off", err: service.ErrActionsOff, status: http.StatusForbidden, code: CodeForbidden},
+		{
+			name: "github says no", err: &service.RefusedError{Status: http.StatusForbidden, Message: "Resource protected by SAML."},
+			status: http.StatusForbidden, code: CodeGitHubRefused, detail: "Resource protected by SAML.",
+		},
+		{
+			name:   "github cannot take it",
+			err:    &service.RefusedError{Status: http.StatusUnprocessableEntity, Message: "Can not approve your own pull request"},
+			status: http.StatusUnprocessableEntity,
+			code:   CodeGitHubRefused,
+			detail: "Can not approve your own pull request",
+		},
+		{
+			name: "head moved", err: &service.HeadMovedError{Shown: head, Head: "beef", URL: "https://github.com/acme/api/pull/418/files/a..b"},
+			status: http.StatusConflict, code: CodeHeadMoved,
+		},
+		{name: "rate limited", err: &github.RateLimitedError{Secondary: true}, status: http.StatusTooManyRequests, code: CodeRateLimited},
+	}
+	body := `{"head_sha":"` + head + `","event":"APPROVE","body":"","comments":[]}`
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := do(t, reviewServer(&fakeReview{err: tt.err}), http.MethodPost, pullPath+"/reviews", goodSession, body)
+			var got gen.Problem
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+				t.Fatalf("%d %s is not a problem: %v", rec.Code, rec.Body, err)
+			}
+			if rec.Code != tt.status || got.Code != string(tt.code) || got.Status != tt.status {
+				t.Errorf("= %d %s, want %d %s", rec.Code, got.Code, tt.status, tt.code)
+			}
+			if tt.detail != "" && (got.Detail == nil || *got.Detail != tt.detail) {
+				t.Errorf("detail = %v, want %q", got.Detail, tt.detail)
+			}
+			if moved := tt.code == CodeHeadMoved; moved != (got.HeadSha != nil) || moved != (got.ChangesUrl != nil) {
+				t.Errorf("head_sha = %v and changes_url = %v, want them only when the head moved", got.HeadSha, got.ChangesUrl)
+			}
+		})
 	}
 }

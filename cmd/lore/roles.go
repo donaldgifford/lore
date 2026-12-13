@@ -12,8 +12,10 @@ import (
 	"syscall"
 
 	"github.com/donaldgifford/lore/internal/api"
+	"github.com/donaldgifford/lore/internal/auth"
 	"github.com/donaldgifford/lore/internal/config"
 	"github.com/donaldgifford/lore/internal/dispatch"
+	"github.com/donaldgifford/lore/internal/github/act"
 	"github.com/donaldgifford/lore/internal/ingest"
 	"github.com/donaldgifford/lore/internal/observability"
 	"github.com/donaldgifford/lore/internal/service"
@@ -32,6 +34,13 @@ func runAPI(args []string, stdout, stderr io.Writer) int {
 		if err != nil {
 			return err
 		}
+		// Temporal is not required: an action is GitHub's the moment
+		// GitHub takes it, and the webhook tells the worker if the hint
+		// cannot.
+		c, tcfg, err := r.dialTemporal(ctx, false)
+		if err != nil {
+			return err
+		}
 		reader := store.NewReader(r.store)
 		srv := api.NewServer(&api.Options{
 			Build: api.Build{Version: version, Commit: commit, Date: date},
@@ -39,6 +48,15 @@ func runAPI(args []string, stdout, stderr io.Writer) int {
 			Inbox: service.NewInbox(reader, nil),
 			Review: service.NewReview(&service.ReviewOptions{
 				Reader: reader, State: store.NewReviews(r.store), Tokens: signIn.tokens, WebBase: signIn.webBase,
+				Actions: service.ActionOptions{
+					Enabled: r.cfg.Actions.Enabled, Footer: r.cfg.Actions.ReviewFooter,
+					Audit: store.NewAudit(r.store),
+					Actor: func(ctx context.Context, p *auth.Person, fn func(context.Context, *act.Client) error) error {
+						return act.As(ctx, signIn.tokens, p, fn)
+					},
+					Hinter: &dispatch.Starter{Client: c, TaskQueue: tcfg.TaskQueue, Debounce: r.cfg.Sync.Debounce},
+					Logger: r.log,
+				},
 			}),
 			Logger: r.log,
 		})

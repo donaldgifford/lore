@@ -208,6 +208,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/pulls/{number}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send one review to GitHub as the caller.
+         * @description The event, the summary and the line comments go to GitHub in one
+         *     request, made with the caller's own token, on the head commit
+         *     they were shown. The review is theirs on GitHub, and GitHub
+         *     decides whether they may make it: its refusal comes back as
+         *     `github_refused` with its own message. An approval of a commit
+         *     that is no longer the head is refused as `head_moved`. With
+         *     actions turned off every request is refused as `forbidden`.
+         *     Every attempt is in the audit log.
+         */
+        post: operations["submitReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/pulls/{number}/conversation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a comment to the pull request's conversation as the caller.
+         * @description Made with the caller's own token, refused and audited like a review.
+         */
+        post: operations["comment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -336,6 +383,16 @@ export interface components {
         CommitSHA: string;
         /** @description A pull request as the review screen's header shows it. */
         Pull: {
+            /**
+             * @description Whether GitHub said the caller may push to the repository,
+             *     when lore last asked. GitHub counts an approval toward a
+             *     branch's requirements only from someone who can. It decides
+             *     what a client offers and nothing else: GitHub decides what
+             *     the caller may do.
+             */
+            viewer_can_push: boolean;
+            /** @description False when lore is read only here. A client then offers no action. */
+            actions_enabled: boolean;
             repository: components["schemas"]["RepositoryRef"];
             number: number;
             title: string;
@@ -454,6 +511,32 @@ export interface components {
             body: string;
             comments: components["schemas"]["DraftComment"][];
         };
+        ReviewInput: {
+            /** @description The head commit the caller was shown. The review is made on it. */
+            head_sha: components["schemas"]["CommitSHA"];
+            /** @enum {string} */
+            event: "APPROVE" | "REQUEST_CHANGES" | "COMMENT";
+            /** @description The summary. Asking for changes needs one; a comment-only review needs one or a line comment. */
+            body: string;
+            comments: components["schemas"]["DraftComment"][];
+        };
+        CommentInput: {
+            body: string;
+        };
+        /** @description What GitHub made of an action. */
+        Sent: {
+            /**
+             * Format: int64
+             * @description GitHub's id of the review or the comment.
+             */
+            id: number;
+            /** @description Its page on GitHub. */
+            url: string;
+            /** @description A review's state on GitHub, such as APPROVED. */
+            state?: string;
+            /** Format: date-time */
+            at: string;
+        };
         /** @description What the caller has left on one head commit without sending it. */
         Draft: {
             head_sha: string;
@@ -492,6 +575,10 @@ export interface components {
             detail?: string;
             /** @description The request id, for matching server logs. */
             request_id?: string;
+            /** @description With head_moved, the commit the pull request's head is at now. */
+            head_sha?: string;
+            /** @description With head_moved, what changed since the commit the caller was shown, on GitHub. */
+            changes_url?: string;
         };
     };
     responses: {
@@ -848,6 +935,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ViewedFiles"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    submitReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The account that owns the repository. */
+                owner: components["parameters"]["OwnerPath"];
+                /** @description The repository's name. */
+                repo: components["parameters"]["RepoPath"];
+                /** @description The pull request's number. */
+                number: components["parameters"]["Number"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewInput"];
+            };
+        };
+        responses: {
+            /** @description GitHub took the review. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sent"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    comment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The account that owns the repository. */
+                owner: components["parameters"]["OwnerPath"];
+                /** @description The repository's name. */
+                repo: components["parameters"]["RepoPath"];
+                /** @description The pull request's number. */
+                number: components["parameters"]["Number"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentInput"];
+            };
+        };
+        responses: {
+            /** @description GitHub took the comment. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sent"];
                 };
             };
             default: components["responses"]["Error"];

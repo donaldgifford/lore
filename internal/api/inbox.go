@@ -30,13 +30,18 @@ var (
 		"EXPECTED": "pending",
 	}
 	decisionOf = map[string]string{
-		"APPROVED":          "approved",
+		gitHubApproved:      "approved",
 		"CHANGES_REQUESTED": "changes_requested",
 		"REVIEW_REQUIRED":   "review_required",
 	}
 )
 
-const none = "none"
+const (
+	none = "none"
+	// gitHubApproved is GitHub's name for an approving review and for a
+	// pull request with the approvals it needs.
+	gitHubApproved = "APPROVED"
+)
 
 // checks is the API's word for a check rollup state.
 func checks(state string) string {

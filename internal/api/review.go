@@ -24,6 +24,8 @@ type Review interface {
 		ctx context.Context, p auth.Principal, ref service.PullRef, headSHA, body string, comments []store.DraftComment,
 	) (*service.Draft, error)
 	SetViewed(ctx context.Context, p auth.Principal, ref service.PullRef, headSHA, path string, viewed bool) ([]string, error)
+	SubmitReview(ctx context.Context, p auth.Principal, ref service.PullRef, in *service.ReviewInput) (*service.Sent, error)
+	Comment(ctx context.Context, p auth.Principal, ref service.PullRef, body, requestID string) (*service.Sent, error)
 }
 
 // refusal is the shape every operation's generated problem response
@@ -93,6 +95,7 @@ func (s *Server) GetPull(ctx context.Context, req gen.GetPullRequestObject) (gen
 		Labels:    make([]gen.Label, 0, len(pull.Labels)),
 		Additions: pull.Additions, Deletions: pull.Deletions, ChangedFiles: pull.ChangedFiles,
 		CreatedAt: pull.CreatedAt.UTC(), LastActivityAt: pull.UpdatedAt.UTC(), Url: pull.URL,
+		ViewerCanPush: pull.CanPush, ActionsEnabled: pull.CanAct,
 	}
 	if pull.HeadChangedAt != nil {
 		at := pull.HeadChangedAt.UTC()

@@ -62,6 +62,8 @@ export function toPull(p: Pull): Schemas["Pull"] {
     created_at: p.updatedAt,
     last_activity_at: p.updatedAt,
     url: urlOf(p),
+    viewer_can_push: true,
+    actions_enabled: true,
   };
 }
 
