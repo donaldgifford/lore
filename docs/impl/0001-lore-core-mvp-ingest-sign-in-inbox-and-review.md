@@ -877,7 +877,7 @@ under real use.
       from one image, the UI Deployment, `lore.hcl` rendered into a
       ConfigMap, secrets as mounted files, the migrate hook, and
       helm-unittest suites for each
-- [ ] Publish the `lore-ui` image from the release train: a
+- [x] Publish the `lore-ui` image from the release train: a
       `ui-release` bake target, and image, signing and provenance jobs
       beside the existing ones
 - [ ] Ingress for the UI and for the webhook endpoint, and nothing else

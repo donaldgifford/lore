@@ -4,8 +4,9 @@
 //   - default: local single-arch build (used by `docker buildx bake`)
 //   - ci:      linux/amd64 build + push of `:dev-ci` for PR validation
 //   - release: multi-arch build + push to GHCR (CI only, gated on tag)
-//   - ui-dev, ui-ci: the lore-ui image (ui/). Built locally and in CI;
-//     not in any group and not published by the release train yet.
+//   - ui-dev, ui-ci: the lore-ui image (ui/), built locally and in CI
+//   - ui-release: lore-ui, multi-arch, pushed by the release train at
+//     the same tag as the service image
 //
 // CI workflow consumes this via docker/bake-action@v6 with the `targets`
 // input. The release workflow merges in tag-derived image refs from
@@ -133,4 +134,25 @@ target "ui-ci" {
   inherits  = ["_ui"]
   tags      = ["${UI_REGISTRY}:${TAG}-ci"]
   platforms = ["linux/amd64"]
+}
+
+// The lore-ui counterpart of docker-metadata-action: local defaults that
+// the release workflow overrides with its own metadata-action output
+// (bake-target: ui-docker-metadata-action), so the pushed refs are the
+// ones cosign then signs.
+target "ui-docker-metadata-action" {
+  tags = [
+    "${UI_REGISTRY}:${TAG}",
+    "${UI_REGISTRY}:latest",
+  ]
+}
+
+target "ui-release" {
+  inherits = ["_ui", "ui-docker-metadata-action"]
+  // tags intentionally omitted, as in lore-release.
+  platforms = [
+    "linux/amd64",
+    "linux/arm64",
+  ]
+  output = ["type=registry"]
 }

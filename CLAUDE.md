@@ -112,13 +112,15 @@ The chart manages the container environment — the service must honor:
 ## Releases
 
 Releases happen on merge to `main`, not on manual tags, and versions
-are **lockstep** — binary, image, and chart all carry the same tag:
+are **lockstep** — binary, both images (`lore` and `lore-ui`), and chart
+all carry the same tag:
 
 - The merged PR's semver label (`major`/`minor`/`patch`, or
   `dont-release` to skip everything) drives `bump-version`, which
   creates and pushes the tag.
 - goreleaser publishes the GitHub Release (binary archives, checksums,
-  SBOMs); bake builds the multi-arch image (cosign + SLSA);
+  SBOMs); bake builds the multi-arch images, `release` and `ui-release`
+  (cosign + SLSA each);
   `VERSION`/`COMMIT`/`DATE` are stamped into both.
 - The chart publishes at the tag-derived version
   (`helm package --version <tag> --app-version <tag>`); `Chart.yaml`
