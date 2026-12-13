@@ -13,8 +13,11 @@
 // access token reads: /user, the person's installations and the
 // repositories of each with their permissions, an organisation
 // membership, and a pull request's diff and files (a pull request marked
-// DiffTooLarge is refused as GitHub refuses one over its limits). The fake refuses every write, as GitHub refuses lore's
-// read-only installation tokens. Its rate limits are numbers a test sets: they are
+// DiffTooLarge is refused as GitHub refuses one over its limits). A user
+// access token also writes: a review of a pull request and a comment on
+// its conversation, which join the pull request and are listed by
+// Written. The fake refuses every write by an installation token, as
+// GitHub refuses lore's read-only ones. Its rate limits are numbers a test sets: they are
 // reported, in /rate_limit, the X-RateLimit headers and GraphQL's
 // rateLimit, and never enforced.
 //
@@ -152,7 +155,7 @@ func GrantedPermissions() map[string]string {
 	return map[string]string{
 		"metadata":      permRead,
 		"pull_requests": permWrite,
-		"issues":        permWrite,
+		keyIssues:       permWrite,
 		"contents":      permRead,
 		"checks":        permRead,
 		"statuses":      permRead,
@@ -188,6 +191,8 @@ const (
 	SecondaryInstallations
 	// SecondaryREST is every read under /repos/ and /orgs/.
 	SecondaryREST
+	// SecondaryWrites is every write by a person's token.
+	SecondaryWrites
 )
 
 // SecondaryLimitDocURL is the documentation_url GitHub sends with a
@@ -261,6 +266,9 @@ type Server struct {
 	rateReads     int
 	requests      []Request
 	writes        []Request
+	written       []Written
+	writeRefusals map[string]string
+	wroteIDs      int64
 	graphqlCalls  map[string]int
 	graphqlTotal  int
 	searchQueries []string
@@ -296,6 +304,7 @@ func NewFake() (*Server, error) {
 		revokeStatus:  http.StatusNoContent,
 		failPages:     make(map[int]int),
 		secondary:     make(map[SecondaryScope]secondaryLimit),
+		writeRefusals: make(map[string]string),
 		filesPageSize: DefaultFilesPageSize,
 		searchCap:     DefaultSearchCap,
 		revoked:       make(map[string]bool),
@@ -619,11 +628,7 @@ func (s *Server) serveInstallation(w http.ResponseWriter, r *http.Request, path 
 	defer s.mu.Unlock()
 	tok, ok := s.tokenLocked(r)
 	if !ok {
-		if p := s.userLocked(r); p != nil && isRead(r.Method) && strings.HasPrefix(path, reposPrefix) {
-			s.userPullLocked(w, r, p, strings.TrimPrefix(path, reposPrefix))
-			return
-		}
-		badCredentials(w)
+		s.servePersonLocked(w, r, path)
 		return
 	}
 	s.rateHeadersLocked(w, tok, resourceCore)
@@ -642,6 +647,22 @@ func (s *Server) serveInstallation(w http.ResponseWriter, r *http.Request, path 
 		s.orgTeamsLocked(w, r, strings.TrimPrefix(path, orgsPrefix))
 	default:
 		notFound(w)
+	}
+}
+
+// servePersonLocked serves what a person's token reads and writes under
+// /repos/. Any other token, and any other path, is bad credentials: the
+// rest of the REST API here takes an installation token.
+func (s *Server) servePersonLocked(w http.ResponseWriter, r *http.Request, path string) {
+	p := s.userLocked(r)
+	rest, ok := strings.CutPrefix(path, reposPrefix)
+	switch {
+	case p == nil || !ok:
+		badCredentials(w)
+	case isRead(r.Method):
+		s.userPullLocked(w, r, p, rest)
+	default:
+		s.userWriteLocked(w, r, p, rest)
 	}
 }
 

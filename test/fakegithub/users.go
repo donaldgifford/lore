@@ -551,7 +551,7 @@ func (*Server) membershipLocked(w http.ResponseWriter, p *Person, org string) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"state": "active", "role": "member",
-		"organization": map[string]any{keyLogin: p.Orgs[i]}, "user": userJSON(p.User),
+		keyState: "active", "role": "member",
+		"organization": map[string]any{keyLogin: p.Orgs[i]}, keyUser: userJSON(p.User),
 	})
 }

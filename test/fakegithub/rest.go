@@ -30,6 +30,8 @@ const (
 	keyUpdatedAt   = "updated_at"
 	keyUser        = "user"
 	keyDescription = "description"
+	keyHTMLURL     = "html_url"
+	keyIssues      = "issues"
 )
 
 // formatTime is t as GitHub writes a timestamp: RFC 3339 in UTC.

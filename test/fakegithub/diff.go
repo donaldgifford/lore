@@ -75,7 +75,8 @@ func (s *Server) repoForPersonLocked(p *Person, owner, name string) *Repo {
 }
 
 // userPullLocked serves what a person's token reads of a pull request:
-// /repos/{owner}/{repo}/pulls/{n} as a diff, and .../pulls/{n}/files.
+// /repos/{owner}/{repo}/pulls/{n}, as a diff or as its state and two
+// commits, and .../pulls/{n}/files.
 // rest is the path after /repos/. A repository the person holds no role
 // on is not found unless it is public. s.mu is held.
 func (s *Server) userPullLocked(w http.ResponseWriter, r *http.Request, p *Person, rest string) {
@@ -96,8 +97,13 @@ func (s *Server) userPullLocked(w http.ResponseWriter, r *http.Request, p *Perso
 		notFound(w)
 	case len(parts) == 5 && parts[4] == "files":
 		entries(s, w, r, pr.Files, fileJSON)
-	case len(parts) == 5 || !strings.Contains(r.Header.Get("Accept"), DiffMediaType):
+	case len(parts) == 5:
 		notFound(w)
+	case !strings.Contains(r.Header.Get("Accept"), DiffMediaType):
+		writeJSON(w, http.StatusOK, map[string]any{
+			keyNumber: pr.Number, keyState: pr.restState(),
+			"head": refJSON(pr.HeadRef, pr.HeadSHA), "base": refJSON(pr.BaseRef, pr.BaseSHA),
+		})
 	case pr.DiffTooLarge:
 		writeJSON(w, http.StatusNotAcceptable, map[string]any{
 			keyMessage: DiffTooLargeMessage,

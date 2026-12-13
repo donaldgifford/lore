@@ -90,7 +90,7 @@ func Ping(appID int64) map[string]any {
 	return map[string]any{
 		"zen": "Design for failure.", "hook_id": 1,
 		"hook": map[string]any{keyType: "App", "app_id": appID, "events": []string{
-			keyPull, "pull_request_review", "pull_request_review_comment", "issues", "issue_comment",
+			keyPull, "pull_request_review", "pull_request_review_comment", keyIssues, "issue_comment",
 			keyLabel, "check_suite", keyStatus, keyRepository, keyInstallation, "installation_repositories",
 			"membership", keyTeam,
 		}},
@@ -228,7 +228,7 @@ func IssueCommentEvent(action string, repo *Repo, installationID int64, pr *PR, 
 		keyUpdatedAt: formatTime(pr.UpdatedAt),
 		keyPull: map[string]any{
 			"url":       "https://api.github.com/repos/" + repo.FullName() + "/pulls/" + number,
-			"html_url":  "https://github.com/" + repo.FullName() + "/pull/" + number,
+			keyHTMLURL:  "https://github.com/" + repo.FullName() + "/pull/" + number,
 			"merged_at": timeOrNil(pr.MergedAt),
 		},
 	}
