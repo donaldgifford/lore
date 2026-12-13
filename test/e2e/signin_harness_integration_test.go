@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -28,6 +29,7 @@ import (
 	"github.com/donaldgifford/lore/internal/api/gen"
 	"github.com/donaldgifford/lore/internal/auth"
 	"github.com/donaldgifford/lore/internal/config"
+	"github.com/donaldgifford/lore/internal/github/act"
 	"github.com/donaldgifford/lore/internal/github/user"
 	"github.com/donaldgifford/lore/internal/ingest"
 	"github.com/donaldgifford/lore/internal/platform/github"
@@ -120,6 +122,53 @@ type signInStack struct {
 	// now is the clock the inbox reads: fixed, so the same request
 	// answers with the same bytes however long the test takes.
 	now func() time.Time
+	// auth resolves a session to the person, for tests that call a
+	// service of their own.
+	auth   *auth.Service
+	reader *store.Reader
+	// acted is what the API did after its actions, in place of the
+	// worker and of time.
+	acted *afterActions
+}
+
+// afterActions stands where the worker and the clock do for the API's
+// actions: it records the threads the worker was asked to read and the
+// pauses a request would have sat out.
+type afterActions struct {
+	mu     sync.Mutex
+	hints  []store.ThreadRef
+	pauses []time.Duration
+}
+
+func (a *afterActions) Acted(_ context.Context, ref store.ThreadRef) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.hints = append(a.hints, ref)
+	return nil
+}
+
+func (a *afterActions) sleep(_ context.Context, d time.Duration) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.pauses = append(a.pauses, d)
+	return nil
+}
+
+func (a *afterActions) seen() (hints []store.ThreadRef, pauses []time.Duration) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.hints), slices.Clone(a.pauses)
+}
+
+// actions is what a Review needs to act, as the api role wires it.
+func (s *signInStack) actions(enabled bool) service.ActionOptions {
+	return service.ActionOptions{
+		Enabled: enabled, Footer: s.cfg.Actions.ReviewFooter, Audit: store.NewAudit(s.apiPool),
+		Actor: func(ctx context.Context, p *auth.Person, fn func(context.Context, *act.Client) error) error {
+			return act.As(ctx, s.source, p, fn)
+		},
+		Hinter: s.acted, Sleep: s.acted.sleep, Logger: s.log,
+	}
 }
 
 func startSignIn(t *testing.T) *signInStack {
@@ -189,10 +238,11 @@ func startSignIn(t *testing.T) *signInStack {
 		Endpoint: s.gh.BaseURL(), ClientOptions: fastClient(), Logger: s.log,
 	})
 	reader := store.NewReader(s.apiPool)
+	s.auth, s.reader, s.acted = svc, reader, new(afterActions)
 	srv := httptest.NewServer(loreapi.NewServer(&loreapi.Options{
 		Auth: svc, Inbox: service.NewInbox(reader, s.now),
 		Review: service.NewReview(&service.ReviewOptions{
-			Reader: reader, State: store.NewReviews(s.apiPool), Tokens: s.source, Now: s.now,
+			Reader: reader, State: store.NewReviews(s.apiPool), Tokens: s.source, Now: s.now, Actions: s.actions(true),
 		}),
 		Logger: s.log,
 	}).Handler())

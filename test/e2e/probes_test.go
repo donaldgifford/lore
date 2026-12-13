@@ -28,6 +28,7 @@ const (
 	probeHead  = "d31467b0000000000000000000000000000000aa"
 	draftBody  = `{"head_sha":"` + probeHead + `","body":"a draft","comments":[{"id":"c","path":"a.go","side":"RIGHT","line":1,"body":"x"}]}`
 	viewedBody = `{"head_sha":"` + probeHead + `","path":"a.go","viewed":true}`
+	reviewBody = `{"head_sha":"` + probeHead + `","event":"COMMENT","body":"a review","comments":[]}`
 )
 
 // both is a read of the public pull request, which answers, and of the
@@ -78,6 +79,10 @@ var probes = map[string][]probe{
 	"GetDraft":           both("/draft?head_sha=" + probeHead),
 	"SaveDraft":          write("/draft", draftBody),
 	"SetViewed":          write("/viewed", viewedBody),
+	// The two that write to GitHub are asked only of the canary: a
+	// write to the public pull request would be a new review each time.
+	"SubmitReview": {{method: http.MethodPost, path: canaryPull + "/reviews", body: reviewBody, status: http.StatusNotFound}},
+	"Comment":      {{method: http.MethodPost, path: canaryPull + "/conversation", body: `{"body":"hello"}`, status: http.StatusNotFound}},
 }
 
 // canaryRepo is the name of the private repository the harness seeds.
