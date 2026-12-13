@@ -193,37 +193,51 @@ product code. Each spike is a throwaway script or a short INV document.
 
 - [x] Answer the [Open Questions](#open-questions) in this document and
       record each answer beside its question
-- [ ] Write the ADR for the API transport before any handler exists, as
+- [x] Write the ADR for the API transport before any handler exists, as
       DESIGN-0001 requires: OpenAPI 3.1 with `oapi-codegen` and
       `openapi-fetch` ([OQ2](#open-questions)), and what would bring
       ConnectRPC back
-- [ ] Write the ADRs for decisions that are already firm: Postgres event
+      (ADR-0001)
+- [x] Write the ADRs for decisions that are already firm: Postgres event
       log with projections; sign-in by authorising the GitHub App;
       visibility as a cached per-person repository set; writes only with
       the acting person's token; webhooks as hints with debounced sync;
       Temporal for backfill, sync and repair; diffs fetched on demand
-- [ ] Amend DESIGN-0001 for the decisions above: `lore.hcl`, the chart
+      (ADR-0002 to ADR-0008)
+- [x] Amend DESIGN-0001 for the decisions above: `lore.hcl`, the chart
       name, the rollout order, the CSP, and one consistent list of ADRs
-- [ ] Create the `lore` GitHub App on the `donaldgifford` account with the
+- [x] Create the `lore` GitHub App on the `donaldgifford` account with the
       permissions and events in DESIGN-0001, expiring user tokens on, and
       record its id and where its secrets live
+      (`lore-fartlab-dev`, id 6190074. Secrets are in the 1Password item
+      `lore-fartlab-dev` in the `homelab` vault. See INV-0001)
 - [ ] Spike: with a user access token, call `GET /user/installations` and
       `GET /user/installations/{id}/repositories` and record what is
       listed for a private repository, a public repository the person
       owns, and a public repository they have no role on
       ([OQ6](#open-questions))
-- [ ] Spike: time the same two calls for the largest account available
+      **Deferred - human required:** the owned public and private cases
+      are recorded in INV-0001. The no-role case needs a second GitHub
+      account
+- [x] Spike: time the same two calls for the largest account available
       and record the number of requests per refresh
+      (4 requests, about 3 s for 216 repositories. INV-0001)
 - [ ] Spike: submit a review with a user access token and record how
       GitHub attributes it (DESIGN-0001 OQ8), and that it counts toward a
       required approval
+      **Deferred - human required:** writes a review to a real pull
+      request, and the required-approval check needs a second account
 - [ ] Spike: confirm whether a GitHub user who is not allowed can
       authorise the App at all while it is private to the owning account
       ([OQ7](#open-questions))
-- [ ] Collect the numbers RFC-0001's Supporting Data table asks for (open
+      **Deferred - human required:** needs a GitHub account with no
+      access
+- [x] Collect the numbers RFC-0001's Supporting Data table asks for (open
       pull requests waiting on one person, share opened by bots, total
       threads to backfill), since they size backfill and decide how soon
       sweeps follow ([OQ12](#open-questions))
+      (INV-0001. Timing ten approvals by hand and a week of webhook
+      volume remain for a person to measure)
 
 <!--docz:tasks:end-->
 
@@ -252,32 +266,32 @@ GitHub yet.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] Replace `cmd/lore/main.go` with subcommands `api`, `ingest`,
+- [x] Replace `cmd/lore/main.go` with subcommands `api`, `ingest`,
       `worker`, `migrate` and `config validate`, each thin and calling
       into `internal/`
-- [ ] Add `internal/config`: load and validate `lore.hcl` with `hclkit`
+- [x] Add `internal/config`: load and validate `lore.hcl` with `hclkit`
       (`app`, `scope`, `sync`, `visibility` and `admins` blocks), secrets
       from files, and `config validate` printing every problem at once
-- [ ] Keep the chart's environment contract for what it already manages
+- [x] Keep the chart's environment contract for what it already manages
       (`LISTEN_ADDR`, `METRICS_ADDR`, `LOG_LEVEL`, `POD_NAME`) and add
       `LORE_CONFIG` for the path to `lore.hcl`
-- [ ] Add `examples/lore.hcl` and a table test that it validates
-- [ ] Copy `internal/observability` from boop (slog JSON, OpenTelemetry,
+- [x] Add `examples/lore.hcl` and a table test that it validates
+- [x] Copy `internal/observability` from boop (slog JSON, OpenTelemetry,
       Prometheus) and serve `/healthz`, `/readyz` and `/metrics` on every
       role
-- [ ] Copy `internal/platform/github` from boop (App clients, token
+- [x] Copy `internal/platform/github` from boop (App clients, token
       minting, rate-limit reading, error classes), trimmed to what lore
       uses, with the source recorded in the package doc
-- [ ] Copy `internal/temporal` from boop (config, dial, worker options)
-- [ ] Add the local stack ([OQ9](#open-questions)): Docker Compose with
+- [x] Copy `internal/temporal` from boop (config, dial, worker options)
+- [x] Add the local stack ([OQ9](#open-questions)): Docker Compose with
       Postgres and a Temporal dev server, with `just dev-up`, `just dev-down` and
       recipes to run each role against it
-- [ ] Add `api/openapi.yaml`, with `go:generate` and `just generate`
+- [x] Add `api/openapi.yaml`, with `go:generate` and `just generate`
       wiring for `oapi-codegen` (Go server) and `openapi-typescript`
       (UI client types), and a drift check in CI
-- [ ] Extend CI: the new packages under `go` paths, generated-code drift,
+- [x] Extend CI: the new packages under `go` paths, generated-code drift,
       and integration tests behind a build tag with their own job
-- [ ] Unit tests for config loading and validation, including every
+- [x] Unit tests for config loading and validation, including every
       rejected shape
 
 <!--docz:tasks:end-->
@@ -306,33 +320,40 @@ review screen read, written in one transaction.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] Add goose migrations and `lore migrate`, with the database roles
+- [x] Add goose migrations and `lore migrate`, with the database roles
       from DESIGN-0001: a migrator, a writer for `ingest` and `worker`,
       and an `api` role that reads projections and writes only the
       access, draft and audit tables
-- [ ] Add sqlc for queries, generated into `internal/store/db`, with
+- [x] Add sqlc for queries, generated into `internal/store/db`, with
       `sqlc vet` in CI
-- [ ] Log tables: `events`, `deliveries`, `outbox`
-- [ ] Projection tables: `installations`, `owners`, `repos`, `users`,
+- [x] Log tables: `events`, `deliveries`, `outbox`
+- [x] Projection tables: `installations`, `owners`, `repos`, `users`,
       `teams`, `team_members`, `threads` (pull requests only),
       `pulls`, `pull_files`, `entries`, `timeline`, `labels`,
       `thread_labels`, `review_requests`, `assignees`
-- [ ] Access and action tables: `user_tokens`, `sessions`,
+- [x] Access and action tables: `user_tokens`, `sessions`,
       `user_repo_access`, `review_drafts`, `viewed_files`, `audit_log`
-- [ ] Put `repo_id` on every thread-bearing table, indexed, so the
+- [x] Put `repo_id` on every thread-bearing table, indexed, so the
       visibility filter is one predicate
-- [ ] `AppendAndApply`: insert the event, update the projections it
+- [x] `AppendAndApply`: insert the event, update the projections it
       affects and write `outbox` rows, in one transaction
-- [ ] Idempotency: webhook events keyed by delivery id, sync results by
-      `(node_id, updated_at)`. A replay is a no-op
-- [ ] Ordering: a projection row is replaced only when the incoming
-      `updated_at` is later
-- [ ] A projection rebuild that replays `events` into empty tables
-- [ ] Every query that returns thread data takes the allowed repository
+- [x] Idempotency: webhook events keyed by delivery id, sync results by
+      `(node_id, updated_at)`. A replay is a no-op. **Changed while
+      building:** a sync result is keyed by the observation, and a
+      digest of the snapshot makes a repeated read append nothing. A
+      check run changes a pull request without moving `updated_at`, so
+      `(node_id, updated_at)` would have dropped real changes. ADR-0002
+      and DESIGN-0001 say so now
+- [x] Ordering: a projection row is replaced only when the incoming
+      `updated_at` is later, or the same and observed later
+- [x] A projection rebuild that replays `events` into empty tables
+- [x] Every query that returns thread data takes the allowed repository
       set as a required argument. There is no variant without it
-- [ ] Retention jobs for `deliveries` and for `events` payloads, off by
-      default
-- [ ] Integration tests on testcontainers Postgres: append and apply,
+- [x] Retention jobs for `deliveries` and for `events` payloads, off by
+      default. The store functions and the `retention` block are here.
+      The schedule that calls them comes with the worker's workflows in
+      Phase 4
+- [x] Integration tests on testcontainers Postgres: append and apply,
       duplicate and out-of-order events, replay, and rebuild equality
 
 <!--docz:tasks:end-->
@@ -364,47 +385,67 @@ that makes an outage self-healing.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] Copy `test/fakegithub` from boop and extend it: webhook sender,
+- [x] Copy `test/fakegithub` from boop and extend it: webhook sender,
       the pull request GraphQL query, hook deliveries, and the search
       used by repair
-- [ ] `POST /webhooks/github` on `ingest`: verify the signature, dedup
+- [x] `POST /webhooks/github` on `ingest`: verify the signature, dedup
       on the delivery id, append and apply, answer 202
-- [ ] Apply payloads directly where they are complete: comments, reviews,
+- [x] Apply payloads directly where they are complete: comments, reviews,
       review comments, labels, review requests
-- [ ] Route `installation`, `installation_repositories` and `repository`
+- [x] Route `installation`, `installation_repositories` and `repository`
       events to scope reconciliation, and `member`, `membership` and
       `team` events to the team tables
-- [ ] `read.Client`: built from an installation token requested with
+- [x] `read.Client`: built from an installation token requested with
       read-only permissions, with no write methods
-- [ ] `InstallationWorkflow` rate budget from boop, with live sync ahead
+- [x] `InstallationWorkflow` rate budget from boop, with live sync ahead
       of repair and repair ahead of backfill
-- [ ] `SyncThread` workflow keyed `thread/<repo id>/<number>`: debounce,
+      (three classes, each with a floor of the hourly limit it may not
+      spend below: live 2%, repair 25%, backfill 50%)
+- [x] `SyncThread` workflow keyed `thread/<repo id>/<number>`: debounce,
       one GraphQL query for state, draft, labels, review requests, latest
       review per reviewer, review decision, mergeable, check rollup, head
       and base and changed files, with further file pages only when the
       first is full
-- [ ] `ingest` signals `SyncThread` with SignalWithStart for every event
+      (`internal/workflows`, `internal/activities`; a workflow ends when
+      it has no hint left, so an idle thread costs nothing)
+- [x] `ingest` signals `SyncThread` with SignalWithStart for every event
       whose effect depends on more than its own payload
-- [ ] Scope: a repository is in scope if its installation is listed and
+      (through the outbox: `internal/dispatch` runs in `ingest` and
+      drains it, so a hint survives Temporal being down)
+- [x] Scope: a repository is in scope if its installation is listed and
       it passes the `scope` block's `include`, `exclude`, `archived` and
       `forks` filters. A repository that leaves scope is marked and
       hidden, and its rows are removed after a grace period
-- [ ] `BackfillRepo`: page pull requests newest first back to
+- [x] `BackfillRepo`: page pull requests newest first back to
       `sync.backfill_since`, then their comments and reviews,
       checkpointing the cursor so a restart resumes
-- [ ] `RepairWorkflow` per installation on a schedule: redeliver failed
+      (three passes: open ones whatever their age, closed and merged
+      back to `sync.backfill_since`, then whatever changed while the
+      backfill ran; each pull request is read with its comments and
+      reviews, and the cursor is saved in `repo_sync` after each page)
+- [x] `RepairWorkflow` per installation on a schedule: redeliver failed
       deliveries, find threads updated since the last successful run and
       signal `SyncThread` for the stale ones, reconcile the repository
       list, refresh teams
-- [ ] Window the repair search by `updated` range so a long outage in a
+      (one schedule per `app` block, `repair/<app>`, which starts a
+      `RepairInstallation` child for each installation; an hourly
+      `maintenance` schedule trims the log and purges repositories out
+      of scope past `sync.grace_period`)
+- [x] Window the repair search by `updated` range so a long outage in a
       busy account cannot run into the 1,000-result search cap
-- [ ] `sync.comment_bodies = false` stores metadata only, and strips
+- [x] `sync.comment_bodies = false` stores metadata only, and strips
       bodies from stored `events` payloads as well
-- [ ] Metrics: webhook count and verify failures, event-to-applied delay,
+- [x] Metrics: webhook count and verify failures, event-to-applied delay,
       `SyncThread` lag and GraphQL cost, outbox depth, budget remaining
-- [ ] End-to-end tests against the fake: install and backfill, duplicate
+      (`lore_webhooks_total`, `lore_webhook_applied_seconds`,
+      `lore_sync_lag_seconds`, `lore_graphql_points_total`,
+      `lore_outbox_depth`, `lore_budget_limit`, `lore_budget_remaining`,
+      `lore_budget_open_leases`)
+- [x] End-to-end tests against the fake: install and backfill, duplicate
       and out-of-order deliveries, a burst collapsing into one sync, and
       an outage repaired without a manual step
+      (`test/e2e`, behind the `integration` tag: real Postgres and a
+      Temporal dev server, GitHub faked)
 
 <!--docz:tasks:end-->
 
@@ -421,6 +462,15 @@ that makes an outage self-healing.
   repair run brings every one of them up to date with no manual step
 - A backfill in progress does not delay live sync past its normal lag
 - No code path writes to GitHub: `read.Client` has no write method
+
+Met against the fake by `test/e2e` and `internal/github/read`'s tests:
+the install and backfill counts, a burst costing one read, an outage
+repaired from the schedule, and no request that writes.
+**Deferred - human required:** the first three criteria against the real
+App need `ingest` reachable from GitHub and the App's key, which is the
+homelab deployment of Phase 9; "does not delay live sync" is held by the
+budget's unit tests and wants watching `lore_sync_lag_seconds` during a
+real backfill.
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->

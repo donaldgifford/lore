@@ -18,13 +18,30 @@ together as OCI artifacts on every release.
 ## Layout
 
 ```text
-cmd/lore/      # main package — keep thin, call into internal/
+cmd/lore/      # main package — subcommands api, ingest, worker, migrate, config validate
 internal/                 # library code; not importable outside this module
+  activities/             # Temporal activities: everything the worker does to GitHub and the store
+  api/                    # HTTP handlers over api/openapi.yaml; gen/ is generated
+  config/                 # lore.hcl loading and validation (hclkit)
+  dispatch/               # outbox -> Temporal: the Starter and the ingest role's Dispatcher
+  github/                 # read (read-only installation client) and wire (payload shapes)
+  ingest/                 # webhook handler: verify, translate, append
+  observability/          # slog JSON, OTel metrics to Prometheus, health
+  platform/github/        # App and token clients, rate limits, error classes
+  store/                  # Postgres: event log, projections, migrations; db/ is sqlc-generated
+  temporal/               # Temporal config, dial, worker options
+  worker/                 # the worker role: registration, schedules
+  workflows/              # deterministic workflows: budget, SyncThread, scope, backfill, repair
+api/                      # openapi.yaml (the API contract) + oapi-codegen config
+dev/                      # local stack: compose.yaml, lore.hcl, README
+examples/lore.hcl         # a complete example configuration
+test/                     # fakegithub/ (the fake) and e2e/ (integration tag: Postgres + Temporal dev server)
+docs/                     # docz: rfc, adr, design, impl, investigation
 ui/                       # Bun + Hono BFF and React SPA on @donaldgifford/design-system
 charts/lore/   # Helm chart + unittest suites + values.schema.json
 Dockerfile                # multi-stage distroless build (VERSION/COMMIT/DATE args)
 docker-bake.hcl           # bake targets: default (local), ci, release
-justfile                  # task runner; imports docker.just + helm.just + ui.just
+justfile                  # task runner; imports docker.just + helm.just + ui.just + dev.just
 mise.toml                 # pinned toolchain: go, golangci-lint, helm, ct, k3d, ...
 .github/workflows/        # ci.yml + release.yml (per-registry train)
 ```
@@ -34,6 +51,16 @@ mise.toml                 # pinned toolchain: go, golangci-lint, helm, ct, k3d, 
 - `just check` — lint + test (pre-commit gate)
 - `just build` — binary into `build/bin/lore`
 - `just docker-build` — host-native image via bake
+- `just generate` — regenerate the API server (`internal/api/gen`) and the
+  UI's API types from `api/openapi.yaml`, and the store's queries
+  (`internal/store/db`) with sqlc; `just lint-api` and `just lint-sql`
+  fail on drift
+- `just dev-up` / `just dev-down` — Postgres and a Temporal dev server in
+  Docker Compose; `just dev-migrate` applies the store schema, and
+  `just dev-api`, `dev-ingest`, `dev-worker` run the roles from source
+  against them. See `dev/README.md`.
+- `just test-integration` — tests behind the `integration` build tag
+  (need Docker)
 - `just helm-test` — chart lint (helm + ct) and helm-unittest suites
 - `just helm-docs` — regenerate the chart README from README.md.gotmpl
 - `just ui-install` / `just ui-check` — UI dependencies (needs
@@ -49,6 +76,10 @@ The chart manages the container environment — the service must honor:
 
 - `LISTEN_ADDR` / `METRICS_ADDR` / `LOG_LEVEL` (from `config.*` values)
   and `POD_NAME` (injected from the pod spec).
+- `LORE_CONFIG` names the config file, `lore.hcl` (default
+  `/etc/lore/lore.hcl`). Secrets are files the config names, never
+  environment variables. `TEMPORAL_*` variables configure the Temporal
+  connection.
 - `configMap.data` / `secrets.stringData` arrive via `envFrom`;
   `extraEnv` appends raw entries. Colliding with the chart-managed
   names fails the render (`validateEnvCollisions` helper).
@@ -74,6 +105,12 @@ are **lockstep** — binary, image, and chart all carry the same tag:
 Do NOT push tags by hand — the release train owns them.
 
 ## Conventions
+
+- Implementation work follows `docs/impl/0001-…`; decisions are ADRs in
+  `docs/adr/`. Shared Go code is copied from boop with the source named
+  in each package doc.
+- Regenerate `CHANGELOG.md` with `git-cliff -o CHANGELOG.md` before
+  pushing a PR: the drift check expects the PR's own commits in it.
 
 - Conventional Commits; changelogs are git-cliff-generated (root
   `cliff.toml` for the repo, `charts/lore/cliff.toml` for
