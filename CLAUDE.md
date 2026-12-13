@@ -25,11 +25,11 @@ internal/                 # library code; not importable outside this module
   auth/                   # Principal, the sign-in gate, sessions: SignIn, Resolve, SignOut
   config/                 # lore.hcl loading and validation (hclkit)
   dispatch/               # outbox -> Temporal: the Starter and the ingest role's Dispatcher
-  github/                 # read (read-only installation client), wire (payload shapes), user (web flow and user-token client)
+  github/                 # read (read-only installation client), act (writes as a person, the only writer), wire (payload shapes), user (web flow and user-token client)
   ingest/                 # webhook handler: verify, translate, append
   observability/          # slog JSON, OTel metrics to Prometheus, health
   platform/github/        # App and token clients, rate limits, error classes
-  service/                # what lore does for a principal, apart from HTTP: the inbox, the review screen
+  service/                # what lore does for a principal, apart from HTTP: the inbox, the review screen, review actions
   seal/                   # Sealer: OpenBao transit, or a key file for local development
   store/                  # Postgres: event log, projections, migrations; db/ is sqlc-generated
   temporal/               # Temporal config, dial, worker options
@@ -92,6 +92,11 @@ The chart manages the container environment — the service must honor:
 - The `api` role needs a `tokens` block (OpenBao transit; `key_file` is
   for local development only) and the App's client secret: it will not
   start without them.
+- `actions { enabled = false }` in `lore.hcl` makes the service read
+  only: nothing is written to GitHub from any path. `review_footer` is
+  the last line of a review sent through lore. The `api` role reads the
+  `TEMPORAL_*` variables too, to tell the worker when someone has acted;
+  it starts without Temporal.
 - The UI's BFF reads `API_UPSTREAM`, `PUBLIC_URL`, `GITHUB_CLIENT_ID` and
   `UI_SESSION_KEYS` (comma-separated, newest first, 32 bytes or more
   each). It holds no GitHub secret: the session id in its sealed cookie

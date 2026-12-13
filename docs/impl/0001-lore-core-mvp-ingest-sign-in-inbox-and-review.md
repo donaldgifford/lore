@@ -769,35 +769,35 @@ person's own token and is recorded before it is sent.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] `act.Client`: built only from a `Principal` that came through
+- [x] `act.Client`: built only from a `Principal` that came through
       sign-in, holding the write methods, with no conversion to or from
       `read.Client`
-- [ ] `audit_log`: write the intent before the call and the result after,
+- [x] `audit_log`: write the intent before the call and the result after,
       with who, what, which thread and commit, and the surface
-- [ ] `SubmitReview`: one review with the event, the body, the line
+- [x] `SubmitReview`: one review with the event, the body, the line
       comments and `commit_id` set to the head the person was shown
-- [ ] Head moved: when the head changed while the person was reading,
+- [x] Head moved: when the head changed while the person was reading,
       refuse the approval, say so, and show what changed since
-- [ ] `Comment`: an issue comment on the pull request
-- [ ] The configurable review footer, `Reviewed in lore` by default
-- [ ] GitHub is the authority on permission: a 403 is shown as GitHub's
+- [x] `Comment`: an issue comment on the pull request
+- [x] The configurable review footer, `Reviewed in lore` by default
+- [x] GitHub is the authority on permission: a 403 is shown as GitHub's
       answer, and stored `permissions` only decide what the UI offers
-- [ ] A secondary rate limit response pauses and retries with the stated
+- [x] A secondary rate limit response pauses and retries with the stated
       delay instead of failing the review
-- [ ] An `actions.enabled` switch in `lore.hcl`. With it off the service
+- [x] An `actions.enabled` switch in `lore.hcl`. With it off the service
       is read only
-- [ ] After a successful action, append an `action` event so the
+- [x] After a successful action, append an `action` event so the
       projections and the inbox update without waiting for the webhook
-- [ ] UI: wire approve (two presses of `a`), request changes, comment
+- [x] UI: wire approve (two presses of `a`), request changes, comment
       only, and the line comment editor to the API, replacing the
       in-memory store
-- [ ] UI: the sent state on the review panel, the failure state with
+- [x] UI: the sent state on the review panel, the failure state with
       GitHub's message, and the head-moved state
 - [x] Delete `web/src/mock/store` and the "fixture data" badge
-- [ ] End-to-end tests against the fake: approve, request changes,
+- [x] End-to-end tests against the fake: approve, request changes,
       comment with line comments, a moved head, a 403, a revoked token
       mid-submit
-- [ ] A test that `act.Client` cannot be constructed from an installation
+- [x] A test that `act.Client` cannot be constructed from an installation
       token
 
 <!--docz:tasks:end-->
@@ -814,6 +814,49 @@ person's own token and is recorded before it is sent.
 - After approving, the pull request leaves "Needs my review" and appears
   in "Recently done" without a page reload
 - Nothing under `ui/web/src` imports from `mock/`, apart from tests
+
+Met against the fake: `TestActions` in `test/e2e` signs in and sends
+reviews through the API. An approval is on the fake GitHub as the
+person's review at the commit they were shown, with the footer; a
+request for changes carries its line comments in the same request. An
+approval after the head moved on GitHub, before lore's store has heard,
+answers `head_moved` with the new head and sends nothing. GitHub's 403
+and its 422 for an author approving their own come back as
+`github_refused` in GitHub's words. A secondary rate limit is waited out
+and the review is made. A token revoked before the submit signs the
+person out and sends nothing. With actions off neither a review nor a
+comment reaches GitHub. Every one of those attempts, and one on a pull
+request the person cannot see, has its `audit_log` row with its outcome.
+`TestActionIsReadAtOnce` holds the worker to its half: told that someone
+acted, it reads the thread without the debounce and records an event of
+source `action`, after which the review request is gone and the review
+is in the store, with no webhook. In the UI's tests the second press of
+`a` sends the approval and the sidebar's counts follow without a
+reload. Nothing under `ui/web/src` imports from `mock/`: the directory
+went in Phase 7.
+
+As built: `act.As` is the only way to an `act.Client`, and takes the
+person sign-in resolved and the tokens they were issued; a test holds
+the package to one exported function and keeps it out of the worker's
+imports. The audit row is written by `internal/service` before anything
+else is decided, so lore's own refusals are in the log, and it holds no
+text the person wrote. The `api` role cannot write the event log
+(the grants of Phase 3), so "append an `action` event" is a hint to the
+thread's `SyncThread` that a person acted, and the worker appends the
+event. The moved-head check asks GitHub for the head with the person's
+token; only an approval is refused for it. A pause longer than 45
+seconds, or a third one, fails the request with `rate_limited`. The
+footer is `actions.review_footer`, and `""` adds none. The header says
+`viewer_can_push` and `actions_enabled`; the first only adds a sentence
+about what an approval counts for. `r` asks for two presses like `a`.
+The `comment` operation is in the API and has no control on the review
+screen: "Comment only" there is a review without a verdict.
+
+**Deferred - human required:** an approval "shows on GitHub as a review
+by the person" has to be seen on GitHub, with the real App and a pull
+request chosen for it (the Phase 1 attribution spike, INV-0001, is the
+same check). The inbox following an approval "without a page reload"
+end to end needs the local stack with the real App.
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->

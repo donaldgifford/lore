@@ -338,7 +338,13 @@ other.
   methods that write. Ingestion, sync and backfill use it.
 - **`act.Client`** is built from one person's user access token. It has the
   write methods. It is constructed only from a `Principal` that came through
-  sign-in, and each call records an audit row before it is sent.
+  sign-in, and each call records an audit row before it is sent. The package
+  has one function, `act.As`, which takes the person sign-in resolved and
+  the tokens they were issued and lends a client for the length of a
+  callback. There is no constructor from a token, and a test holds the
+  package to that shape and keeps it out of the worker's import graph. The
+  audit row is written by the caller, `internal/service`, before `act.As`
+  and completed after it.
 
 No code path in this design writes to GitHub with an installation token.
 DESIGN-0003 adds a third client for the `lore-agent` App and does not
@@ -703,7 +709,11 @@ opened as one, and the screen walks it.
   the event (`APPROVE`, `REQUEST_CHANGES` or `COMMENT`), the body, the
   comments and `commit_id` set to the head the person was shown. If the
   head moved while they were reading, the screen says so and shows the
-  interdiff range before allowing an approval.
+  interdiff range before allowing an approval. lore refuses the approval
+  itself (`head_moved`), after asking GitHub what the head is with the
+  person's token: the store can be a webhook behind. A comment or a
+  request for changes on the commit that was read is still sent. Once
+  GitHub has the review, the draft is removed.
 - **Viewed files.** Per person and head commit, stored in lore.
 - **Prefetch.** The next item's thread and diff are requested while the
   current one is on screen.
@@ -735,6 +745,21 @@ For each: resolve the principal, check `AllowedRepos`, write an
 result. lore does not pre-judge permission beyond visibility. GitHub is the
 authority, and a 403 is shown as GitHub's answer. The stored `permissions`
 only decide what the UI offers.
+
+An attempt lore refuses itself (actions turned off, a moved head, a pull
+request the person cannot see) has its row too. The row holds who, what,
+which thread and commit, the request id and GitHub's status, and never
+what the person wrote.
+
+The `api` role cannot write the event log. After GitHub takes an action it
+hints the thread's `SyncThread` with a flag that says a person acted: the
+worker reads the thread without the debounce and records what it finds as
+an event of source `action`, so the projections and the inbox follow in
+about a second instead of waiting for the webhook. If the hint cannot be
+made the webhook does the same a little later.
+
+A secondary rate limit on a write is waited out inside the request, for as
+long as GitHub says, when that is under 45 seconds, and at most twice.
 
 The BFF forwards action requests only with a matching `Origin` and the
 session cookie, as boop's does for its action POSTs.

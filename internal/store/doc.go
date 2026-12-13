@@ -94,6 +94,14 @@
 // pull request a Reader found for that person. A diff is never stored;
 // the review comments' diff hunks are, with the comments.
 //
+// # Audit
+//
+// Audit records every action a person attempts through lore
+// (queries/audit.sql, ADR-0005): Begin writes the intent before GitHub
+// is called and Complete writes how it ended. The api role can add a row
+// and complete it once, and can neither change one otherwise nor remove
+// one. A row left as an intent is an action whose end lore did not see.
+//
 // # Roles
 //
 // Migrations run as lore_owner (Migrate, `lore migrate`). A Writer's pool

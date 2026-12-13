@@ -10,4 +10,10 @@
 // Delivery is at least once and in no promised order, and that is all
 // the receivers need: every item is a nudge that names something to go
 // and read, never the content itself.
+//
+// The api role uses a Starter too, for one thing: Starter.Acted, after
+// a person's review or comment reached GitHub. It cannot write the log
+// (ADR-0005), so it hints the thread, and the worker reads it without
+// waiting for a burst to settle and records what it finds as an action
+// event.
 package dispatch

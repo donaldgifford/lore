@@ -86,6 +86,24 @@ Who may sign in is the `signin` block of `lore.hcl` plus the admins.
 `LORE_DEV_PUBLIC_URL` if the app is served somewhere other than
 `http://localhost:5173`: the callback and the `Origin` check follow it.
 
+## Review actions
+
+Approving, requesting changes and commenting from the review screen are
+real: each makes a review on GitHub as whoever is signed in, with their
+own token, on the pull request on screen. To look around without that,
+add this to `dev/lore.hcl` and restart `just dev-api`:
+
+```hcl
+actions {
+  enabled = false
+}
+```
+
+The screen then offers no action, and the API refuses any that is sent.
+Every attempt, refused or not, is a row in `audit_log`. With the worker
+running (`just dev-worker`) the inbox follows a review in about a
+second; without it, it follows when the webhook is next processed.
+
 ## Ingestion and sync
 
 `just dev-ingest` serves `POST /webhooks/github` and hands the work each
