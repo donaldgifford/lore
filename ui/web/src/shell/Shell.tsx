@@ -21,10 +21,11 @@ import { IconEyeOff, IconLogout } from "@tabler/icons-react";
 import { Link, Outlet, useLocation, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { useInboxCounts } from "../api/inbox";
 import { APPS } from "./config";
-import { VIEWS } from "../mock/data";
-import { useStore } from "../mock/store";
 import { SessionGate, useMe, useSignOut } from "../session";
+import { narrowSearch } from "../views/inbox";
+import { DEFAULT_VIEW, isViewId, VIEWS } from "../views/views";
 import { labelFor, VIEW_GROUPS, VIEW_ICONS } from "./nav";
 
 // Shell is everything a signed-in person sees: nothing inside it renders
@@ -61,10 +62,13 @@ function Frame() {
 // AppSidebar is the inbox's views. The view in the URL is the active
 // entry, on the inbox and on the review screen walking that view.
 function AppSidebar() {
-  const store = useStore();
   const { pathname } = useLocation();
-  const search: { view?: unknown } = useSearch({ strict: false });
-  const active = pathname === "/" || pathname === "/review" ? (VIEWS.find((v) => v.id === search.view)?.id ?? "needs-review") : undefined;
+  const search: { view?: unknown; owner?: unknown; repo?: unknown } = useSearch({ strict: false });
+  const active = pathname === "/" || pathname === "/review" ? (isViewId(search.view) ? search.view : DEFAULT_VIEW) : undefined;
+  // The counts are of what the inbox is narrowed to, and moving between
+  // views keeps the narrowing.
+  const narrow = pathname === "/" ? narrowSearch({ owner: text(search.owner), repo: text(search.repo) }) : {};
+  const counts = useInboxCounts(narrow).data;
   const { isMobile, setOpenMobile } = useSidebar();
   const chosen = () => {
     if (isMobile) setOpenMobile(false);
@@ -79,14 +83,15 @@ function AppSidebar() {
         <ShellSidebarGroup key={group} label={group}>
           {VIEWS.filter((v) => v.group === group).map((v) => {
             const Icon = VIEW_ICONS[v.id];
-            const count = store.inView(v.id).length;
+            const count = counts?.get(v.id);
             return (
               <SidebarMenuItem key={v.id}>
-                <SidebarMenuButton isActive={v.id === active} tooltip={v.label} render={<Link to="/" search={{ view: v.id }} onClick={chosen} />}>
+                <SidebarMenuButton isActive={v.id === active} tooltip={v.label} render={<Link to="/" search={{ view: v.id, ...narrow }} onClick={chosen} />}>
                   <Icon aria-hidden="true" />
                   <span>{v.label}</span>
                 </SidebarMenuButton>
-                <SidebarMenuBadge className={count === 0 ? "opacity-40" : undefined}>{count}</SidebarMenuBadge>
+                {/* No number until the API has answered: a 0 would be a claim. */}
+                {count === undefined ? null : <SidebarMenuBadge className={count === 0 ? "opacity-40" : undefined}>{count}</SidebarMenuBadge>}
               </SidebarMenuItem>
             );
           })}
@@ -95,6 +100,8 @@ function AppSidebar() {
     </ShellSidebar>
   );
 }
+
+const text = (v: unknown) => (typeof v === "string" && v !== "" ? v : undefined);
 
 // AccountMenu is the sidebar's foot: who is signed in, and the way out.
 // The mark is initials, not the GitHub avatar: the page loads nothing
@@ -156,8 +163,8 @@ function AppTopBar() {
       }
       end={
         <>
-          {/* The mockup's data is invented; say so on every page. */}
-          <Badge variant="warning">fixture data</Badge>
+          {/* The review screen still shows the mockup's invented data. */}
+          {pathname === "/review" ? <Badge variant="warning">fixture data</Badge> : null}
           <TimeZoneToggle />
         </>
       }

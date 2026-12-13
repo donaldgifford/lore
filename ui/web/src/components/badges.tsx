@@ -1,6 +1,12 @@
 import { Badge } from "@donaldgifford/design-system/components/badge";
 
-import type { Checks, Pull, ReviewDecision } from "../mock/data";
+// What the API says of a pull request (api/openapi.yaml, InboxRow).
+type Checks = "passing" | "failing" | "pending";
+type ReviewDecision = "approved" | "changes_requested" | "review_required";
+interface Pull {
+  state: "open" | "merged" | "closed";
+  draft: boolean;
+}
 
 type Variant = "info" | "success" | "ignored" | "destructive" | "warning" | "muted";
 
@@ -13,12 +19,15 @@ export function StateBadge({ pull }: { pull: Pick<Pull, "state" | "draft"> }) {
   return <Badge variant={variant[pull.state]}>{pull.state}</Badge>;
 }
 
-export function ChecksBadge({ checks }: { checks: Checks }) {
+// "none" is no checks, or none known yet: nothing to say.
+export function ChecksBadge({ checks }: { checks: Checks | "none" }) {
+  if (checks === "none") return null;
   const variant: Record<Checks, Variant> = { passing: "success", failing: "destructive", pending: "warning" };
   return <Badge variant={variant[checks]}>checks {checks}</Badge>;
 }
 
-export function ReviewBadge({ review }: { review: ReviewDecision }) {
+export function ReviewBadge({ review }: { review: ReviewDecision | "none" }) {
+  if (review === "none") return null;
   if (review === "approved") return <Badge variant="success">approved</Badge>;
   if (review === "changes_requested") return <Badge variant="destructive">changes requested</Badge>;
   return <Badge variant="muted">review required</Badge>;

@@ -2,7 +2,7 @@
 import { withDOM } from "../../testing/dom";
 
 import { describe, expect, test } from "bun:test";
-import { cleanup, render, waitFor, within } from "@testing-library/react";
+import { cleanup, render, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { AppHarness, appRouter } from "../../testing/app";
@@ -67,14 +67,13 @@ describe("the review screen", () => {
     expect(queryByRole("button", { name: /^Approve/ })).toBeNull();
   });
 
-  test("an approved pull request shows in Recently done", async () => {
+  // The review screen is still the mockup: what it submits stays in the
+  // mock store until the review operations exist, and the inbox is the
+  // API's. Until then, approving moves on to the next pull request.
+  test("approving moves on to the next pull request", async () => {
     const { router, findByRole } = mount(gateway);
     await findByRole("heading", { name: /keep renewing the OIDC token/ });
-    const u = user();
-    await u.keyboard("aa");
+    await user().keyboard("aa");
     await waitFor(() => expect(router.state.location.search).toMatchObject({ at: "acme-platform/charts/96" }));
-    await router.navigate({ to: "/", search: { view: "done" } });
-    const list = await findByRole("region", { name: "Recently done" });
-    expect(within(list).getByText("you approved just now")).toBeTruthy();
   });
 });

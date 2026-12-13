@@ -4,25 +4,8 @@ import { patches } from "./patches.gen";
 
 export const ME = "donaldgifford";
 
-export type ViewId = "needs-review" | "changed-since" | "mine-attention" | "mine-waiting" | "mine-ready" | "mine-drafts" | "assigned" | "done";
-
-export interface View {
-  id: ViewId;
-  label: string;
-  group: "Review" | "Mine" | "Other";
-  empty: string;
-}
-
-export const VIEWS: readonly View[] = [
-  { id: "needs-review", label: "Needs my review", group: "Review", empty: "Nothing is waiting on your review." },
-  { id: "changed-since", label: "Changes since my review", group: "Review", empty: "Nothing you reviewed has moved." },
-  { id: "mine-attention", label: "Needs attention", group: "Mine", empty: "None of your pull requests needs you." },
-  { id: "mine-waiting", label: "Waiting on others", group: "Mine", empty: "Nothing of yours is waiting on a reviewer." },
-  { id: "mine-ready", label: "Ready", group: "Mine", empty: "Nothing of yours is approved and green." },
-  { id: "mine-drafts", label: "Drafts", group: "Mine", empty: "You have no open drafts." },
-  { id: "assigned", label: "Assigned and mentioned", group: "Other", empty: "Nothing is assigned to you or mentions you." },
-  { id: "done", label: "Recently done", group: "Other", empty: "Nothing merged, closed or approved in the last 14 days." },
-];
+export { type View, type ViewId, VIEWS } from "../views/views";
+import type { ViewId } from "../views/views";
 
 export type Checks = "passing" | "failing" | "pending";
 export type ReviewDecision = "approved" | "changes_requested" | "review_required";

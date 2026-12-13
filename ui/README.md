@@ -32,11 +32,12 @@ ui/
               cookie, the /api proxy, static serving with the CSP
   web/        React + Vite SPA
     src/shell/    the frame from the package's parts, nav, errors
-    src/views/    pages: inbox, review, signed-out
+    src/api/      the generated types, the client, TanStack Query hooks
+    src/views/    pages: inbox, review, signed-out; views.ts names the inbox's views
     src/session.tsx  who is signed in: the gate the shell renders under
     src/components/  badges, the @pierre/diffs wrapper and its theme
     src/mock/     fixture pull requests, patches and the in-memory store
-    testing/      per-file DOM and the app harness for bun test
+    testing/      per-file DOM, the app harness, and the fixtures as the API answers (api.ts)
   scripts/    gates: check-dist (CSP-clean build), check-tokens (design-system colours only)
 ```
 

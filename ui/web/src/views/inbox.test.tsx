@@ -6,24 +6,28 @@ import { cleanup, render, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { AppHarness, appRouter } from "../../testing/app";
-import { PULLS, VIEWS } from "../mock/data";
+import { fakeApi, type FakeApiOptions } from "../../testing/api";
+import { PULLS } from "../mock/data";
+import { VIEWS } from "./views";
 
 withDOM(cleanup);
 
 const user = () => userEvent.setup({ pointerEventsCheck: 0, document });
 
-function mount(initial = "/") {
+function mount(initial = "/", opts: FakeApiOptions = {}) {
   const router = appRouter(initial);
-  return { router, ...render(<AppHarness router={router} />) };
+  const api = fakeApi(opts);
+  return { router, api, opts, ...render(<AppHarness router={router} api={api} />) };
 }
 
 describe("the inbox", () => {
   test("the sidebar lists every view with its count", async () => {
     const { findByRole } = mount();
     const views = await findByRole("navigation", { name: "Primary" });
+    expect(VIEWS).toHaveLength(7);
     for (const v of VIEWS) {
-      const item = within(views).getByRole("link", { name: v.label }).closest("li");
-      expect(item?.textContent).toContain(String(PULLS.filter((p) => p.view === v.id).length));
+      const want = String(PULLS.filter((p) => p.view === v.id).length);
+      await waitFor(() => expect(within(views).getByRole("link", { name: v.label }).closest("li")?.textContent).toContain(want));
     }
   });
 
@@ -34,8 +38,53 @@ describe("the inbox", () => {
   });
 
   test("an empty view says so", async () => {
+    const { findByText } = mount("/?view=mine-drafts", { pulls: [] });
+    expect(await findByText("You have no open drafts.")).toBeTruthy();
+  });
+
+  test("a view that is no longer there is the first one", async () => {
     const { findByText } = mount("/?view=assigned");
-    expect(await findByText("Nothing is assigned to you or mentions you.")).toBeTruthy();
+    expect(await findByText("Needs my review", { selector: "h1" })).toBeTruthy();
+  });
+
+  test("rows wait for the API, with a loading state and no count", async () => {
+    const { findByRole, findByText, queryByText } = mount();
+    expect(await findByRole("status", { name: "Loading" })).toBeTruthy();
+    expect(queryByText("Nothing here")).toBeNull();
+    expect(await findByText("fix(temporal): keep renewing the OIDC token after SIGTERM")).toBeTruthy();
+  });
+
+  test("a failure says what failed and retries", async () => {
+    const { findByRole, findByText, opts } = mount("/", { fail: { status: 503 } });
+    const alert = await findByRole("alert");
+    expect(alert.textContent).toContain("unavailable");
+    delete opts.fail;
+    await user().click(within(alert).getByRole("button"));
+    expect(await findByText("fix(temporal): keep renewing the OIDC token after SIGTERM")).toBeTruthy();
+  });
+
+  test("a long view loads a page at a time", async () => {
+    const many = Array.from({ length: 60 }, (_, i) => ({ ...(PULLS[0] as (typeof PULLS)[number]), number: 1000 + i, id: `o/r/${1000 + i}`, title: `Change ${i}`, view: "needs-review" as const }));
+    const { findByText, findByRole, queryByText, api } = mount("/", { pulls: many });
+    expect(await findByText("Change 0")).toBeTruthy();
+    expect(queryByText("Change 55")).toBeNull();
+    await user().click(await findByRole("button", { name: "Load more" }));
+    expect(await findByText("Change 55")).toBeTruthy();
+    expect(api.requests.some((r) => r.includes("page_token=50"))).toBe(true);
+  });
+
+  test("a repository's name narrows the inbox, in the URL, and the counts follow", async () => {
+    const { router, api, findByRole, findAllByRole } = mount();
+    const u = user();
+    await u.click((await findAllByRole("link", { name: "Only acme-platform/gateway" }))[0] as HTMLElement);
+    await waitFor(() => expect(router.state.location.search).toMatchObject({ view: "needs-review", owner: "acme-platform", repo: "gateway" }));
+    await waitFor(() => expect(api.requests).toContain("/api/v1/inbox/needs-review?owner=acme-platform&repo=gateway"));
+    await waitFor(() => expect(api.requests).toContain("/api/v1/inbox?owner=acme-platform&repo=gateway"));
+    // Changing view keeps the narrowing; the chip clears it.
+    await u.keyboard("]");
+    await waitFor(() => expect(router.state.location.search).toMatchObject({ view: "changed-since", owner: "acme-platform", repo: "gateway" }));
+    await u.click(await findByRole("link", { name: /Show every repository/ }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ view: "changed-since" }));
   });
 
   test("j moves the cursor and Enter opens that pull request for review", async () => {

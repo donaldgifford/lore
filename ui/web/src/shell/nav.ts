@@ -1,6 +1,6 @@
-import { IconAlertTriangle, IconAt, IconCircleCheck, IconClock, IconEye, IconGitPullRequestDraft, IconHistory, IconRefresh, type TablerIcon } from "@tabler/icons-react";
+import { IconAlertTriangle, IconCircleCheck, IconClock, IconEye, IconGitPullRequestDraft, IconHistory, IconRefresh, type TablerIcon } from "@tabler/icons-react";
 
-import type { View, ViewId } from "../mock/data";
+import type { View, ViewId } from "../views/views";
 
 // The sidebar is the inbox: its entries are the inbox views, in their
 // groups, each with a count. The icons are what is left of an entry when
@@ -14,7 +14,6 @@ export const VIEW_ICONS: Record<ViewId, TablerIcon> = {
   "mine-waiting": IconClock,
   "mine-ready": IconCircleCheck,
   "mine-drafts": IconGitPullRequestDraft,
-  assigned: IconAt,
   done: IconHistory,
 };
 

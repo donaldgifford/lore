@@ -3,10 +3,12 @@
 import "./index.css";
 
 import { TimeZoneProvider } from "@donaldgifford/design-system/blocks/time";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
+import { newQueryClient } from "./api/query";
 import { MockStore } from "./mock/store";
 import { router } from "./router";
 
@@ -17,10 +19,12 @@ if (!root) {
 
 createRoot(root).render(
   <StrictMode>
-    <TimeZoneProvider storageKey="lore.zone">
-      <MockStore>
-        <RouterProvider router={router} />
-      </MockStore>
-    </TimeZoneProvider>
+    <QueryClientProvider client={newQueryClient()}>
+      <TimeZoneProvider storageKey="lore.zone">
+        <MockStore>
+          <RouterProvider router={router} />
+        </MockStore>
+      </TimeZoneProvider>
+    </QueryClientProvider>
   </StrictMode>,
 );
