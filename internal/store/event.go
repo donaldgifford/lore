@@ -191,6 +191,8 @@ type Delivery struct {
 	// Outbox is work the delivery asks for that belongs to none of its
 	// events, such as syncing the threads a check run was for.
 	Outbox []OutboxItem
+	// Access is what the delivery does to what people may see.
+	Access AccessEffect
 }
 
 // Delivery statuses.

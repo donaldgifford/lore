@@ -173,6 +173,9 @@ func recordDelivery(ctx context.Context, q *db.Queries, d *Delivery, events int)
 			return false, fmt.Errorf("outbox for delivery %s: %w", d.GUID, err)
 		}
 	}
+	if err := applyAccess(ctx, q, d.App, &d.Access); err != nil {
+		return false, fmt.Errorf("delivery %s: %w", d.GUID, err)
+	}
 	return true, nil
 }
 
@@ -181,7 +184,7 @@ func insertDelivery(ctx context.Context, q *db.Queries, d *Delivery, events int)
 	switch {
 	case d.Error != "":
 		status = deliveryFailed
-	case events == 0 && len(d.Outbox) == 0:
+	case events == 0 && len(d.Outbox) == 0 && d.Access.IsZero():
 		status = deliveryIgnored
 	}
 	rows, err := q.InsertDelivery(ctx, db.InsertDeliveryParams{
