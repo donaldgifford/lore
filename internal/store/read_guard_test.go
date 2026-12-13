@@ -34,30 +34,34 @@ func TestReaderTakesARepoSet(t *testing.T) {
 	}
 }
 
-// TestReadQueriesFilterOnTheSet checks the other half: every query in
-// queries/read.sql other than the one that makes the set filters on
-// @allowed.
+// TestReadQueriesFilterOnTheSet checks the other half: every query the
+// Reader runs, other than the one that makes the set, filters on
+// @allowed, once for each time it reads threads. A count made of seven
+// subselects needs seven filters, not one.
 func TestReadQueriesFilterOnTheSet(t *testing.T) {
-	raw, err := os.ReadFile("queries/read.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
 	name := regexp.MustCompile(`(?m)^-- name: (\w+) `)
-	marks := name.FindAllStringSubmatchIndex(string(raw), -1)
-	if len(marks) < 2 {
-		t.Fatalf("found %d queries in queries/read.sql: the guard is not reading it right", len(marks))
-	}
-	for i, mark := range marks {
-		end := len(raw)
-		if i+1 < len(marks) {
-			end = marks[i+1][0]
+	for _, file := range []string{"queries/read.sql", "queries/inbox.sql"} {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
 		}
-		query, body := string(raw[mark[2]:mark[3]]), string(raw[mark[1]:end])
-		if query == "VisibleRepoIDs" {
-			continue
+		marks := name.FindAllStringSubmatchIndex(string(raw), -1)
+		if len(marks) < 2 {
+			t.Fatalf("found %d queries in %s: the guard is not reading it right", len(marks), file)
 		}
-		if !strings.Contains(body, "@allowed") {
-			t.Errorf("query %s does not filter on @allowed", query)
+		for i, mark := range marks {
+			end := len(raw)
+			if i+1 < len(marks) {
+				end = marks[i+1][0]
+			}
+			query, body := string(raw[mark[2]:mark[3]]), string(raw[mark[1]:end])
+			if query == "VisibleRepoIDs" {
+				continue
+			}
+			reads := max(strings.Count(body, "FROM threads"), 1)
+			if filters := strings.Count(body, "= ANY (@allowed::bigint[])"); filters < reads {
+				t.Errorf("%s: query %s reads thread data %d times and filters on @allowed %d times", file, query, reads, filters)
+			}
 		}
 	}
 }
