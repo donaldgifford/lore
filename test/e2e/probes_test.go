@@ -13,6 +13,39 @@ type probe struct {
 	method string
 	// path is under the API's base path.
 	path string
+	// body is the JSON a write sends.
+	body string
+	// status is what the outsider gets, and 200 when zero. A probe that
+	// names the private repository answers 404 whether or not it exists.
+	status int
+}
+
+// canaryPull is a pull request in the private repository the harness
+// seeds, and publicPull one in a repository everyone sees.
+const (
+	canaryPull = "/repos/acme/" + canaryRepo + "/pulls/1"
+	publicPull = "/repos/acme/web/pulls/1"
+	probeHead  = "d31467b0000000000000000000000000000000aa"
+	draftBody  = `{"head_sha":"` + probeHead + `","body":"a draft","comments":[{"id":"c","path":"a.go","side":"RIGHT","line":1,"body":"x"}]}`
+	viewedBody = `{"head_sha":"` + probeHead + `","path":"a.go","viewed":true}`
+)
+
+// both is a read of the public pull request, which answers, and of the
+// canary, which must answer as a pull request that does not exist.
+func both(suffix string) []probe {
+	return []probe{
+		{method: http.MethodGet, path: publicPull + suffix},
+		{method: http.MethodGet, path: canaryPull + suffix, status: http.StatusNotFound},
+		// GitHub matches names without regard to case, and so does lore.
+		{method: http.MethodGet, path: "/repos/ACME/" + canaryRepo + "/pulls/1" + suffix, status: http.StatusNotFound},
+	}
+}
+
+func write(suffix, body string) []probe {
+	return []probe{
+		{method: http.MethodPut, path: publicPull + suffix, body: body},
+		{method: http.MethodPut, path: canaryPull + suffix, body: body, status: http.StatusNotFound},
+	}
 }
 
 // probes is how the visibility harness calls each operation of
@@ -39,6 +72,12 @@ var probes = map[string][]probe{
 		{method: http.MethodGet, path: "/inbox/needs-review?owner=acme&repo=" + canaryRepo},
 		{method: http.MethodGet, path: "/inbox/done?repo=" + canaryRepo},
 	},
+	"GetPull":            both(""),
+	"GetDiff":            both("/diff"),
+	"ListReviewComments": both("/comments"),
+	"GetDraft":           both("/draft?head_sha=" + probeHead),
+	"SaveDraft":          write("/draft", draftBody),
+	"SetViewed":          write("/viewed", viewedBody),
 }
 
 // canaryRepo is the name of the private repository the harness seeds.

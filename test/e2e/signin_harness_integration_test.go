@@ -188,8 +188,13 @@ func startSignIn(t *testing.T) *signInStack {
 		Config: cfg, OAuth: s.oauth, Accounts: s.accounts, Tokens: s.source, Visibility: s.cache,
 		Endpoint: s.gh.BaseURL(), ClientOptions: fastClient(), Logger: s.log,
 	})
+	reader := store.NewReader(s.apiPool)
 	srv := httptest.NewServer(loreapi.NewServer(&loreapi.Options{
-		Auth: svc, Inbox: service.NewInbox(store.NewReader(s.apiPool), s.now), Logger: s.log,
+		Auth: svc, Inbox: service.NewInbox(reader, s.now),
+		Review: service.NewReview(&service.ReviewOptions{
+			Reader: reader, State: store.NewReviews(s.apiPool), Tokens: s.source, Now: s.now,
+		}),
+		Logger: s.log,
 	}).Handler())
 	t.Cleanup(srv.Close)
 	s.url = srv.URL + loreapi.BasePath

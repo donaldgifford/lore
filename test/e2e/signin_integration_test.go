@@ -240,9 +240,31 @@ func TestNothingLeaks(t *testing.T) {
 		out := make(map[string][]byte)
 		for id, calls := range probes {
 			for _, p := range calls {
-				a := s.call(p.method, p.path, session, nil)
-				if a.status != http.StatusOK {
-					t.Fatalf("%s: %s %s = %d %s, want 200", id, p.method, p.path, a.status, a.body)
+				var body any
+				if p.body != "" {
+					body = json.RawMessage(p.body)
+				}
+				want := p.status
+				if want == 0 {
+					want = http.StatusOK
+				}
+				a := s.call(p.method, p.path, session, body)
+				if a.status != want {
+					t.Fatalf("%s: %s %s = %d %s, want %d", id, p.method, p.path, a.status, a.body, want)
+				}
+				if want != http.StatusOK {
+					// A problem names the request it answers, which is
+					// new every time. Everything else has to match.
+					var problem gen.Problem
+					if err := json.Unmarshal(a.body, &problem); err != nil {
+						t.Fatalf("%s: %s %s answered %s, which is not a problem: %v", id, p.method, p.path, a.body, err)
+					}
+					problem.RequestId = nil
+					raw, err := json.Marshal(problem)
+					if err != nil {
+						t.Fatal(err)
+					}
+					a.body = raw
 				}
 				out[id+" "+p.method+" "+p.path] = a.body
 			}
@@ -260,6 +282,10 @@ func TestNothingLeaks(t *testing.T) {
 		}
 		return out
 	}
+	// The probes include writes of the outsider's own draft, and a map
+	// is walked in no order: one pass first, so every later read finds
+	// the draft already there.
+	ask(outsider)
 	before, insiderBefore, insiderInbox := ask(outsider), s.visible(insider), counts(insider)
 	for view, n := range counts(outsider) {
 		if n == 0 {
@@ -284,6 +310,12 @@ func TestNothingLeaks(t *testing.T) {
 	narrowed := s.call(http.MethodGet, "/inbox/needs-review?repo="+canaryRepo, insider, nil)
 	if !strings.Contains(string(narrowed.body), "canarytext") {
 		t.Fatalf("alice's view of the canary does not show it: %s", narrowed.body)
+	}
+	for _, suffix := range []string{"", "/diff", "/comments"} {
+		a := s.call(http.MethodGet, canaryPull+suffix, insider, nil)
+		if a.status != http.StatusOK || !strings.Contains(string(a.body), "canarytext") {
+			t.Fatalf("alice's GET %s = %d %s, want 200 showing the canary", canaryPull+suffix, a.status, a.body)
+		}
 	}
 
 	for call, body := range ask(outsider) {

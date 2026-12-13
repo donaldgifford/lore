@@ -72,7 +72,12 @@ func TestNeedsReviewMatchesGitHub(t *testing.T) {
 			s.count(`SELECT count(*) FROM threads WHERE repo_id = $1`, api.ID) == 8
 	})
 
-	if _, err := s.db.Exec(t.Context(), `INSERT INTO user_repo_access (user_id, repo_id, can_pull) VALUES ($1, $2, true)`, bob.ID, api.ID); err != nil {
+	if _, err := s.db.Exec(
+		t.Context(),
+		`INSERT INTO user_repo_access (user_id, repo_id, can_pull) VALUES ($1, $2, true)`,
+		bob.ID,
+		api.ID,
+	); err != nil {
 		t.Fatalf("insert access: %v", err)
 	}
 	if _, err := s.db.Exec(t.Context(), `INSERT INTO user_access (user_id, refreshed_at) VALUES ($1, now())`, bob.ID); err != nil {
@@ -110,7 +115,8 @@ func TestNeedsReviewMatchesGitHub(t *testing.T) {
 
 // seedInbox puts pull requests in a repository that land in every view
 // of who's inbox, and one that asks alice for review. Every title and
-// label carries marker.
+// label carries marker, and so do the diff GitHub serves for the first
+// and a review comment on it.
 func (s *signInStack) seedInbox(repo *fakegithub.Repo, who fakegithub.User, marker string) {
 	s.t.Helper()
 	person := store.User{ID: who.ID, Login: who.Login, Type: "User"}
@@ -124,7 +130,7 @@ func (s *signInStack) seedInbox(repo *fakegithub.Repo, who fakegithub.User, mark
 		m := &store.ThreadSynced{
 			Thread: store.Thread{
 				RepoID: repo.ID, Number: number, Title: fmt.Sprintf("%s change %d", marker, number), State: store.StateOpen,
-				Author: &author, BaseRef: "main", BaseSHA: "b", HeadRef: marker + "-branch", HeadSHA: marker + "-head",
+				Author: &author, BaseRef: "main", BaseSHA: "b", HeadRef: marker + "-branch", HeadSHA: fmt.Sprintf("%s-head-%d", marker, number),
 				CreatedAt: old, UpdatedAt: moved.Add(time.Duration(number) * time.Minute), HeadChangedAt: &moved,
 			},
 			Mergeable: "MERGEABLE", ReviewDecision: "REVIEW_REQUIRED", ChecksState: "SUCCESS",
@@ -160,6 +166,15 @@ func (s *signInStack) seedInbox(repo *fakegithub.Repo, who fakegithub.User, mark
 			m.State, m.MergedAt, m.ClosedAt, m.MergedBy = store.StateMerged, &moved, &moved, &person
 		}),
 	}
+	line := 1
+	mutations = append(mutations, &store.EntryUpserted{Entry: store.Entry{
+		Kind: store.EntryReviewComment, ID: repo.ID*100 + 1, RepoID: repo.ID, Number: 1, Author: &author,
+		Body: marker + " comment", CommitSHA: marker + "-head-1", Path: marker + ".go", Side: "RIGHT",
+		Line: &line, OriginalLine: &line, DiffHunk: "@@ -1 +1 @@\n+" + marker, CreatedAt: old, UpdatedAt: old,
+	}})
+	s.gh.PutPull(fakegithub.PR{RepoID: repo.ID, Number: 1, Files: []fakegithub.File{{
+		Path: marker + ".go", Status: "MODIFIED", Additions: 1, Deletions: 1, Patch: "@@ -1 +1 @@\n-old\n+" + marker,
+	}}})
 	for i, m := range mutations {
 		_, err := s.writer.AppendAndApply(s.t.Context(), store.Event{
 			Key: fmt.Sprintf("seed:inbox:%d:%d", repo.ID, i), Source: store.SourceSync, InstallationID: installation.ID,
