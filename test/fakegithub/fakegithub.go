@@ -894,7 +894,7 @@ func (s *Server) listReposLocked(w http.ResponseWriter, r *http.Request, tok *Mi
 	for _, repo := range pageOf(s, w, r, repos) {
 		out = append(out, repoJSON(repo))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"total_count": len(repos), "repositories": out})
+	writeJSON(w, http.StatusOK, map[string]any{keyTotalCount: len(repos), "repositories": out})
 }
 
 // reposForLocked is the repositories a token lists. s.mu is held.

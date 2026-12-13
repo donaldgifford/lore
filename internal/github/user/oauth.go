@@ -184,7 +184,7 @@ func (o *OAuth) grant(ctx context.Context, form url.Values) (*Tokens, error) {
 		// travels in the body.
 		return nil, fmt.Errorf("token request: %w", err)
 	}
-	defer resp.Body.Close() //nolint:errcheck // the body was read; a failed close changes nothing
+	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxTokenBody))
 	if err != nil {
 		return nil, fmt.Errorf("token request: read answer: %w", err)

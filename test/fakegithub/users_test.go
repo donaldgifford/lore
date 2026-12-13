@@ -97,7 +97,11 @@ func TestWebFlow(t *testing.T) {
 	if second.Error != "" || second.Access == first.Access || second.Refresh == first.Refresh {
 		t.Fatalf("refresh = %+v, want a new pair", second)
 	}
-	if got := exchange(t, fake, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {first.Refresh}}); got.Error != fakegithub.ErrBadRefreshToken {
+	if got := exchange(
+		t,
+		fake,
+		url.Values{"grant_type": {"refresh_token"}, "refresh_token": {first.Refresh}},
+	); got.Error != fakegithub.ErrBadRefreshToken {
 		t.Errorf("second use of a refresh token = %+v, want %s", got, fakegithub.ErrBadRefreshToken)
 	}
 	if got := call(t, http.MethodGet, fake.BaseURL()+"user", first.Access, nil); got.status != http.StatusUnauthorized {

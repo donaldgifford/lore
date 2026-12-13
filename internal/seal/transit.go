@@ -70,19 +70,9 @@ func NewTransit(opts *TransitOptions) (*Transit, error) {
 	}
 	client := opts.HTTPClient
 	if client == nil {
-		transport, ok := http.DefaultTransport.(*http.Transport)
-		if !ok {
-			return nil, errors.New("transit: the default transport was replaced")
+		if client, err = transitClient(opts.CAFile); err != nil {
+			return nil, err
 		}
-		transport = transport.Clone()
-		if opts.CAFile != "" {
-			pool, err := caPool(opts.CAFile)
-			if err != nil {
-				return nil, err
-			}
-			transport.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
-		}
-		client = &http.Client{Transport: transport, Timeout: transitTimeout}
 	}
 	return &Transit{
 		base:  strings.TrimRight(opts.Address, "/") + "/v1/" + strings.Trim(opts.Mount, "/"),
@@ -92,8 +82,26 @@ func NewTransit(opts *TransitOptions) (*Transit, error) {
 	}, nil
 }
 
+// transitClient is the client NewTransit makes when it is given none: the
+// default transport, trusting caFile when there is one.
+func transitClient(caFile string) (*http.Client, error) {
+	transport, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		return nil, errors.New("transit: the default transport was replaced")
+	}
+	transport = transport.Clone()
+	if caFile != "" {
+		pool, err := caPool(caFile)
+		if err != nil {
+			return nil, err
+		}
+		transport.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+	}
+	return &http.Client{Transport: transport, Timeout: transitTimeout}, nil
+}
+
 func caPool(path string) (*x509.CertPool, error) {
-	pem, err := os.ReadFile(path) //nolint:gosec // G304: the operator's configured CA bundle
+	pem, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("transit ca_file: %w", err)
 	}
@@ -151,7 +159,7 @@ func (t *Transit) call(ctx context.Context, op string, in *transitRequest) (*tra
 	if err != nil {
 		return nil, fmt.Errorf("transit %s: %w", op, err)
 	}
-	defer resp.Body.Close() //nolint:errcheck // the body was read; a failed close changes nothing
+	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxTransitBody))
 	if err != nil {
 		return nil, fmt.Errorf("transit %s: read answer: %w", op, err)
@@ -169,10 +177,10 @@ func (t *Transit) call(ctx context.Context, op string, in *transitRequest) (*tra
 }
 
 // Seal implements Sealer.
-func (t *Transit) Seal(ctx context.Context, plaintext, context []byte) ([]byte, error) {
+func (t *Transit) Seal(ctx context.Context, plaintext, aad []byte) ([]byte, error) {
 	out, err := t.call(ctx, "encrypt", &transitRequest{
 		Plaintext:      base64.StdEncoding.EncodeToString(plaintext),
-		AssociatedData: base64.StdEncoding.EncodeToString(context),
+		AssociatedData: base64.StdEncoding.EncodeToString(aad),
 	})
 	if err != nil {
 		return nil, err
@@ -184,10 +192,10 @@ func (t *Transit) Seal(ctx context.Context, plaintext, context []byte) ([]byte, 
 }
 
 // Open implements Sealer.
-func (t *Transit) Open(ctx context.Context, sealed, context []byte) ([]byte, error) {
+func (t *Transit) Open(ctx context.Context, sealed, aad []byte) ([]byte, error) {
 	out, err := t.call(ctx, "decrypt", &transitRequest{
 		Ciphertext:     string(sealed),
-		AssociatedData: base64.StdEncoding.EncodeToString(context),
+		AssociatedData: base64.StdEncoding.EncodeToString(aad),
 	})
 	var status *StatusError
 	if errors.As(err, &status) && status.Status == http.StatusBadRequest {

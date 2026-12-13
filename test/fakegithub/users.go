@@ -39,8 +39,9 @@ const (
 // Paths of the web flow and of the endpoints a user token reads.
 const (
 	AuthorizePath   = "/login/oauth/authorize"
-	AccessTokenPath = "/login/oauth/access_token"
+	AccessTokenPath = "/login/oauth/access_token" //nolint:gosec // G101: a path, not a credential
 	userPath        = "/user"
+	keyTotalCount   = "total_count"
 
 	userInstallationsPath = "/user/installations"
 	userMembershipsPrefix = "/user/memberships/orgs/"
@@ -98,7 +99,7 @@ type users struct {
 }
 
 func newUsers() users {
-	return users{
+	return users{ //nolint:gosec // G101: the fake's own client secret
 		clientID: "Iv23liFakeClientId", clientSecret: "fake-client-secret",
 		accessTTL: DefaultAccessTTL, refreshTTL: DefaultRefreshTTL,
 		codes: make(map[string]code),
@@ -266,7 +267,7 @@ func (s *Server) Authorize(tb testing.TB, authorizeURL string) *url.URL {
 	if err != nil {
 		tb.Fatalf("fakegithub: authorize: %v", err)
 	}
-	defer resp.Body.Close() //nolint:errcheck // nothing to do about a failed close of a body already read
+	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusFound {
 		tb.Fatalf("fakegithub: authorize answered %d, want a redirect", resp.StatusCode)
 	}
@@ -334,7 +335,7 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 		answer.Set("code", c)
 	}
 	back.RawQuery = answer.Encode()
-	http.Redirect(w, r, back.String(), http.StatusFound)
+	http.Redirect(w, r, back.String(), http.StatusFound) //nolint:gosec // G710: a fake, redirecting as GitHub does
 }
 
 // tokenForm is the token endpoint's request, which GitHub takes as a
@@ -501,7 +502,7 @@ func (s *Server) userInstallationsLocked(w http.ResponseWriter, r *http.Request,
 	for _, in := range pageOf(s, w, r, mine) {
 		out = append(out, installationJSON(in, s.appIDOfLocked(in)))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"total_count": len(mine), "installations": out})
+	writeJSON(w, http.StatusOK, map[string]any{keyTotalCount: len(mine), "installations": out})
 }
 
 // appIDOfLocked is the App an installation belongs to. s.mu is held.
@@ -527,7 +528,7 @@ func (s *Server) userReposLocked(w http.ResponseWriter, r *http.Request, p *Pers
 		j["permissions"] = permissionsJSON(p.Roles[repo.ID])
 		out = append(out, j)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"total_count": len(repos), "repositories": out})
+	writeJSON(w, http.StatusOK, map[string]any{keyTotalCount: len(repos), "repositories": out})
 }
 
 // permissionsJSON is a repository's permissions object for a role: the
@@ -543,7 +544,7 @@ func permissionsJSON(role string) map[string]bool {
 
 // membershipLocked answers whether a person is a member of an
 // organisation. s.mu is held.
-func (s *Server) membershipLocked(w http.ResponseWriter, p *Person, org string) {
+func (*Server) membershipLocked(w http.ResponseWriter, p *Person, org string) {
 	i := slices.IndexFunc(p.Orgs, func(o string) bool { return strings.EqualFold(o, org) })
 	if i < 0 {
 		notFound(w)

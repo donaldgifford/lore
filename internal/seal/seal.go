@@ -71,22 +71,22 @@ func NewLocal(key []byte) (*Local, error) {
 }
 
 // Seal implements Sealer.
-func (l *Local) Seal(_ context.Context, plaintext, context []byte) ([]byte, error) {
+func (l *Local) Seal(_ context.Context, plaintext, aad []byte) ([]byte, error) {
 	out := make([]byte, len(localPrefix)+l.aead.NonceSize(), len(localPrefix)+l.aead.NonceSize()+len(plaintext)+l.aead.Overhead())
 	copy(out, localPrefix)
 	nonce := out[len(localPrefix):]
 	// crypto/rand.Read never fails.
 	_, _ = rand.Read(nonce)
-	return l.aead.Seal(out, nonce, plaintext, context), nil
+	return l.aead.Seal(out, nonce, plaintext, aad), nil
 }
 
 // Open implements Sealer.
-func (l *Local) Open(_ context.Context, sealed, context []byte) ([]byte, error) {
+func (l *Local) Open(_ context.Context, sealed, aad []byte) ([]byte, error) {
 	n := len(localPrefix) + l.aead.NonceSize()
 	if len(sealed) < n || string(sealed[:len(localPrefix)]) != localPrefix {
 		return nil, ErrOpen
 	}
-	plaintext, err := l.aead.Open(nil, sealed[len(localPrefix):n], sealed[n:], context)
+	plaintext, err := l.aead.Open(nil, sealed[len(localPrefix):n], sealed[n:], aad)
 	if err != nil {
 		return nil, ErrOpen
 	}
