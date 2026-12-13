@@ -11,9 +11,10 @@ import { isApiError } from "@donaldgifford/design-system/lib/errors";
 import { cn } from "@donaldgifford/design-system/lib/utils";
 import { RouteErrorLayout } from "@donaldgifford/design-system/shell/route-error";
 import { Kbd } from "@donaldgifford/design-system/shell/top-bar";
-import { IconAlertTriangle, IconArrowLeft, IconChecks, IconExternalLink } from "@tabler/icons-react";
+import { IconAlertTriangle, IconArrowLeft, IconChecks, IconCircleCheck, IconExternalLink, IconGitCommit } from "@tabler/icons-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { use, useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, use, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import {
@@ -24,6 +25,8 @@ import {
   type Pull,
   type PullRef,
   type ReviewComment,
+  type ReviewEvent,
+  reviewKeys,
   useDiff,
   useDraft,
   usePrefetchPull,
@@ -36,6 +39,7 @@ import { type DiffLineAnnotation, DiffScroller, type DiffStyle, DiffWorkers, typ
 import { useKeys } from "../lib/keys";
 import { type SaveState, typingDelayMs, useDraftEditor } from "../review/draft";
 import { useQueue } from "../review/queue";
+import { type Submission, useConfirm, useSubmit } from "../review/submit";
 import { diffSide, type Place, placeOf, type Thread, threadsOf } from "../review/threads";
 import { WorkerFactoryContext } from "../review/workers";
 import { useMe } from "../session";
@@ -262,8 +266,32 @@ function Body({ pullRef, pull, initial }: { pullRef: PullRef; pull: Pull; initia
   const me = useMe();
   const diff = useDiff(pullRef, pull.head_sha);
   const comments = useReviewComments(pullRef);
-  const { draft, change, state, retry } = useDraftEditor(pullRef, pull.head_sha, initial);
+  const editor = useDraftEditor(pullRef, pull.head_sha, initial);
+  const { draft, change, state, retry } = editor;
   const setViewed = useSetViewed(pullRef, pull.head_sha);
+  const { submission, submit, again } = useSubmit(pullRef, pull.head_sha, editor);
+  const summary = useRef<HTMLTextAreaElement>(null);
+  const client = useQueryClient();
+
+  // What GitHub would refuse for want of words is asked for here.
+  const said = draft.body.trim() !== "";
+  const canComment = said || draft.comments.length > 0;
+  const busy = submission.status === "sending" || submission.status === "sent";
+  const send = (event: ReviewEvent) => {
+    if (event === "REQUEST_CHANGES" && !said) {
+      summary.current?.focus();
+      toast.info("Say what to change", { description: "A request for changes needs a summary." });
+      return;
+    }
+    void submit(event);
+  };
+  const confirm = useConfirm<ReviewEvent>(send);
+  // offered is whether the panel offers an event at all: an author
+  // cannot review their own, and with actions off no one can here.
+  const offered = (event: ReviewEvent) => pull.actions_enabled && !busy && (event === "COMMENT" || !pull.is_author) && !(event === "APPROVE" && submission.status === "moved");
+  const press = (event: ReviewEvent) => {
+    if (offered(event)) confirm.press(event);
+  };
 
   const files = useMemo(() => (diff.data ? filesOf(diff.data.patch) : []), [diff.data]);
   const threads = useMemo(() => threadsOf(comments.data ?? []), [comments.data]);
@@ -324,10 +352,13 @@ function Body({ pullRef, pull, initial }: { pullRef: PullRef; pull: Pull; initia
       if (marking) focusFile(fileAt + 1);
     },
     c: startComment,
+    a: () => press("APPROVE"),
+    r: () => press("REQUEST_CHANGES"),
     s: () => setDiffStyle((s) => (s === "unified" ? "split" : "unified")),
     o: () => window.open(pull.url, "_blank", "noopener,noreferrer"),
     "?": () => setHelp(true),
     Escape: () => {
+      confirm.disarm();
       setEditing(null);
       setSelection(null);
     },
@@ -415,9 +446,18 @@ function Body({ pullRef, pull, initial }: { pullRef: PullRef; pull: Pull; initia
             login={me.login}
             body={draft.body}
             onBody={(body) => change({ ...draft, body }, typingDelayMs)}
+            summary={summary}
             comments={draft.comments.length}
             state={state}
             onRetry={retry}
+            submission={submission}
+            armed={confirm.armed}
+            offered={offered}
+            canComment={canComment}
+            onPress={press}
+            onComment={() => send("COMMENT")}
+            onAgain={again}
+            onReload={() => void client.invalidateQueries({ queryKey: reviewKeys.pull(pullRef) })}
           />
           <button type="button" onClick={() => setHelp(true)} className="text-xs text-muted-foreground hover:text-foreground">
             <Kbd>?</Kbd> keyboard shortcuts
@@ -556,19 +596,39 @@ interface PanelProps {
   login: string;
   body: string;
   onBody: (text: string) => void;
+  summary: RefObject<HTMLTextAreaElement | null>;
   comments: number;
   state: SaveState;
   onRetry: () => void;
+  submission: Submission;
+  // armed is the event a first press is waiting to have confirmed.
+  armed: ReviewEvent | null;
+  offered: (event: ReviewEvent) => boolean;
+  canComment: boolean;
+  onPress: (event: ReviewEvent) => void;
+  onComment: () => void;
+  onAgain: () => void;
+  onReload: () => void;
 }
 
 const saveLabel: Record<SaveState, string> = { saved: "Draft saved", saving: "Saving the draft", failed: "The draft was not saved" };
 
-// ReviewPanel is the review being written. It is kept in lore as it is
-// typed; sending it to GitHub is the next step of the build.
-function ReviewPanel({ pull, login, body, onBody, comments, state, onRetry }: PanelProps) {
+const sentLabel: Record<ReviewEvent, string> = { APPROVE: "Approved on GitHub", REQUEST_CHANGES: "Changes requested on GitHub", COMMENT: "Review sent to GitHub" };
+const sendingLabel: Record<ReviewEvent, string> = { APPROVE: "Approving", REQUEST_CHANGES: "Requesting changes", COMMENT: "Sending" };
+
+// ReviewPanel is the review being written, and where it goes to
+// GitHub. It is kept in lore as it is typed. Sending it makes one
+// review on GitHub, as the person signed in, on the commit the screen
+// shows.
+function ReviewPanel(props: PanelProps) {
+  const { pull, login, body, onBody, summary, comments, state, onRetry, submission, armed, offered, canComment, onPress, onComment } = props;
+  if (submission.status === "sent") {
+    return <SentPanel event={submission.event} url={submission.sent.url} head={pull.head_sha} onAgain={props.onAgain} />;
+  }
+  const sending = submission.status === "sending" ? submission.event : null;
   return (
     <div className="space-y-2 rounded-lg border bg-card p-3">
-      <Textarea value={body} onChange={(e) => onBody(e.target.value)} placeholder="Review summary (optional)" rows={3} aria-label="Review summary" />
+      <Textarea ref={summary} value={body} onChange={(e) => onBody(e.target.value)} placeholder="Review summary (optional)" rows={3} aria-label="Review summary" disabled={sending !== null} />
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span>{comments === 0 ? "No line comments yet." : `${comments} line comment${comments === 1 ? "" : "s"} in this review.`}</span>
         <span role="status" className={cn("shrink-0", state === "failed" && "text-destructive")}>
@@ -580,24 +640,115 @@ function ReviewPanel({ pull, login, body, onBody, comments, state, onRetry }: Pa
           ) : null}
         </span>
       </div>
-      {pull.is_author ? (
-        <p className="text-xs text-muted-foreground">This is your pull request: GitHub does not let you approve it or request changes.</p>
+      {submission.status === "moved" ? <MovedNotice shown={pull.head_sha} head={submission.moved.headSha} changesUrl={submission.moved.changesUrl} onReload={props.onReload} /> : null}
+      {submission.status === "failed" ? <FailedNotice error={submission.error} /> : null}
+      {!pull.actions_enabled ? (
+        <p className="text-xs text-muted-foreground">lore is read only here: reviews are made on GitHub. Your summary and line comments are still kept as your draft.</p>
       ) : (
         <>
-          <Button className="w-full" disabled>
-            Approve
+          {pull.is_author ? (
+            <p className="text-xs text-muted-foreground">This is your pull request: GitHub does not let you approve it or request changes.</p>
+          ) : (
+            <>
+              <Button className="w-full" disabled={!offered("APPROVE")} onClick={() => onPress("APPROVE")}>
+                {sending === "APPROVE" ? sendingLabel.APPROVE : armed === "APPROVE" ? "Press again to approve" : "Approve"}
+              </Button>
+              <Button className="w-full" variant="outline" disabled={!offered("REQUEST_CHANGES")} onClick={() => onPress("REQUEST_CHANGES")}>
+                {sending === "REQUEST_CHANGES" ? sendingLabel.REQUEST_CHANGES : armed === "REQUEST_CHANGES" ? "Press again to request changes" : "Request changes"}
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                <Kbd>a</Kbd> approves and <Kbd>r</Kbd> requests changes, each pressed twice.
+              </p>
+            </>
+          )}
+          <Button className="w-full" variant="ghost" disabled={!offered("COMMENT") || !canComment} onClick={onComment}>
+            {sending === "COMMENT" ? sendingLabel.COMMENT : "Comment only"}
           </Button>
-          <Button className="w-full" variant="outline" disabled>
-            Request changes
-          </Button>
+          <p className="text-xs text-muted-foreground">
+            Sent to GitHub as @{login}&rsquo;s review of <span className="font-mono">{short(pull.head_sha)}</span>. Until then it is kept here as your draft.
+          </p>
+          {!pull.is_author && !pull.viewer_can_push ? (
+            <p className="text-xs text-muted-foreground">You can read this repository and not write to it: GitHub records your approval, and does not count it toward the reviews the branch requires.</p>
+          ) : null}
         </>
       )}
-      <Button className="w-full" variant="ghost" disabled>
-        Comment only
-      </Button>
-      <p className="text-xs text-muted-foreground">
-        Nothing here is sent to GitHub yet. Your summary and line comments are kept as @{login}&rsquo;s draft of <span className="font-mono">{short(pull.head_sha)}</span>.
-      </p>
+    </div>
+  );
+}
+
+// external is a URL the API gave, when it is a web page: nothing else
+// becomes a link.
+const external = (url: string | undefined) => (url?.startsWith("https://") ? url : undefined);
+
+function SentPanel({ event, url, head, onAgain }: { event: ReviewEvent; url: string; head: string; onAgain: () => void }) {
+  const page = external(url);
+  return (
+    <div role="status" className="space-y-2 rounded-lg border border-success/40 bg-success/10 p-3 text-sm">
+      <div className="flex items-start gap-2">
+        <IconCircleCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
+        <div className="min-w-0 space-y-1">
+          <p className="font-medium">{sentLabel[event]}</p>
+          <p className="text-xs text-muted-foreground">
+            Your review of <span className="font-mono">{short(head)}</span> is on the pull request. The inbox catches up in a moment.
+          </p>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {page ? (
+          <a href={page} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium underline underline-offset-2">
+            See it on GitHub <IconExternalLink aria-hidden="true" className="size-3" />
+          </a>
+        ) : null}
+        <Button size="sm" variant="ghost" onClick={onAgain}>
+          Write another
+        </Button>
+        <span className="text-xs text-muted-foreground">
+          <Kbd>j</Kbd> next pull request
+        </span>
+      </div>
+    </div>
+  );
+}
+
+// MovedNotice says why an approval was not made: the pull request has
+// commits the person was not shown.
+function MovedNotice({ shown, head, changesUrl, onReload }: { shown: string; head: string; changesUrl: string | undefined; onReload: () => void }) {
+  const changes = external(changesUrl);
+  return (
+    <div role="alert" className="space-y-2 rounded-md border border-warning/50 bg-warning/10 p-2.5 text-xs">
+      <div className="flex items-start gap-2">
+        <IconGitCommit className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
+        <div className="min-w-0 space-y-1">
+          <p className="text-sm font-medium">Not approved: the pull request has new commits</p>
+          <p className="text-muted-foreground">
+            You were shown <span className="font-mono">{short(shown)}</span>, and the head is now <span className="font-mono">{short(head)}</span>. Nothing was sent to GitHub.
+          </p>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {changes ? (
+          <a href={changes} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium underline underline-offset-2">
+            See what changed <IconExternalLink aria-hidden="true" className="size-3" />
+          </a>
+        ) : null}
+        <Button size="xs" onClick={onReload}>
+          Review the new head
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// FailedNotice says a review was not sent. GitHub's refusal is shown as
+// GitHub's, in its words: they are text, never markup.
+function FailedNotice({ error }: { error: Error }) {
+  const github = isApiError(error) && error.reason === "github_refused";
+  return (
+    <div role="alert" className="space-y-1 rounded-md border border-destructive/40 bg-destructive/10 p-2.5 text-xs">
+      <p className="text-sm font-medium">{github ? "GitHub refused the review" : "The review was not sent"}</p>
+      <p className="whitespace-pre-wrap text-muted-foreground">{github ? `GitHub said: ${error.message}` : error.message}</p>
+      <p className="text-muted-foreground">Your draft is kept. {github ? "" : "Try again when you are ready."}</p>
+      {isApiError(error) && error.requestId ? <p className="font-mono text-muted-foreground">request {error.requestId}</p> : null}
     </div>
   );
 }
@@ -680,6 +831,8 @@ const shortcuts: readonly [string, string][] = [
   ["n / p", "Next and previous file"],
   ["v", "Mark the file viewed and move on"],
   ["c", "Comment on the selected lines"],
+  ["a a", "Approve: the second press confirms"],
+  ["r r", "Request changes: the second press confirms"],
   ["s", "Stacked or split diff"],
   ["o", "Open on GitHub"],
   ["esc", "Clear the selection, cancel"],

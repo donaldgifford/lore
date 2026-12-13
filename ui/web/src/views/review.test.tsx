@@ -2,7 +2,7 @@
 import { withDOM } from "../../testing/dom";
 
 import { describe, expect, test } from "bun:test";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, render, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { type FakeApi, fakeApi, type FakeApiOptions, fullSha } from "../../testing/api";
@@ -132,18 +132,132 @@ describe("the review screen", () => {
     expect(getByText(/1 file has no patch/)).toBeTruthy();
   });
 
-  test("nothing is sent to GitHub yet, and the screen says so", async () => {
-    const { findByRole, getByText } = mount(gateway);
-    const approve = (await findByRole("button", { name: "Approve" })) as HTMLButtonElement;
-    expect(approve.disabled).toBe(true);
-    expect(getByText(/Nothing here is sent to GitHub yet/)).toBeTruthy();
+  test("a twice approves: the first press arms, the second sends, and the inbox follows", async () => {
+    const { api, findByRole, findByText, getByRole } = mount(gateway);
+    const approve = (await findByRole("button", { name: /^Approve/ })) as HTMLButtonElement;
+    expect(approve.disabled).toBe(false);
+    const nav = getByRole("navigation", { name: "Primary" });
+    // The number beside a view's link in the sidebar.
+    const count = (view: string) => within(nav).getByRole("link", { name: view }).closest("li")?.textContent?.replace(view, "");
+    await waitFor(() => expect(count("Needs my review")).toBe("4"));
+
+    await user().keyboard("a");
+    expect(await findByRole("button", { name: /Press again to approve/ })).toBeTruthy();
+    expect(api.reviews).toHaveLength(0);
+    await user().keyboard("a");
+
+    expect(await findByText("Approved on GitHub")).toBeTruthy();
+    expect(api.reviews).toEqual([{ id: "acme-platform/gateway/418", review: { head_sha: gatewayHead, event: "APPROVE", body: "", comments: [] } }]);
+    expect(getByRole("link", { name: /See it on GitHub/ }).getAttribute("href")).toBe("https://github.com/acme-platform/gateway/pull/418#pullrequestreview-9001");
+    // No reload: the sidebar reads the inbox again, and the pull request has left the view.
+    await waitFor(() => expect(count("Needs my review")).toBe("3"));
+    const done = Number(count("Recently done"));
+    expect(done).toBeGreaterThan(0);
+    // A third press does not send a second review.
+    await user().keyboard("a");
+    expect(api.reviews).toHaveLength(1);
+  });
+
+  test("one press alone sends nothing, and escape takes it back", async () => {
+    const { api, findByRole } = mount(gateway);
+    await findByRole("button", { name: /^Approve/ });
+    await user().keyboard("a");
+    await findByRole("button", { name: /Press again to approve/ });
+    await user().keyboard("{Escape}");
+    await findByRole("button", { name: /^Approve/ });
+    await user().keyboard("r");
+    await findByRole("button", { name: /Press again to request changes/ });
+    // A different key is a different question, not the answer to the first.
+    await user().keyboard("a");
+    await findByRole("button", { name: /Press again to approve/ });
+    expect(api.reviews).toHaveLength(0);
+  });
+
+  test("asking for changes needs a summary, and sends it", async () => {
+    const { api, findByRole, findByText } = mount(gateway);
+    const summary = (await findByRole("textbox", { name: "Review summary" })) as HTMLTextAreaElement;
+    await user().keyboard("rr");
+    await waitFor(() => expect(document.activeElement).toBe(summary));
+    expect(api.reviews).toHaveLength(0);
+
+    await user().type(summary, "Not yet: see the lease.");
+    summary.blur();
+    await user().keyboard("rr");
+    expect(await findByText("Changes requested on GitHub")).toBeTruthy();
+    expect(api.reviews[0]?.review).toMatchObject({ event: "REQUEST_CHANGES", body: "Not yet: see the lease." });
+  });
+
+  test("a comment-only review takes the line comments with it, and the draft is gone", async () => {
+    const api = fakeApi();
+    const line = { id: "c1", path: "internal/temporal/oidc.go", side: "RIGHT" as const, line: 12, body: "Why not the parent context?" };
+    api.drafts.set(gatewayDraft, { head_sha: gatewayHead, body: "", comments: [line] });
+    const { findByRole, findByText } = mount(gateway, api);
+    await findByText("1 line comment in this review.");
+    await user().click(await findByRole("button", { name: "Comment only" }));
+    expect(await findByText("Review sent to GitHub")).toBeTruthy();
+    expect(api.reviews[0]?.review).toEqual({ head_sha: gatewayHead, event: "COMMENT", body: "", comments: [line] });
+    expect(api.drafts.has(gatewayDraft)).toBe(false);
+    // The panel is ready for another, with nothing left in it.
+    await user().click(await findByRole("button", { name: "Write another" }));
+    expect(await findByText("No line comments yet.")).toBeTruthy();
+    expect(((await findByRole("button", { name: "Comment only" })) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  test("GitHub's refusal is shown in its words, and the draft is kept", async () => {
+    const opts: FakeApiOptions = { refuse: { status: 403, code: "github_refused", detail: "Resource protected by organization SAML enforcement." } };
+    const api = fakeApi(opts);
+    const { findByRole, findByText, getByText } = mount(gateway, api);
+    const summary = (await findByRole("textbox", { name: "Review summary" })) as HTMLTextAreaElement;
+    await user().type(summary, "Looks right");
+    summary.blur();
+    await user().keyboard("aa");
+    expect(await findByText("GitHub refused the review")).toBeTruthy();
+    expect(getByText("GitHub said: Resource protected by organization SAML enforcement.")).toBeTruthy();
+    expect(summary.value).toBe("Looks right");
+    await waitFor(() => expect(api.drafts.get(gatewayDraft)?.body).toBe("Looks right"));
+    // It can be sent again once GitHub would take it.
+    opts.refuse = undefined;
+    await user().keyboard("aa");
+    expect(await findByText("Approved on GitHub")).toBeTruthy();
+  });
+
+  test("an approval after the head moved says so, with what changed", async () => {
+    const moved = fullSha("beef123");
+    const changes = `https://github.com/acme-platform/gateway/pull/418/files/${gatewayHead}..${moved}`;
+    const api = fakeApi({ refuse: { status: 409, code: "head_moved", detail: "new commits", head_sha: moved, changes_url: changes } });
+    const { findByRole, findByText, getByText } = mount(gateway, api);
+    await findByRole("button", { name: /^Approve/ });
+    await user().keyboard("aa");
+    expect(await findByText("Not approved: the pull request has new commits")).toBeTruthy();
+    expect(getByText("beef123")).toBeTruthy();
+    expect((await findByRole("link", { name: /See what changed/ })).getAttribute("href")).toBe(changes);
+    expect(((await findByRole("button", { name: /^Approve/ })) as HTMLButtonElement).disabled).toBe(true);
+    const asked = () => api.requests.filter((r) => r === "/api/v1/repos/acme-platform/gateway/pulls/418").length;
+    const before = asked();
+    await user().click(await findByRole("button", { name: "Review the new head" }));
+    await waitFor(() => expect(asked()).toBe(before + 1));
+  });
+
+  test("with actions off the panel offers none, and the draft is still kept", async () => {
+    const { findByText, queryByRole, findByRole } = mount(gateway, fakeApi({ header: { "acme-platform/gateway/418": { actions_enabled: false } } }));
+    expect(await findByText(/lore is read only here/)).toBeTruthy();
+    expect(queryByRole("button", { name: /^Approve/ })).toBeNull();
+    expect(queryByRole("button", { name: "Comment only" })).toBeNull();
+    expect(await findByRole("textbox", { name: "Review summary" })).toBeTruthy();
+  });
+
+  test("someone who cannot push is told what their approval counts for", async () => {
+    const { findByText, findByRole } = mount(gateway, fakeApi({ header: { "acme-platform/gateway/418": { viewer_can_push: false } } }));
+    expect(await findByText(/does not count it toward the reviews the branch requires/)).toBeTruthy();
+    expect(((await findByRole("button", { name: /^Approve/ })) as HTMLButtonElement).disabled).toBe(false);
   });
 
   test("your own pull request cannot be approved", async () => {
     const { findByRole, getByText, queryByRole } = mount("/review?view=mine-attention&at=donaldgifford/repo-guardian/312");
     await findByRole("heading", { name: /own the clients' default transport/ });
     expect(getByText(/GitHub does not let you approve it/)).toBeTruthy();
-    expect(queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(queryByRole("button", { name: /^Approve/ })).toBeNull();
+    expect(queryByRole("button", { name: /^Request changes/ })).toBeNull();
   });
 
   test("a pull request that is not there, or not visible, is said to be neither", async () => {

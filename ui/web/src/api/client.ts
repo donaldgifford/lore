@@ -1,4 +1,4 @@
-import { ApiError, parseProblem, problemRequestId } from "@donaldgifford/design-system/lib/errors";
+import { ApiError, parseProblem, type Problem, problemRequestId } from "@donaldgifford/design-system/lib/errors";
 import createClient from "openapi-fetch";
 
 import { loginPath } from "../session";
@@ -25,13 +25,33 @@ export function setApiFetch(f: Send): void {
   api = newClient();
 }
 
+// ProblemError is an ApiError that keeps what lore's problems carry
+// beside the standard members, such as where a pull request's head
+// moved to.
+export class ProblemError extends ApiError {
+  constructor(
+    problem: Problem,
+    code: string | undefined,
+    requestId: string | undefined,
+    readonly members: Readonly<Record<string, unknown>>,
+  ) {
+    super(problem.status, problem.reason ?? code, problem.detail ?? problem.title, problemRequestId(problem) ?? requestId, problem);
+  }
+
+  // text is a member of the problem when it is a string.
+  text(member: string): string | undefined {
+    const value = this.members[member];
+    return typeof value === "string" ? value : undefined;
+  }
+}
+
 // toApiError reads a failed call's body as an RFC 9457 problem, falling
 // back to the status when it is not one.
 export function toApiError(body: unknown, response: Response): ApiError {
   const requestId = response.headers.get("x-request-id") ?? undefined;
   const p = parseProblem(body);
   if (p) {
-    return new ApiError(p.status, p.reason ?? problemCode(body), p.detail ?? p.title, problemRequestId(p) ?? requestId, p);
+    return new ProblemError(p, problemCode(body), requestId, body as Record<string, unknown>);
   }
   return new ApiError(response.status, undefined, response.statusText || `HTTP ${response.status}`, requestId);
 }

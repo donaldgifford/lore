@@ -101,6 +101,18 @@ export interface FakeApi {
   // head commit. They outlive the app, as the server's do.
   drafts: Map<string, Schemas["DraftInput"]>;
   viewed: Map<string, Set<string>>;
+  // reviews is what was sent to GitHub, by pull request id, in order.
+  reviews: { id: string; review: Schemas["ReviewInput"] }[];
+}
+
+// Refusal is a problem the fake answers a review with instead of
+// sending it.
+export interface Refusal {
+  status: number;
+  code: string;
+  detail?: string;
+  head_sha?: string;
+  changes_url?: string;
 }
 
 export interface FakeApiOptions {
@@ -112,6 +124,10 @@ export interface FakeApiOptions {
   partial?: readonly string[];
   // comments replaces a pull request's review comments, by id.
   comments?: Record<string, Schemas["ReviewComment"][]>;
+  // refuse answers every review with this problem until it is cleared.
+  refuse?: Refusal | undefined;
+  // header changes what a pull request's header says, by id.
+  header?: Record<string, Partial<Schemas["Pull"]>>;
 }
 
 const problem = (status: number, code: string) =>
@@ -125,6 +141,11 @@ export function fakeApi(opts: FakeApiOptions = {}): FakeApi {
   const writes: FakeApi["writes"] = [];
   const drafts: FakeApi["drafts"] = new Map();
   const viewed: FakeApi["viewed"] = new Map();
+  const reviews: FakeApi["reviews"] = [];
+  // approved is the pull requests the person has approved: as the
+  // worker would have it, they are done and no longer want a review.
+  const approved = new Set<string>();
+  const viewOf = (p: Pull) => (approved.has(p.id) ? "done" : p.view);
 
   const review = (url: URL, method: string, body: unknown): Response | undefined => {
     const m = /^\/api\/v1\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)(\/[a-z]+)?$/.exec(url.pathname);
@@ -140,7 +161,19 @@ export function fakeApi(opts: FakeApiOptions = {}): FakeApi {
     };
     switch (`${method} ${m[4] ?? ""}`) {
       case "GET ":
-        return Response.json(toPull(p));
+        return Response.json({ ...toPull(p), ...opts.header?.[p.id] });
+      case "POST /reviews": {
+        const input = body as Schemas["ReviewInput"];
+        if (opts.refuse) {
+          const { status, code, ...rest } = opts.refuse;
+          return new Response(JSON.stringify({ type: "about:blank", title: code, status, code, ...rest }), { status, headers: { "content-type": "application/problem+json" } });
+        }
+        reviews.push({ id: p.id, review: input });
+        drafts.delete(key(input.head_sha));
+        if (input.event === "APPROVE") approved.add(p.id);
+        const sent: Schemas["Sent"] = { id: 9000 + reviews.length, url: `${urlOf(p)}#pullrequestreview-${9000 + reviews.length}`, state: input.event, at: new Date(0).toISOString() };
+        return Response.json(sent, { status: 201 });
+      }
       case "GET /diff": {
         const partial = opts.partial?.includes(p.id) ?? false;
         return Response.json({
@@ -178,7 +211,8 @@ export function fakeApi(opts: FakeApiOptions = {}): FakeApi {
   const handle = async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
     requests.push(`${url.pathname}${url.search}`);
-    const body: unknown = request.method === "PUT" ? await request.json() : undefined;
+    const writing = request.method === "PUT" || request.method === "POST";
+    const body: unknown = writing ? await request.json() : undefined;
     if (request.method === "PUT") writes.push({ path: url.pathname, body });
     if (opts.fail) {
       return problem(opts.fail.status, opts.fail.status === 401 ? "unauthenticated" : "unavailable");
@@ -188,11 +222,11 @@ export function fakeApi(opts: FakeApiOptions = {}): FakeApi {
     const pulls = (opts.pulls ?? PULLS).filter((p) => (!owner || p.owner.toLowerCase() === owner) && (!repo || p.repo.toLowerCase() === repo));
 
     if (url.pathname === "/api/v1/inbox") {
-      return Response.json({ views: VIEWS.map((v) => ({ id: v.id, count: pulls.filter((p) => p.view === v.id).length })) });
+      return Response.json({ views: VIEWS.map((v) => ({ id: v.id, count: pulls.filter((p) => viewOf(p) === v.id).length })) });
     }
     const view = /^\/api\/v1\/inbox\/([a-z-]+)$/.exec(url.pathname)?.[1];
     if (view && VIEWS.some((v) => v.id === view)) {
-      const rows = pulls.filter((p) => p.view === view).map(toRow);
+      const rows = pulls.filter((p) => viewOf(p) === view).map(toRow);
       const limit = Number(url.searchParams.get("limit") ?? 50);
       const from = Number(url.searchParams.get("page_token") ?? 0);
       const next = from + limit < rows.length ? String(from + limit) : undefined;
@@ -200,5 +234,5 @@ export function fakeApi(opts: FakeApiOptions = {}): FakeApi {
     }
     return review(url, request.method, body) ?? problem(404, "not_found");
   };
-  return { requests, writes, drafts, viewed, fetch: handle };
+  return { requests, writes, drafts, viewed, reviews, fetch: handle };
 }

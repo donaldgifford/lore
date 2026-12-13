@@ -7,9 +7,10 @@ the look and the components come from the package, and the app defines
 no colour tokens of its own.
 
 The BFF signs people in, keeps the session and proxies `/api` to the
-lore API; the SPA reads everything it shows from that API. Nothing is
-sent to GitHub yet: a review is kept as a draft, and submitting it is
-the next phase.
+lore API; the SPA reads everything it shows from that API. A review is
+kept as a draft until it is sent, and sending it makes one review on
+GitHub as the person signed in: the API does that with their own token,
+and the BFF holds none.
 
 - **Inbox** (`/`): the named views with counts, and each pull request
   with why it is in its view. `j`/`k` move, `x` selects, Enter opens the
@@ -23,7 +24,13 @@ the next phase.
   commit. `j`/`k` next and previous pull request, `n`/`p` file, `v`
   viewed, `c` comment on the selected lines, `s` stacked or split, `?`
   the list. The next pull request's header and diff are fetched while
-  the current one is read.
+  the current one is read. `a` approves and `r` requests changes, each
+  pressed twice and with no dialog; "Comment only" sends the summary and
+  the line comments without a verdict. The panel then says what GitHub
+  has, shows GitHub's own words when it refuses, and, when the pull
+  request has commits the reader was not shown, says so and does not
+  approve. The inbox is read again after a review, so the pull request
+  leaves its view without a reload.
 
 The review screen is its own chunk, loaded when it is opened: the diff
 library is not in the script the page starts with (`check:dist` fails if

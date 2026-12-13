@@ -1,6 +1,6 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { api, type Schemas, unwrap } from "./client";
+import { api, ProblemError, type Schemas, unwrap } from "./client";
 
 export type Pull = Schemas["Pull"];
 export type Diff = Schemas["Diff"];
@@ -8,6 +8,8 @@ export type ReviewComment = Schemas["ReviewComment"];
 export type Draft = Schemas["Draft"];
 export type DraftComment = Schemas["DraftComment"];
 export type Side = Schemas["Side"];
+export type Sent = Schemas["Sent"];
+export type ReviewEvent = Schemas["ReviewInput"]["event"];
 
 // PullRef names a pull request the way GitHub's URLs do.
 export interface PullRef {
@@ -102,4 +104,24 @@ export function useSetViewed(ref: PullRef, headSha: string) {
     mutationFn: (v: { path: string; viewed: boolean }) =>
       unwrap(api.PUT("/repos/{owner}/{repo}/pulls/{number}/viewed", { params: { path: ref }, body: { head_sha: headSha, ...v } })),
   });
+}
+
+// submitReview sends one review to GitHub as the person signed in: the
+// event, the summary and the line comments, on the head commit they
+// were shown.
+export function submitReview(ref: PullRef, headSha: string, event: ReviewEvent, draft: DraftInput): Promise<Sent> {
+  return unwrap(api.POST("/repos/{owner}/{repo}/pulls/{number}/reviews", { params: { path: ref }, body: { head_sha: headSha, event, ...draft } }));
+}
+
+// HeadMoved is what the API says when an approval was refused because
+// the pull request has commits the person was not shown.
+export interface HeadMoved {
+  headSha: string;
+  changesUrl: string | undefined;
+}
+
+export function headMoved(error: unknown): HeadMoved | undefined {
+  if (!(error instanceof ProblemError) || error.reason !== "head_moved") return undefined;
+  const headSha = error.text("head_sha");
+  return headSha ? { headSha, changesUrl: error.text("changes_url") } : undefined;
 }

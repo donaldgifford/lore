@@ -13,6 +13,8 @@ interface Saver {
   // waiting is the newest draft not yet sent.
   waiting: DraftInput | undefined;
   sending: boolean;
+  // inFlight is the save on its way, while sending.
+  inFlight: Promise<unknown> | undefined;
   timer: ReturnType<typeof setTimeout> | undefined;
 }
 
@@ -23,7 +25,7 @@ export function useDraftEditor(ref: PullRef, headSha: string, initial: Draft) {
   const client = useQueryClient();
   const [draft, setDraft] = useState<DraftInput>({ body: initial.body, comments: initial.comments });
   const [state, setState] = useState<SaveState>("saved");
-  const saver = useRef<Saver>({ waiting: undefined, sending: false, timer: undefined });
+  const saver = useRef<Saver>({ waiting: undefined, sending: false, inFlight: undefined, timer: undefined });
 
   const send = useCallback(async () => {
     const s = saver.current;
@@ -34,7 +36,8 @@ export function useDraftEditor(ref: PullRef, headSha: string, initial: Draft) {
     setState("saving");
     let failed = false;
     try {
-      await saveDraft(ref, headSha, sent);
+      s.inFlight = saveDraft(ref, headSha, sent);
+      await s.inFlight;
       if (!s.waiting) setState("saved");
     } catch {
       // Kept for the next change, or the retry button.
@@ -74,5 +77,24 @@ export function useDraftEditor(ref: PullRef, headSha: string, initial: Draft) {
     };
   }, [ref, headSha]);
 
-  return { draft, change, state, retry: () => void send() };
+  // hold saves what is waiting now and returns when no save is on its
+  // way, so that a review about to be sent is not followed by an older
+  // draft of itself, and is still a draft if GitHub will not take it.
+  const hold = useCallback(async () => {
+    const s = saver.current;
+    clearTimeout(s.timer);
+    await s.inFlight?.catch(() => undefined);
+    await send();
+  }, [send]);
+
+  // sent empties the draft once GitHub has it as a review: the API has
+  // removed its copy, so nothing is saved.
+  const sent = useCallback(() => {
+    const empty: DraftInput = { body: "", comments: [] };
+    setDraft(empty);
+    setState("saved");
+    client.setQueryData<Draft>(reviewKeys.draft(ref, headSha), (old) => (old ? { ...old, ...empty } : old));
+  }, [client, ref, headSha]);
+
+  return { draft, change, state, retry: () => void send(), hold, sent };
 }
