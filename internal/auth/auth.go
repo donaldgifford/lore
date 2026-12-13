@@ -59,6 +59,9 @@ type Principal interface {
 	Login() string
 	// Admin reports whether the admin operations are open to it.
 	Admin() bool
+	// UserID is the GitHub user the principal is or acts for, and false
+	// for one that is nobody's: a service has no inbox of its own.
+	UserID() (int64, bool)
 	// AllowedRepos is the repositories it may see. Every read of thread
 	// data takes this set. It returns tokens.ErrRevoked when the
 	// principal's authorisation is gone.
@@ -83,6 +86,9 @@ func (p *Person) Login() string { return p.login }
 
 // Admin implements Principal.
 func (p *Person) Admin() bool { return p.admin }
+
+// UserID implements Principal.
+func (p *Person) UserID() (int64, bool) { return p.ID, true }
 
 // AllowedRepos implements Principal. The set is resolved once for a
 // request, the first time something asks for it.
