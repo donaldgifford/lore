@@ -36,6 +36,10 @@ func (a *Activities) Maintain(ctx context.Context) (*workflows.Maintained, error
 		return nil, err
 	}
 
+	if out.DeletedSessions, err = a.store.DeleteExpiredSessions(ctx, now); err != nil {
+		return nil, err
+	}
+
 	repos, err := a.store.ReposToPurge(ctx, now.Add(-a.cfg.Sync.GracePeriod))
 	if err != nil {
 		return nil, err

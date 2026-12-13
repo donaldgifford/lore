@@ -227,6 +227,7 @@ type Maintained struct {
 	TrimmedEvents     int64
 	DeletedDeliveries int64
 	DeletedOutbox     int64
+	DeletedSessions   int64
 	PurgedRepos       int
 }
 
