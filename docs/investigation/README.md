@@ -15,5 +15,6 @@ Design docs, plans, and implementation docs can reference investigations by ID
 <!-- markdownlint-disable MD013 -->
 | ID | Title | Status | Date | Author | Link |
 | --- | --- | --- | --- | --- | --- |
+| INV-0001 | GitHub behaviours lore rests on and the size of the backlog | In Progress | 2026-12-12 | Donald Gifford | [0001-github-behaviours-lore-rests-on-and-the-size-of-the-backlog.md](0001-github-behaviours-lore-rests-on-and-the-size-of-the-backlog.md) |
 <!-- markdownlint-restore -->
 <!-- END DOCZ AUTO-GENERATED -->
