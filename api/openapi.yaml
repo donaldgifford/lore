@@ -1,0 +1,97 @@
+openapi: 3.1.0
+info:
+  title: lore API
+  version: 1.0.0
+  summary: The API behind the lore UI.
+  description: |
+    The inbox, the review screen and the actions a person takes from them
+    (DESIGN-0001, ADR-0001). Responses are JSON with snake_case fields,
+    times are RFC 3339 UTC, and errors are RFC 9457 problem details with a
+    stable `code` a client can match on.
+
+    Everything a response contains is limited to the repositories the
+    signed-in person can see on GitHub (ADR-0004). Something in a
+    repository they cannot see answers 404, the same as something that
+    does not exist.
+
+    Lists are keyset-paged: `?page_token=&limit=`, answering
+    `{items, next_page_token}`.
+
+    Enums documented as open may gain values within `/api/v1`. Clients
+    must treat an unknown value as opaque.
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+servers:
+  - url: /api/v1
+tags:
+  - name: meta
+    description: The service and its contract.
+paths:
+  /meta:
+    get:
+      operationId: getMeta
+      summary: The running build.
+      description: Answers without a session, so a deployment can be checked before anyone signs in.
+      tags: [meta]
+      security: []
+      responses:
+        "200":
+          description: The build.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Meta"
+        default:
+          $ref: "#/components/responses/Error"
+components:
+  responses:
+    Error:
+      description: Any other failure.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+  schemas:
+    Meta:
+      description: The running build.
+      type: object
+      required: [version, commit, built_at]
+      properties:
+        version:
+          type: string
+          description: The release tag, or "dev".
+          examples: [v0.1.0]
+        commit:
+          type: string
+          examples: [b5f8d60]
+        built_at:
+          type: string
+          description: When the binary was built, or "unknown".
+          examples: ["2026-12-12T10:00:00Z"]
+    Problem:
+      description: RFC 9457 problem details.
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          description: A URI reference identifying the problem type. "about:blank" when only the status applies.
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        code:
+          type: string
+          description: |
+            A stable machine-readable code. Open enum: bad_request,
+            unauthenticated, forbidden, not_found, conflict, head_moved,
+            github_refused, rate_limited, unavailable, internal.
+          examples: [not_found]
+        detail:
+          type: string
+        request_id:
+          type: string
+          description: The request id, for matching server logs.
