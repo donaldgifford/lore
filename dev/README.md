@@ -1,0 +1,90 @@
+# Local development
+
+The local stack is Postgres and a Temporal dev server in Docker Compose.
+The lore roles run from source against them.
+
+```sh
+just dev-up        # start Postgres and Temporal, wait until healthy
+just dev-migrate   # apply the store schema (safe to run again)
+just dev-api       # the API role on 127.0.0.1:8080 (metrics :9090)
+just dev-ingest    # the webhook receiver on 127.0.0.1:8081 (metrics :9091)
+just dev-worker    # the Temporal worker on 127.0.0.1:8082 (metrics :9092)
+just dev-down      # stop, keeping Postgres data
+just dev-reset     # stop and delete Postgres data
+```
+
+| Service | Address | Notes |
+| ------- | ------- | ----- |
+| Postgres | `127.0.0.1:5433` | database `lore`, superuser `postgres`, password `lore` |
+| Temporal | `127.0.0.1:7233` | namespace `lore`, in memory |
+| Temporal UI | <http://127.0.0.1:8233> | |
+
+Set `LORE_DEV_PG_PORT`, `LORE_DEV_TEMPORAL_PORT` or
+`LORE_DEV_TEMPORAL_UI_PORT` to move a port that is taken.
+
+## Configuration
+
+The roles read [`lore.hcl`](lore.hcl) in this directory.
+`just dev-validate` checks it. It names secret files under `dev/secrets/`,
+which is not committed:
+
+| File | What it holds |
+| ---- | ------------- |
+| `dev/secrets/app/private-key.pem` | The GitHub App's private key |
+| `dev/secrets/app/client-secret` | The App's OAuth client secret |
+| `dev/secrets/app/webhook-secret` | The App's webhook signing secret |
+| `dev/secrets/store/*-dsn` | One Postgres DSN per database role |
+
+A role reads only the files it needs, when it starts, so a role that does
+not use a secret runs without it.
+
+## The store
+
+Postgres starts with the three roles lore expects, created by
+[`postgres/roles.sql`](postgres/roles.sql). Each one's password is its
+name, which is fine for a database bound to loopback and nowhere else.
+
+| Role | Used by | May |
+| ---- | ------- | --- |
+| `lore_owner` | `lore migrate` | create and own every table |
+| `lore_writer` | `ingest`, `worker` | append events and write projections |
+| `lore_api` | `api` | read projections; write sessions, tokens, drafts and the audit log |
+
+`just dev-migrate` writes the three DSN files (they hold nothing secret
+here) and applies the schema. Every role refuses to start against a
+store whose schema is older than it needs, so run it after pulling.
+
+Change a query in `internal/store/queries/` or a migration, then run
+`just generate-sql`. `just lint-sql` fails when the generated package is
+out of date.
+
+## Ingestion and sync
+
+`just dev-ingest` serves `POST /webhooks/github` and hands the work each
+delivery asks for to Temporal. `just dev-worker` runs the workflows that
+read GitHub: the per-installation rate budget, `SyncThread`, scope
+reconciliation, `BackfillRepo`, and the `repair/<app>` and `maintenance`
+schedules, which it creates when it starts. Watch them in the Temporal UI.
+
+Both need the App's key and webhook secret under `dev/secrets/app/`.
+GitHub cannot reach `127.0.0.1`, so webhooks arrive here only through a
+tunnel pointed at `:8081`; without one the repair schedule still finds
+what changed, every `sync.repair_every`. `ingest` starts and accepts
+deliveries while Temporal is down, and hands them on when it is back.
+
+The schema of an unreleased build can change in place. If a role says the
+store's schema is wrong after pulling, `just dev-reset`, then `dev-up`
+and `dev-migrate`.
+
+## Tests
+
+```sh
+just test               # unit tests
+just test-integration   # tests that need Docker or a Temporal dev server
+```
+
+The integration tests start their own Temporal dev server and containers.
+They do not use this stack. `test/e2e` runs ingest, the dispatcher and a
+worker against a fake GitHub ([`test/fakegithub`](../test/fakegithub)):
+install and backfill, duplicate and out-of-order deliveries, a burst
+collapsing into one sync, and an outage repaired from the schedule.

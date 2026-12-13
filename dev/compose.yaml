@@ -1,0 +1,46 @@
+---
+# The local stack for developing lore: Postgres and a Temporal dev server.
+# The roles themselves run from source (`just dev-api`, `just dev-ingest`,
+# `just dev-worker`). Start with `just dev-up`, stop with `just dev-down`.
+name: lore-dev
+
+services:
+  postgres:
+    # renovate: datasource=docker depName=postgres
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: lore
+      POSTGRES_DB: lore
+    ports:
+      - "127.0.0.1:${LORE_DEV_PG_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/roles.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d lore"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  temporal:
+    # In memory: workflow history is lost when the container stops, which is
+    # what a dev stack wants. The store in Postgres is what persists.
+    # renovate: datasource=docker depName=temporalio/temporal
+    image: temporalio/temporal:1.9.1
+    command:
+      - server
+      - start-dev
+      - --ip=0.0.0.0
+      - --namespace=lore
+    ports:
+      - "127.0.0.1:${LORE_DEV_TEMPORAL_PORT:-7233}:7233"
+      - "127.0.0.1:${LORE_DEV_TEMPORAL_UI_PORT:-8233}:8233"
+    healthcheck:
+      test: ["CMD", "temporal", "operator", "cluster", "health", "--address=127.0.0.1:7233"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+volumes:
+  pgdata: {}
