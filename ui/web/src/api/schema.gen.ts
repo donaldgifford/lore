@@ -24,6 +24,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish a sign-in.
+         * @description Called by the BFF with what GitHub sent the browser back with. The
+         *     code is exchanged, the person is checked against the sign-in list,
+         *     and a session is started. The session id in the answer is the only
+         *     copy: the BFF seals it in its cookie and sends it as the bearer of
+         *     every later request. A browser never calls this.
+         */
+        post: operations["createSession"];
+        /**
+         * Sign out.
+         * @description Ends the session the request carries. Answers 204 whether or not there was one.
+         */
+        delete: operations["deleteSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who is signed in. */
+        get: operations["getMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -42,6 +87,44 @@ export interface components {
              * @example 2026-12-12T10:00:00Z
              */
             built_at: string;
+        };
+        /** @description What GitHub sent the browser back with, and what the BFF kept for it. */
+        SignIn: {
+            code: string;
+            /** @description The PKCE verifier whose challenge went out with the authorise request. */
+            code_verifier: string;
+            /** @description The redirect URI the authorise request named. */
+            redirect_uri: string;
+            /** @description The browser's User-Agent, kept with the session. */
+            user_agent?: string;
+        };
+        /** @description A session that was just started. */
+        Session: {
+            /** @description The bearer of every later request. Shown once. */
+            session_id: string;
+            /** Format: date-time */
+            expires_at: string;
+            user: components["schemas"]["Me"];
+        };
+        /** @description The signed-in person. */
+        Me: {
+            /**
+             * Format: int64
+             * @description The person's GitHub user id.
+             */
+            id: number;
+            /** @example octocat */
+            login: string;
+            /** @description Their display name, or "" when they have none. */
+            name: string;
+            avatar_url: string;
+            /** @description Whether the admin operations are open to them. */
+            admin: boolean;
+            /**
+             * @description How many repositories lore shows them. Left out of the
+             *     createSession answer, where it is not known yet.
+             */
+            visible_repositories?: number;
         };
         /** @description RFC 9457 problem details. */
         Problem: {
@@ -95,6 +178,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Meta"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The code, and the verifier and redirect URI the BFF kept for it. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignIn"];
+            };
+        };
+        responses: {
+            /** @description The session. */
+            201: {
+                headers: {
+                    /** @description Always no-store. */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed out. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
                 };
             };
             default: components["responses"]["Error"];

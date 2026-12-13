@@ -7,6 +7,7 @@ import (
 
 	apispec "github.com/donaldgifford/lore/api"
 	"github.com/donaldgifford/lore/internal/api/gen"
+	"github.com/donaldgifford/lore/internal/auth"
 )
 
 // BasePath is where the API is mounted.
@@ -19,15 +20,27 @@ type Build struct {
 	Date    string
 }
 
+// Auth is what the API asks about its callers. *auth.Service implements
+// it.
+type Auth interface {
+	SignIn(ctx context.Context, in *auth.SignIn) (*auth.Session, error)
+	Resolve(ctx context.Context, sessionID string) (*auth.Person, error)
+	SignOut(ctx context.Context, sessionID string) error
+}
+
 // Options are what the API handler needs.
 type Options struct {
-	Build  Build
+	Build Build
+	// Auth signs people in and resolves sessions. Without it only the
+	// operations that need no session answer.
+	Auth   Auth
 	Logger *slog.Logger
 }
 
 // Server implements the generated strict server interface.
 type Server struct {
 	build Build
+	auth  Auth
 	log   *slog.Logger
 }
 
@@ -39,7 +52,7 @@ func NewServer(opts *Options) *Server {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Server{build: opts.Build, log: log}
+	return &Server{build: opts.Build, auth: opts.Auth, log: log}
 }
 
 // Handler returns the API mounted under BasePath, with the OpenAPI
@@ -52,7 +65,7 @@ func (s *Server) Handler() http.Handler {
 			return // the client went away
 		}
 	})
-	strict := gen.NewStrictHandlerWithOptions(s, nil, gen.StrictHTTPServerOptions{
+	strict := gen.NewStrictHandlerWithOptions(s, []gen.StrictMiddlewareFunc{s.authenticate}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			WriteProblem(w, r, http.StatusBadRequest, CodeBadRequest, err.Error())
 		},
@@ -71,7 +84,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc(BasePath+"/", func(w http.ResponseWriter, r *http.Request) {
 		WriteProblem(w, r, http.StatusNotFound, CodeNotFound, "")
 	})
-	return withRequestID(withAccessLog(s.log, withRecover(s.log, mux)))
+	return withRequestID(withBearer(withAccessLog(s.log, withRecover(s.log, mux))))
 }
 
 // GetMeta implements getMeta.

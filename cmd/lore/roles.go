@@ -27,8 +27,13 @@ func runAPI(args []string, stdout, stderr io.Writer) int {
 		if err := r.openStore(ctx); err != nil {
 			return err
 		}
+		signIn, err := r.signIn(ctx)
+		if err != nil {
+			return err
+		}
 		srv := api.NewServer(&api.Options{
 			Build:  api.Build{Version: version, Commit: commit, Date: date},
+			Auth:   signIn,
 			Logger: r.log,
 		})
 		mux.Handle(api.BasePath+"/", srv.Handler())

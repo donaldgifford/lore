@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 
@@ -28,12 +29,12 @@ const (
 )
 
 // problem builds an RFC 9457 problem of type about:blank.
-func problem(r *http.Request, status int, code Code, detail string) gen.Problem {
+func problem(ctx context.Context, status int, code Code, detail string) gen.Problem {
 	p := gen.Problem{Type: "about:blank", Title: http.StatusText(status), Status: status, Code: string(code)}
 	if detail != "" {
 		p.Detail = &detail
 	}
-	if id := requestIDFrom(r.Context()); id != "" {
+	if id := requestIDFrom(ctx); id != "" {
 		p.RequestId = &id
 	}
 	return p
@@ -43,7 +44,7 @@ func problem(r *http.Request, status int, code Code, detail string) gen.Problem 
 func WriteProblem(w http.ResponseWriter, r *http.Request, status int, code Code, detail string) {
 	w.Header().Set("Content-Type", problemContentType)
 	w.WriteHeader(status)
-	if err := json.NewEncoder(w).Encode(problem(r, status, code, detail)); err != nil {
+	if err := json.NewEncoder(w).Encode(problem(r.Context(), status, code, detail)); err != nil {
 		// The status is already sent. The client sees a short body.
 		return
 	}

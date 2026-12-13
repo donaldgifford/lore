@@ -24,9 +24,13 @@ info:
     identifier: Apache-2.0
 servers:
   - url: /api/v1
+security:
+  - session: []
 tags:
   - name: meta
     description: The service and its contract.
+  - name: session
+    description: Signing in and out, and who is signed in.
 paths:
   /meta:
     get:
@@ -44,7 +48,70 @@ paths:
                 $ref: "#/components/schemas/Meta"
         default:
           $ref: "#/components/responses/Error"
+  /session:
+    post:
+      operationId: createSession
+      summary: Finish a sign-in.
+      description: |
+        Called by the BFF with what GitHub sent the browser back with. The
+        code is exchanged, the person is checked against the sign-in list,
+        and a session is started. The session id in the answer is the only
+        copy: the BFF seals it in its cookie and sends it as the bearer of
+        every later request. A browser never calls this.
+      tags: [session]
+      security: []
+      requestBody:
+        description: The code, and the verifier and redirect URI the BFF kept for it.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignIn"
+      responses:
+        "201":
+          description: The session.
+          headers:
+            Cache-Control:
+              description: Always no-store.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteSession
+      summary: Sign out.
+      description: Ends the session the request carries. Answers 204 whether or not there was one.
+      tags: [session]
+      security: []
+      responses:
+        "204":
+          description: Signed out.
+        default:
+          $ref: "#/components/responses/Error"
+  /me:
+    get:
+      operationId: getMe
+      summary: Who is signed in.
+      tags: [session]
+      responses:
+        "200":
+          description: The person.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        default:
+          $ref: "#/components/responses/Error"
 components:
+  securitySchemes:
+    session:
+      type: http
+      scheme: bearer
+      description: The session id createSession answered with, sent by the BFF.
   responses:
     Error:
       description: Any other failure.
@@ -69,6 +136,66 @@ components:
           type: string
           description: When the binary was built, or "unknown".
           examples: ["2026-12-12T10:00:00Z"]
+    SignIn:
+      description: What GitHub sent the browser back with, and what the BFF kept for it.
+      type: object
+      required: [code, code_verifier, redirect_uri]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 512
+        code_verifier:
+          type: string
+          description: The PKCE verifier whose challenge went out with the authorise request.
+          minLength: 43
+          maxLength: 128
+        redirect_uri:
+          type: string
+          description: The redirect URI the authorise request named.
+          maxLength: 2048
+        user_agent:
+          type: string
+          description: The browser's User-Agent, kept with the session.
+          maxLength: 512
+    Session:
+      description: A session that was just started.
+      type: object
+      required: [session_id, expires_at, user]
+      properties:
+        session_id:
+          type: string
+          description: The bearer of every later request. Shown once.
+        expires_at:
+          type: string
+          format: date-time
+        user:
+          $ref: "#/components/schemas/Me"
+    Me:
+      description: The signed-in person.
+      type: object
+      required: [id, login, name, avatar_url, admin]
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: The person's GitHub user id.
+        login:
+          type: string
+          examples: [octocat]
+        name:
+          type: string
+          description: Their display name, or "" when they have none.
+        avatar_url:
+          type: string
+        admin:
+          type: boolean
+          description: Whether the admin operations are open to them.
+        visible_repositories:
+          type: integer
+          description: |
+            How many repositories lore shows them. Left out of the
+            createSession answer, where it is not known yet.
     Problem:
       description: RFC 9457 problem details.
       type: object

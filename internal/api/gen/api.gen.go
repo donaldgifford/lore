@@ -15,10 +15,31 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/oapi-codegen/runtime"
 )
+
+// Me The signed-in person.
+type Me struct {
+	// Admin Whether the admin operations are open to them.
+	Admin     bool   `json:"admin"`
+	AvatarUrl string `json:"avatar_url"`
+
+	// Id The person's GitHub user id.
+	Id int64 `json:"id"`
+
+	// Login Examples: octocat
+	Login string `json:"login"`
+
+	// Name Their display name, or "" when they have none.
+	Name string `json:"name"`
+
+	// VisibleRepositories How many repositories lore shows them. Left out of the
+	// createSession answer, where it is not known yet.
+	VisibleRepositories *int `json:"visible_repositories,omitempty"`
+}
 
 // Meta The running build.
 type Meta struct {
@@ -56,14 +77,51 @@ type Problem struct {
 	Type string `json:"type"`
 }
 
+// Session A session that was just started.
+type Session struct {
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// SessionId The bearer of every later request. Shown once.
+	SessionId string `json:"session_id"`
+
+	// User The signed-in person.
+	User Me `json:"user"`
+}
+
+// SignIn What GitHub sent the browser back with, and what the BFF kept for it.
+type SignIn struct {
+	Code string `json:"code"`
+
+	// CodeVerifier The PKCE verifier whose challenge went out with the authorise request.
+	CodeVerifier string `json:"code_verifier"`
+
+	// RedirectUri The redirect URI the authorise request named.
+	RedirectUri string `json:"redirect_uri"`
+
+	// UserAgent The browser's User-Agent, kept with the session.
+	UserAgent *string `json:"user_agent,omitempty"`
+}
+
 // Error RFC 9457 problem details.
 type Error = Problem
 
+// CreateSessionJSONRequestBody defines body for CreateSession for application/json ContentType.
+type CreateSessionJSONRequestBody = SignIn
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// GetMe Who is signed in.
+	// (GET /me)
+	GetMe(w http.ResponseWriter, r *http.Request)
 	// GetMeta The running build.
 	// (GET /meta)
 	GetMeta(w http.ResponseWriter, r *http.Request)
+	// DeleteSession Sign out.
+	// (DELETE /session)
+	DeleteSession(w http.ResponseWriter, r *http.Request)
+	// CreateSession Finish a sign-in.
+	// (POST /session)
+	CreateSession(w http.ResponseWriter, r *http.Request)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -75,11 +133,53 @@ type ServerInterfaceWrapper struct {
 
 type MiddlewareFunc func(http.Handler) http.Handler
 
+// GetMe operation middleware
+func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMeta operation middleware
 func (siw *ServerInterfaceWrapper) GetMeta(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMeta(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteSession operation middleware
+func (siw *ServerInterfaceWrapper) DeleteSession(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteSession(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateSession operation middleware
+func (siw *ServerInterfaceWrapper) CreateSession(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateSession(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -210,11 +310,52 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	}
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/meta", wrapper.GetMeta)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/session", wrapper.DeleteSession)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/session", wrapper.CreateSession)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me", wrapper.GetMe)
 
 	return m
 }
 
 type ErrorApplicationProblemPlusJSONResponse Problem
+
+type GetMeRequestObject struct {
+}
+
+type GetMeResponseObject interface {
+	VisitGetMeResponse(w http.ResponseWriter) error
+}
+
+type GetMe200JSONResponse Me
+
+func (response GetMe200JSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetMedefaultApplicationProblemPlusJSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type GetMetaRequestObject struct {
 }
@@ -254,11 +395,107 @@ func (response GetMetadefaultApplicationProblemPlusJSONResponse) VisitGetMetaRes
 	return err
 }
 
+type DeleteSessionRequestObject struct {
+}
+
+type DeleteSessionResponseObject interface {
+	VisitDeleteSessionResponse(w http.ResponseWriter) error
+}
+
+type DeleteSession204Response struct {
+}
+
+func (response DeleteSession204Response) VisitDeleteSessionResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteSessiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteSessiondefaultApplicationProblemPlusJSONResponse) VisitDeleteSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSessionRequestObject struct {
+	Body *CreateSessionJSONRequestBody
+}
+
+type CreateSessionResponseObject interface {
+	VisitCreateSessionResponse(w http.ResponseWriter) error
+}
+
+type CreateSession201ResponseHeaders struct {
+	CacheControl *string
+}
+
+type CreateSession201JSONResponse struct {
+	Body    Session
+	Headers CreateSession201ResponseHeaders
+}
+
+func (response CreateSession201JSONResponse) VisitCreateSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSessiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateSessiondefaultApplicationProblemPlusJSONResponse) VisitCreateSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// GetMe Who is signed in.
+	// (GET /me)
+	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
 	// GetMeta The running build.
 	// (GET /meta)
 	GetMeta(ctx context.Context, request GetMetaRequestObject) (GetMetaResponseObject, error)
+	// DeleteSession Sign out.
+	// (DELETE /session)
+	DeleteSession(ctx context.Context, request DeleteSessionRequestObject) (DeleteSessionResponseObject, error)
+	// CreateSession Finish a sign-in.
+	// (POST /session)
+	CreateSession(ctx context.Context, request CreateSessionRequestObject) (CreateSessionResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -303,6 +540,30 @@ type strictHandler struct {
 	options     StrictHTTPServerOptions
 }
 
+// GetMe operation middleware
+func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
+	var request GetMeRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMe(ctx, request.(GetMeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMeResponseObject); ok {
+		if err := validResponse.VisitGetMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetMeta operation middleware
 func (sh *strictHandler) GetMeta(w http.ResponseWriter, r *http.Request) {
 	var request GetMetaRequestObject
@@ -327,32 +588,101 @@ func (sh *strictHandler) GetMeta(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// DeleteSession operation middleware
+func (sh *strictHandler) DeleteSession(w http.ResponseWriter, r *http.Request) {
+	var request DeleteSessionRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteSession(ctx, request.(DeleteSessionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteSession")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteSessionResponseObject); ok {
+		if err := validResponse.VisitDeleteSessionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateSession operation middleware
+func (sh *strictHandler) CreateSession(w http.ResponseWriter, r *http.Request) {
+	var request CreateSessionRequestObject
+
+	var body CreateSessionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateSession(ctx, request.(CreateSessionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateSession")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateSessionResponseObject); ok {
+		if err := validResponse.VisitCreateSessionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"lFZtb9s2EP4rB24fWkyRlZd2i4FiCNquy7C1RdpiwKrAPkln6xrpqJInJ0bg/z6Qkp22dgcM8AeZ5PPw",
-	"7rkX3r0pbdtZIVFvpvfGke+seIp/XjpnXfgorSiJhk/suoZLVLYy6ZwtGmp/+uSthD1f1tRi+PrR0cJM",
-	"zQ+TB/bJsOsnbweU2Ww2ianIl467QGem5kLWYLUmBwvkpneUmnBoRAbiv0jjBV/j3tcErhdhWULRc1Ol",
-	"JjGdsx055cGXsKwz1H3w3zUJaE1QsKBbwy36SKIJWAe56eVG7K3kJpDSHbZdEyg/mpPs5OnR8cnR8cn7",
-	"42yahd8/5joxuu7ITI1Xx7I0myRI3HK8+Ut48WTxS/U0O4hYkfM8iHrAU2oIPYHicjSxotW+eassPU4P",
-	"0W8S4+hzz46qeG68a2dn8iDWA9gWn6jUYNs2fnu2Xf32HM7PnvwMY15ARYrc+P1glLaiffwFeMWiIWix",
-	"rFnoyBFWcSGcT+FNRwIkfTuFAqtZ8IG8Jrn0gr3WJBoSk6oEFtYVXFUkCYjV2cL2UiVQWlk0XGoCNWE1",
-	"a+2KqiSXJWvdFzNHi94HsEOlWcMtR6pecIXcBDMSYFFygk2ayzdi7645GM5BiODx3tboxYyr7wU77gMP",
-	"bkGLGsRZgie3IgeNXUaB94i9ovZR7RbvuO1bM31yfp6YlmX4d5ZlO1hwbEku4JS1oYOmDgv7UftwdQmO",
-	"FuRISgKuQiAW62BjqKptMgR0CrnBwvY6LRqUm9zAbSg+K806nh1shthj6JBb36Ru3N2avHM5GfJrP3cD",
-	"nGVhDyvNUti7JNrhaMV0C750RAIoVVzFMpz2gNCR81ZA8YY8LJxtw36by6MXL99dvnp9lGXZcQIXL67i",
-	"1+MUrrZtFdAR/PHuzWu4Za3BC97QrAzVvGBqKp/kotyO50JBnZ6ensOH98+TaAaFjvyweajaBmLMZSym",
-	"eRBjDghlwyQKJcqQRGAlzSWXlytya405hbDt/6FYFFk8sIexGEDtqE5nPat1TD4s5OJ5KVQdsWyVCZd4",
-	"IrACr1h/7wt4NKpx9jiFd7al4UKWYOmOMGbBOqDFaiRA8bfkPJxlZ0NoPLYE6MHvOLRGzaWy5EOxA92x",
-	"1+jYn+x10OqG1p70qMMlVVOY/xo+ZmpvSJ7lfZadPI0ePpsn430sy1zm96zU+gSE7nT2ANnMB9mkbz1U",
-	"tuxbkqAOerChQ7W4hiWywAqbnoZ4sMB8gh1PVsfzFJ7HSPhc2t4rqCNUQIHxoRlwAx1+7mloNg2XJD7W",
-	"31hhTC6UX4dlTUcnaWYSI9jS12uhEfRti249ZvnF20soqOYxpxvrCD5cprsqmpq4dPH20nzxDJnjNBvY",
-	"govYsZma0/i8JKZDrWOfmbTj47ykA8/sxRjJIIftFRA8+cCegLeAUFHX2HW7TdGCoKypvKEKCloEk1DW",
-	"VghCrnlgCSaHNyWOIpeVmZpXpHE8SL6eYk6y7D9mmP83u0T+A4NLUHYcPOLeAvtGv0e2s24yDFhxxKGy",
-	"d6xrM/14/W3I9iYbxWV8dKLe15sBH16DsHpveteYqRnTzWyud4BDXS8AuaTYXVh9rHuHpaYP6RSv2Vxv",
-	"/g0AAP//",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,
