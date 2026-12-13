@@ -84,6 +84,16 @@
 // The counts repeat the views' predicates, and a test holds each count
 // to the rows its view pages through.
 //
+// # Review
+//
+// Reader.PullByName and Reader.ReviewComments read what the review
+// screen shows of a pull request (queries/review.sql), filtered like
+// every other read. Reviews keeps what a person leaves while reviewing:
+// a draft review and the files they marked viewed, per head commit
+// (queries/drafts.sql). It checks nothing itself: its key comes from a
+// pull request a Reader found for that person. A diff is never stored;
+// the review comments' diff hunks are, with the comments.
+//
 // # Roles
 //
 // Migrations run as lore_owner (Migrate, `lore migrate`). A Writer's pool

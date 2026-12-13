@@ -672,6 +672,9 @@ person's token, and are not stored.
 - The response is cached in memory in `api` for a few minutes, keyed by
   `(repo_id, base_sha, head_sha)`, and served from cache only after the
   `AllowedRepos` check. Nothing is written to Postgres or disk.
+  The cache holds the diff's content and nothing about the pull request:
+  two pull requests between the same commits share an entry, and each
+  gets its own links.
 - GitHub refuses a diff over its size limits. `GetDiff` then falls back to
   the pull request files endpoint, which returns per-file patches (without
   a patch for very large files) for a capped number of files, and the UI

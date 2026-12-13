@@ -676,33 +676,33 @@ files) kept on the server. Nothing is sent to GitHub yet.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] `GetPull`: the header the review screen shows, with base and head,
+- [x] `GetPull`: the header the review screen shows, with base and head,
       body, labels, check rollup, review decision and whether the
       signed-in person is the author
-- [ ] `GetDiff`: request the pull request from GitHub with the diff media
+- [x] `GetDiff`: request the pull request from GitHub with the diff media
       type and the person's own token, after the `AllowedRepos` check
-- [ ] Cache the diff in memory in `api` for a few minutes keyed by
+- [x] Cache the diff in memory in `api` for a few minutes keyed by
       `(repo_id, base_sha, head_sha)`. Nothing is written to Postgres or
       disk
-- [ ] Fall back to the pull request files endpoint when GitHub refuses
+- [x] Fall back to the pull request files endpoint when GitHub refuses
       the diff for size, and mark the result partial
-- [ ] `ListReviewComments`: existing review comments from the store,
+- [x] `ListReviewComments`: existing review comments from the store,
       keyed by path, side and line, with their diff hunks
       (DESIGN-0001 OQ10)
-- [ ] `GetDraft` and `SaveDraft`: the review body and line comments per
+- [x] `GetDraft` and `SaveDraft`: the review body and line comments per
       person and head commit, saved as they are typed
-- [ ] `SetViewed`: viewed files per person and head commit
-- [ ] The queue: the review route takes a view or an explicit list of
+- [x] `SetViewed`: viewed files per person and head commit
+- [x] The queue: the review route takes a view or an explicit list of
       ids, resolved once when the screen opens
-- [ ] UI: replace the review screen's fixtures with these calls
-- [ ] UI: a partial-diff notice with a link to GitHub
-- [ ] UI: prefetch the next item's header and diff while the current one
+- [x] UI: replace the review screen's fixtures with these calls
+- [x] UI: a partial-diff notice with a link to GitHub
+- [x] UI: prefetch the next item's header and diff while the current one
       is on screen
-- [ ] UI: a worker pool for highlighting and the library's
+- [x] UI: a worker pool for highlighting and the library's
       virtualisation, and the diff library split out of the main bundle
 - [ ] UI: check the diff theme in light and dark, with screenshot tests
       for the review screen in both
-- [ ] Tests: diff fetch with the person's token, the cache never serving
+- [x] Tests: diff fetch with the person's token, the cache never serving
       someone who fails the access check, the size fallback, drafts
       surviving a reload
 
@@ -721,6 +721,39 @@ files) kept on the server. Nothing is sent to GitHub yet.
 - A person who loses access to a repository cannot fetch its diff, even
   while a cached copy exists
 - No diff text is in Postgres (checked by a query in the test suite)
+
+Met against the fake: `TestReview` in `test/e2e` opens a pull request
+through the API and gets the diff the fake serves, once from GitHub with
+the person's token and then from memory; a pull request the fake refuses
+for size comes back partial, from the files listing, with the files that
+have no patch named. Review comments come back with their path, side,
+line and hunk. A draft and a viewed mark are there after a new sign-in.
+A person taken out of a repository gets 404 for its diff while the cached
+copy exists, and no column of any table holds the diff's text.
+`TestNothingLeaks` probes the six operations. In the UI's tests the
+comments sit on their lines, the draft and the viewed mark survive a
+remount, and the next pull request's header and diff are asked for once,
+ahead of time.
+
+As built: `internal/service.Review` finds the pull request in the
+person's repositories before it reads GitHub, the cache or the draft, so
+a pull request that is absent and one that is not visible answer alike.
+The cache holds the diff's content only, for five minutes and up to
+64 MiB; the links are made per request. The files fallback reads at most
+300 files. A draft and the viewed files are kept per person, pull
+request and head commit; `getDraft` returns both. The queue is at most
+300 pull requests, resolved once from the view or the `only` list in the
+URL. The diff follows the page's theme, not the operating system's. The
+review panel's buttons are there and disabled until Phase 8, and say so.
+`web/src/mock` and the "fixture data" badge are gone already: the
+fixtures are under `web/testing`, for tests and `scripts/fixtures-server.ts`.
+
+**Deferred - human required:** the screenshot tests need
+`@playwright/test` as a dev dependency, and adding it was declined in
+this session: the theme was checked by hand in light and dark from
+screenshots of the built SPA. "The same diff GitHub shows", a real pull
+request large enough for the fallback, and whether the next pull request
+appears without a visible load need the real App and real pull requests.
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
@@ -760,7 +793,7 @@ person's own token and is recorded before it is sent.
       in-memory store
 - [ ] UI: the sent state on the review panel, the failure state with
       GitHub's message, and the head-moved state
-- [ ] Delete `web/src/mock/store` and the "fixture data" badge
+- [x] Delete `web/src/mock/store` and the "fixture data" badge
 - [ ] End-to-end tests against the fake: approve, request changes,
       comment with line comments, a moved head, a 403, a revoked token
       mid-submit

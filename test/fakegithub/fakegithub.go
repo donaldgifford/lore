@@ -11,8 +11,9 @@
 // It serves the web flow a person signs in with (authorise, the code and
 // refresh exchanges with PKCE and single-use tokens) and what a user
 // access token reads: /user, the person's installations and the
-// repositories of each with their permissions, and an organisation
-// membership. The fake refuses every write, as GitHub refuses lore's
+// repositories of each with their permissions, an organisation
+// membership, and a pull request's diff and files (a pull request marked
+// DiffTooLarge is refused as GitHub refuses one over its limits). The fake refuses every write, as GitHub refuses lore's
 // read-only installation tokens. Its rate limits are numbers a test sets: they are
 // reported, in /rate_limit, the X-RateLimit headers and GraphQL's
 // rateLimit, and never enforced.
