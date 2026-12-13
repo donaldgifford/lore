@@ -7,7 +7,7 @@ SELECT t.repo_id, t.number, t.title, t.body, t.state,
        COALESCE(t.author_id, 0)::bigint AS author_id, t.author_login,
        (COALESCE(u.is_bot, false) OR t.author_login LIKE '%[bot]')::boolean AS author_is_bot,
        t.created_at, t.updated_at,
-       r.owner_login, r.name AS repo_name,
+       r.owner_login, r.name AS repo_name, r.installation_id,
        p.draft, p.merged_at, p.base_ref, p.base_sha, p.head_ref, p.head_sha, p.head_changed_at,
        p.additions, p.deletions, p.changed_files, p.mergeable, p.review_decision, p.checks_state,
        COALESCE((
@@ -36,3 +36,11 @@ WHERE e.kind = 'review_comment'
   AND e.deleted_at IS NULL
   AND e.repo_id = ANY (@allowed::bigint[])
 ORDER BY e.created_at, e.id;
+
+-- name: GetViewerCanPush :one
+-- What GitHub said the person may do, as of their last visibility
+-- refresh. It decides what the UI offers and nothing else: GitHub
+-- decides what they may do (ADR-0005).
+SELECT COALESCE((
+    SELECT a.can_push FROM user_repo_access a
+    WHERE a.user_id = @user_id AND a.repo_id = @repo_id AND a.repo_id = ANY (@allowed::bigint[])), false)::boolean AS can_push;

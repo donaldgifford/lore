@@ -43,6 +43,14 @@ func (s *Starter) SyncThread(ctx context.Context, ref store.ThreadRef, hint work
 	return nil
 }
 
+// Acted hints a thread someone has just acted on through lore. The api
+// role calls it: it cannot write the log, so it asks the worker to read
+// the thread at once and record what it finds as the action's
+// (ADR-0005).
+func (s *Starter) Acted(ctx context.Context, ref store.ThreadRef) error {
+	return s.SyncThread(ctx, ref, workflows.Hint{Class: workflows.ClassLive, At: time.Now(), Acted: true})
+}
+
 // Reconcile nudges an installation's ScopeWorkflow, starting it if it is
 // not running.
 func (s *Starter) Reconcile(ctx context.Context, installationID int64) error {

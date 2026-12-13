@@ -16,12 +16,14 @@ import (
 // PullRecord is a pull request as the review screen's header shows it.
 type PullRecord struct {
 	RepoID int64
-	Owner  string
-	Repo   string
-	Number int
-	Title  string
-	Body   string
-	State  string
+	// InstallationID is the installation the repository is read through.
+	InstallationID int64
+	Owner          string
+	Repo           string
+	Number         int
+	Title          string
+	Body           string
+	State          string
 	// AuthorID is zero for an account GitHub no longer has.
 	AuthorID       int64
 	AuthorLogin    string
@@ -58,7 +60,8 @@ func (r *Reader) PullByName(ctx context.Context, set RepoSet, owner, repo string
 		return PullRecord{}, fmt.Errorf("read pull request %s/%s#%d: %w", owner, repo, number, err)
 	}
 	rec := PullRecord{
-		RepoID: row.RepoID, Owner: row.OwnerLogin, Repo: row.RepoName, Number: int(row.Number),
+		RepoID: row.RepoID, InstallationID: row.InstallationID,
+		Owner: row.OwnerLogin, Repo: row.RepoName, Number: int(row.Number),
 		Title: row.Title, Body: row.Body, State: row.State,
 		AuthorID: row.AuthorID, AuthorLogin: row.AuthorLogin, AuthorIsBot: row.AuthorIsBot, Draft: row.Draft,
 		BaseRef: row.BaseRef, BaseSHA: row.BaseSha, HeadRef: row.HeadRef, HeadSHA: row.HeadSha,
@@ -71,6 +74,19 @@ func (r *Reader) PullByName(ctx context.Context, set RepoSet, owner, repo string
 		return PullRecord{}, fmt.Errorf("read labels of %s/%s#%d: %w", owner, repo, number, err)
 	}
 	return rec, nil
+}
+
+// CanPush reports whether GitHub said the person may push to the
+// repository, when lore last asked. It is false for a repository outside
+// set. It decides what the UI offers and never what lore allows.
+func (r *Reader) CanPush(ctx context.Context, set RepoSet, userID, repoID int64) (bool, error) {
+	can, err := db.New(r.pool).GetViewerCanPush(ctx, db.GetViewerCanPushParams{
+		UserID: userID, RepoID: repoID, Allowed: set.allowed(),
+	})
+	if err != nil {
+		return false, fmt.Errorf("read what user %d may do in repository %d: %w", userID, repoID, err)
+	}
+	return can, nil
 }
 
 // ReviewComment is a comment someone made on a line of a pull request's

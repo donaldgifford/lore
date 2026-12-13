@@ -44,6 +44,8 @@ func (r *pulls) PullByName(_ context.Context, _ store.RepoSet, owner, repo strin
 	}, nil
 }
 
+func (*pulls) CanPush(context.Context, store.RepoSet, int64, int64) (bool, error) { return true, nil }
+
 func (r *pulls) ReviewComments(context.Context, store.RepoSet, int64, int) ([]store.ReviewComment, error) {
 	return r.comments, nil
 }

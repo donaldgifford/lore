@@ -17,7 +17,7 @@ SELECT t.repo_id, t.number, t.title, t.body, t.state,
        COALESCE(t.author_id, 0)::bigint AS author_id, t.author_login,
        (COALESCE(u.is_bot, false) OR t.author_login LIKE '%[bot]')::boolean AS author_is_bot,
        t.created_at, t.updated_at,
-       r.owner_login, r.name AS repo_name,
+       r.owner_login, r.name AS repo_name, r.installation_id,
        p.draft, p.merged_at, p.base_ref, p.base_sha, p.head_ref, p.head_sha, p.head_changed_at,
        p.additions, p.deletions, p.changed_files, p.mergeable, p.review_decision, p.checks_state,
        COALESCE((
@@ -53,6 +53,7 @@ type GetPullByNameRow struct {
 	UpdatedAt      time.Time
 	OwnerLogin     string
 	RepoName       string
+	InstallationID int64
 	Draft          bool
 	MergedAt       *time.Time
 	BaseRef        string
@@ -93,6 +94,7 @@ func (q *Queries) GetPullByName(ctx context.Context, arg GetPullByNameParams) (G
 		&i.UpdatedAt,
 		&i.OwnerLogin,
 		&i.RepoName,
+		&i.InstallationID,
 		&i.Draft,
 		&i.MergedAt,
 		&i.BaseRef,
@@ -109,6 +111,28 @@ func (q *Queries) GetPullByName(ctx context.Context, arg GetPullByNameParams) (G
 		&i.Labels,
 	)
 	return i, err
+}
+
+const getViewerCanPush = `-- name: GetViewerCanPush :one
+SELECT COALESCE((
+    SELECT a.can_push FROM user_repo_access a
+    WHERE a.user_id = $1 AND a.repo_id = $2 AND a.repo_id = ANY ($3::bigint[])), false)::boolean AS can_push
+`
+
+type GetViewerCanPushParams struct {
+	UserID  int64
+	RepoID  int64
+	Allowed []int64
+}
+
+// What GitHub said the person may do, as of their last visibility
+// refresh. It decides what the UI offers and nothing else: GitHub
+// decides what they may do (ADR-0005).
+func (q *Queries) GetViewerCanPush(ctx context.Context, arg GetViewerCanPushParams) (bool, error) {
+	row := q.db.QueryRow(ctx, getViewerCanPush, arg.UserID, arg.RepoID, arg.Allowed)
+	var can_push bool
+	err := row.Scan(&can_push)
+	return can_push, err
 }
 
 const listReviewComments = `-- name: ListReviewComments :many

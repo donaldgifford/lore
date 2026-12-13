@@ -47,6 +47,7 @@ type PullRef struct {
 type ReviewReader interface {
 	PullByName(ctx context.Context, set store.RepoSet, owner, repo string, number int) (store.PullRecord, error)
 	ReviewComments(ctx context.Context, set store.RepoSet, repoID int64, number int) ([]store.ReviewComment, error)
+	CanPush(ctx context.Context, set store.RepoSet, userID, repoID int64) (bool, error)
 }
 
 // ReviewState is where a person's drafts and viewed files are kept.
@@ -73,6 +74,9 @@ type ReviewOptions struct {
 	WebBase string
 	// Now is the clock, time.Now when nil.
 	Now func() time.Time
+	// Actions is what the Review needs to act on GitHub for a person.
+	// The zero value is a Review that refuses every action.
+	Actions ActionOptions
 }
 
 // Review answers what the review screen shows of a pull request, and
@@ -84,14 +88,16 @@ type Review struct {
 	webBase string
 	now     func() time.Time
 	diffs   *diffCache
+	act     ActionOptions
 }
 
 // NewReview returns a Review.
 func NewReview(opts *ReviewOptions) *Review {
 	r := &Review{
 		reader: opts.Reader, state: opts.State, tokens: opts.Tokens,
-		webBase: strings.TrimRight(opts.WebBase, "/"), now: opts.Now, diffs: newDiffCache(),
+		webBase: strings.TrimRight(opts.WebBase, "/"), now: opts.Now, diffs: newDiffCache(), act: opts.Actions,
 	}
+	r.act.defaults()
 	if r.webBase == "" {
 		r.webBase = "https://github.com"
 	}
@@ -111,6 +117,14 @@ type Pull struct {
 	IsAuthor bool
 	// URL is the pull request on GitHub.
 	URL string
+	// CanPush reports whether GitHub said the person may push to the
+	// repository, when lore last asked. GitHub counts an approval toward
+	// a branch's requirements only from someone who can. The UI says so;
+	// lore refuses no one for it.
+	CanPush bool
+	// CanAct reports whether actions are on: with them off the screen
+	// offers none.
+	CanAct bool
 }
 
 // find resolves ref for p: who they are and the pull request, which is
@@ -139,8 +153,19 @@ func (r *Review) find(ctx context.Context, p auth.Principal, ref PullRef) (int64
 
 // Pull returns the pull request's header.
 func (r *Review) Pull(ctx context.Context, p auth.Principal, ref PullRef) (*Pull, error) {
-	_, pull, err := r.find(ctx, p, ref)
-	return pull, err
+	id, pull, err := r.find(ctx, p, ref)
+	if err != nil {
+		return nil, err
+	}
+	set, err := p.AllowedRepos(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if pull.CanPush, err = r.reader.CanPush(ctx, set, id, pull.RepoID); err != nil {
+		return nil, err
+	}
+	pull.CanAct = r.act.Enabled
+	return pull, nil
 }
 
 // OmittedFile is a changed file a partial diff has no patch for.
