@@ -28,10 +28,12 @@ other repositories and the inbox state are invented.
 
 ```text
 ui/
-  server/     the BFF: config, health, static serving with the CSP
+  server/     the BFF: config, health, sign-in (auth), the sealed session
+              cookie, the /api proxy, static serving with the CSP
   web/        React + Vite SPA
     src/shell/    the frame from the package's parts, nav, errors
-    src/views/    pages: inbox, review
+    src/views/    pages: inbox, review, signed-out
+    src/session.tsx  who is signed in: the gate the shell renders under
     src/components/  badges, the @pierre/diffs wrapper and its theme
     src/mock/     fixture pull requests, patches and the in-memory store
     testing/      per-file DOM and the app harness for bun test
@@ -51,7 +53,33 @@ ui/
 | `just ui-docker-build` | the `lore-ui` image (bake `ui-dev`) |
 
 To run the BFF over a build: `just ui-build && cd ui && bun run start`
-(port 3000, or `PORT`).
+(port 3000, or `PORT`). `just dev-ui` runs it from source against
+`just dev-api` with the environment below filled in.
+
+## The BFF
+
+| Variable | Is |
+| --- | --- |
+| `API_UPSTREAM` | The api role's URL. The proxy forwards nowhere else |
+| `PUBLIC_URL` | The origin browsers use. `https`, or `http` on localhost |
+| `GITHUB_CLIENT_ID` | The GitHub App's client id (public) |
+| `GITHUB_AUTHORIZE_URL` | Where sign-in sends the browser. Defaults to github.com |
+| `UI_SESSION_KEYS` | Cookie-sealing secrets, comma-separated, newest first, 32 bytes or more each |
+| `PORT` | The listen port, 3000 by default |
+
+| Route | Does |
+| --- | --- |
+| `GET /auth/github/login` | Starts the App's web flow with `state` and PKCE, kept in the sealed `__Host-lore_login` cookie |
+| `GET /auth/github/callback` | Hands the code to the API (`POST /session`) and seals the session id it answers with into `__Host-lore_session` |
+| `POST /auth/logout` | From our own `Origin` only: clears the cookie and deletes the session at the API |
+| `/api/*` | Proxied to the API as `Authorization: Bearer <session id>`. Anything but `GET`/`HEAD` needs our `Origin`; `/api/v1/session` is not reachable; a 401 from the API clears the cookie |
+| `GET /readyz` | Ready when the API answers its `/healthz` |
+
+The BFF holds no GitHub secret and sees no GitHub token: the API does the
+exchange and keeps the tokens. A sign-in that does not finish lands on
+`/signed-out?reason=…`, the one page of the app that does not ask who is
+signed in. The account menu shows initials, not the GitHub avatar,
+because the CSP loads nothing from another origin.
 
 ## Registry token
 

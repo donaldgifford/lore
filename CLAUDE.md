@@ -22,14 +22,18 @@ cmd/lore/      # main package — subcommands api, ingest, worker, migrate, conf
 internal/                 # library code; not importable outside this module
   activities/             # Temporal activities: everything the worker does to GitHub and the store
   api/                    # HTTP handlers over api/openapi.yaml; gen/ is generated
+  auth/                   # Principal, the sign-in gate, sessions: SignIn, Resolve, SignOut
   config/                 # lore.hcl loading and validation (hclkit)
   dispatch/               # outbox -> Temporal: the Starter and the ingest role's Dispatcher
-  github/                 # read (read-only installation client) and wire (payload shapes)
+  github/                 # read (read-only installation client), wire (payload shapes), user (web flow and user-token client)
   ingest/                 # webhook handler: verify, translate, append
   observability/          # slog JSON, OTel metrics to Prometheus, health
   platform/github/        # App and token clients, rate limits, error classes
+  seal/                   # Sealer: OpenBao transit, or a key file for local development
   store/                  # Postgres: event log, projections, migrations; db/ is sqlc-generated
   temporal/               # Temporal config, dial, worker options
+  tokens/                 # people's GitHub tokens: sealed, refreshed under a row lock, revoked
+  visibility/             # the cached set of repositories a person may see (ADR-0004)
   worker/                 # the worker role: registration, schedules
   workflows/              # deterministic workflows: budget, SyncThread, scope, backfill, repair
 api/                      # openapi.yaml (the API contract) + oapi-codegen config
@@ -84,6 +88,13 @@ The chart manages the container environment — the service must honor:
   `extraEnv` appends raw entries. Colliding with the chart-managed
   names fails the render (`validateEnvCollisions` helper).
 - Probes hit `/healthz` and `/readyz` on the listen port.
+- The `api` role needs a `tokens` block (OpenBao transit; `key_file` is
+  for local development only) and the App's client secret: it will not
+  start without them.
+- The UI's BFF reads `API_UPSTREAM`, `PUBLIC_URL`, `GITHUB_CLIENT_ID` and
+  `UI_SESSION_KEYS` (comma-separated, newest first, 32 bytes or more
+  each). It holds no GitHub secret: the session id in its sealed cookie
+  is its bearer to the API.
 
 ## Releases
 

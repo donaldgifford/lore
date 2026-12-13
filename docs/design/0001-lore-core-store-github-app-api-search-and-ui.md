@@ -491,10 +491,30 @@ application flow with PKCE. The BFF runs the flow, as boop's BFF runs OIDC.
 3. The BFF sets an encrypted `__Host-lore_session` cookie holding only the
    lore user id and a session id. The browser never holds a GitHub token.
 
+The session id is the BFF's credential to `api`: the `/api` proxy sends
+it as `Authorization: Bearer lore_sess_…` and drops whatever
+`Authorization` and `Cookie` the browser sent. `api` makes the id after
+the exchange, stores only its SHA-256, and resolves it to a person on
+every request, so the BFF holds no secret of its own and a stolen
+database row is not a session. `POST /session` (the exchange) and
+`DELETE /session` are the BFF's alone; the proxy refuses them from a
+browser. The BFF checks `Origin` against its public URL on sign-out and
+on every proxied request that is not a `GET` or `HEAD`.
+
+**Who may sign in.** The `signin` block in `lore.hcl` lists logins and
+organisations; admins are always on it. `api` checks the list against
+the login GitHub reports for the new token, before anything is stored,
+and again at every visibility refresh, so someone taken off the list is
+signed out within `visibility.max_age`.
+
 **Token storage.** `user_tokens` holds the access token, refresh token and
 both expiries, encrypted with OpenBao's transit engine. The database holds
 ciphertext, and the key never leaves OpenBao. `api` and `worker` are the
-only roles with transit access.
+only roles with transit access. Each value is bound to its row and
+column (`user_tokens/<user id>/<column>` as associated data), so a
+ciphertext copied to another row does not open. Local development seals
+with a key file instead (`tokens { key_file }`), behind the same
+`Sealer` interface.
 
 **Refresh.** A refresh token is single use, so two concurrent refreshes
 would invalidate each other. Refresh takes a row lock on `user_tokens`,
@@ -531,7 +551,11 @@ refreshed in the background when older than half that, so a request rarely
 waits on GitHub. Events that change access (`member`,
 `membership`, `team`, `team_add`, `repository` privatised or transferred,
 `installation_repositories`) mark the affected people's rows stale, which
-forces a refresh on their next request.
+forces a refresh on their next request. A private repository counts
+only while the person's listing is neither stale nor older than the
+cache age: a listing that cannot be refreshed degrades to the public
+repositories, never to a remembered private one. Revoking the
+authorisation deletes the listing with the tokens.
 
 The window is a deliberate trade: someone removed from a repository can
 keep seeing lore's copy of its threads for up to the cache age if the

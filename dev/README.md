@@ -34,6 +34,11 @@ which is not committed:
 | `dev/secrets/app/client-secret` | The App's OAuth client secret |
 | `dev/secrets/app/webhook-secret` | The App's webhook signing secret |
 | `dev/secrets/store/*-dsn` | One Postgres DSN per database role |
+| `dev/secrets/tokens/key` | The key that seals people's GitHub tokens locally |
+| `dev/secrets/ui/session-key` | The secret the BFF seals its cookies with |
+
+`just dev-migrate` writes the last three kinds; the App's files are
+yours to put there.
 
 A role reads only the files it needs, when it starts, so a role that does
 not use a secret runs without it.
@@ -57,6 +62,29 @@ store whose schema is older than it needs, so run it after pulling.
 Change a query in `internal/store/queries/` or a migration, then run
 `just generate-sql`. `just lint-sql` fails when the generated package is
 out of date.
+
+## Sign-in
+
+Signing in needs the api role, the BFF and Vite:
+
+```sh
+just dev-api   # the API on :8080
+just dev-ui    # the BFF on :3000, pointed at it
+just ui-dev    # the app on http://localhost:5173
+```
+
+The GitHub App has to list `http://localhost:5173/auth/github/callback`
+among its callback URLs, with "Expire user authorization tokens" on. The
+browser goes to GitHub and back; the BFF hands the code to the API, which
+exchanges it with the client secret, seals the tokens with
+`dev/secrets/tokens/key` and answers with a session id. The BFF keeps
+that id in the sealed `__Host-lore_session` cookie and sends it to the
+API as a bearer. No GitHub token reaches the BFF or the browser.
+
+Who may sign in is the `signin` block of `lore.hcl` plus the admins.
+`dev/lore.hcl` has no `signin` block, so only its admins can. Set
+`LORE_DEV_PUBLIC_URL` if the app is served somewhere other than
+`http://localhost:5173`: the callback and the `Origin` check follow it.
 
 ## Ingestion and sync
 

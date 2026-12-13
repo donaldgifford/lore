@@ -486,50 +486,50 @@ shows real data, because every read after it depends on it.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] BFF: `GET /auth/github/login` and `GET /auth/github/callback`
+- [x] BFF: `GET /auth/github/login` and `GET /auth/github/callback`
       running the App's web flow with `state` and PKCE, and
       `POST /auth/logout` checked against `Origin`
-- [ ] API: exchange the code, read `GET /user`, upsert `users`, store
+- [x] API: exchange the code, read `GET /user`, upsert `users`, store
       the tokens, create the session
-- [ ] Token storage: access and refresh tokens and both expiries in
+- [x] Token storage: access and refresh tokens and both expiries in
       `user_tokens`, encrypted behind a `Sealer` interface: OpenBao
       transit in every deployment, a mounted key for local development
       only ([OQ3](#open-questions))
-- [ ] Refresh under a row lock: re-read, refresh only if the token is
+- [x] Refresh under a row lock: re-read, refresh only if the token is
       still the expiring one, and let the loser of a race read the
       winner's result
-- [ ] Revocation: a `github_app_authorization` revoked event, a 401 on a
+- [x] Revocation: a `github_app_authorization` revoked event, a 401 on a
       user token, or an expired refresh token deletes that person's
       tokens and sessions
-- [ ] The session cookie: `__Host-lore_session`, sealed, holding only the
+- [x] The session cookie: `__Host-lore_session`, sealed, holding only the
       user id and session id. The browser never holds a GitHub token
-- [ ] BFF to API trust as decided in [OQ8](#open-questions), and the
+- [x] BFF to API trust as decided in [OQ8](#open-questions), and the
       `/api` proxy with the mutating-request `Origin` check
-- [ ] Sign-in gate as decided in [OQ7](#open-questions)
-- [ ] `AllowedRepos`: list the person's installations and repositories
+- [x] Sign-in gate as decided in [OQ7](#open-questions)
+- [x] `AllowedRepos`: list the person's installations and repositories
       with their token, intersect with in-scope repositories, keep their
       `permissions`, and apply the public-repository rule from
       [OQ6](#open-questions)
-- [ ] The cache in `user_repo_access`: used for up to
+- [x] The cache in `user_repo_access`: used for up to
       `visibility.max_age`, refreshed in the background past half of it,
       and marked stale by `member`, `membership`, `team`, `team_add`,
       `repository` and `installation_repositories` events
-- [ ] The `Principal` interface with an `AllowedRepos` method, and one
+- [x] The `Principal` interface with an `AllowedRepos` method, and one
       middleware that resolves it into the request context
-- [ ] A direct fetch of anything in a repository outside the set answers
+- [x] A direct fetch of anything in a repository outside the set answers
       not found, identical to something that does not exist
-- [ ] `GetMe` for the UI: login, name, avatar, and whether they are an
+- [x] `GetMe` for the UI: login, name, avatar, and whether they are an
       admin
-- [ ] The visibility harness: enumerate every API operation from
+- [x] The visibility harness: enumerate every API operation from
       `api/openapi.yaml`, call each as a user with no access to a
       seeded private repository, and fail if any response contains that
       repository's id, name or text. A method that returns thread data
       without being covered fails the build
-- [ ] Tests: concurrent refresh, revoke mid-request, and a check that no
+- [x] Tests: concurrent refresh, revoke mid-request, and a check that no
       token appears in logs or traces
-- [ ] UI: the sign-in redirect, the account menu in the sidebar foot,
+- [x] UI: the sign-in redirect, the account menu in the sidebar foot,
       sign out, and a "no repositories visible" page
-- [ ] Extend the fake GitHub with the user authorisation flow and the
+- [x] Extend the fake GitHub with the user authorisation flow and the
       user installations and repositories endpoints
 
 <!--docz:tasks:end-->
@@ -546,6 +546,37 @@ shows real data, because every read after it depends on it.
   unfiltered method is added
 - Two concurrent refreshes of one token leave one valid token pair
 - Revoking the App on GitHub signs the person out within one request
+
+Met against the fake by `test/e2e` (`TestSignIn`, `TestConcurrentRefresh`,
+`TestRevocation`, `TestAccessChanges`, `TestNothingLeaks`,
+`TestNoSecretInLogs`), the BFF's and the SPA's `bun test` suites, and
+the guards in `internal/store` and `test/e2e/probes_test.go`.
+
+As built: the BFF hands the code to `api` (`POST /session`) and keeps
+only the session id, sealed with AES-256-GCM into `__Host-lore_session`;
+it sends the id to `api` as `Authorization: Bearer lore_sess_…`
+([OQ8](#open-questions)) and `api` stores its SHA-256. The sign-in list
+is the `signin` block of `lore.hcl` plus the admins
+([OQ7](#open-questions)), checked at sign-in and at every visibility
+refresh. A private repository is visible only while the person's listing
+is fresh; otherwise the set degrades to the public in-scope repositories
+([OQ6](#open-questions)). No operation returns thread data yet, so
+"outside the set is not found" is held where it will be read: every
+`store.Reader` method takes a `RepoSet` and every query in `read.sql`
+filters on it, and `TestEveryOperationIsProbed` fails the build when
+`api/openapi.yaml` gains an operation the leak test does not call. lore
+has no tracing yet, so the token check covers logs at debug level.
+
+**Deferred - human required:** signing in through the real App needs
+`http://localhost:5173/auth/github/callback` (and the deployed origin's,
+in Phase 9) among the App's callback URLs, then a look at the cookie and
+the network traffic; the `AllowedRepos` comparison needs a second GitHub
+account with access to some repositories and not others; revoking on
+GitHub needs the real App too (against the fake it signs out by webhook
+and by a refused token). `GET /user/memberships/orgs/{org}` with a real
+App user token, which `signin.orgs` relies on, is unverified. A
+deployment needs an OpenBao transit key and token (Phase 9); local
+development seals with `dev/secrets/tokens/key`.
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
