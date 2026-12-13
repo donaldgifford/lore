@@ -67,3 +67,6 @@ ui/dist/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Local development secrets (see dev/README.md)
+dev/secrets/
