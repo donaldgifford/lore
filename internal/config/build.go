@@ -24,8 +24,12 @@ var nameRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$`)
 // loginRE is a GitHub login: an account name, or one ending in [bot].
 var loginRE = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,38})?(\[bot\])?$`)
 
-// transitNameRE is what a transit mount or key name may be.
-var transitNameRE = regexp.MustCompile(`^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$`)
+// transitKeyRE is what a transit key name may be, and transitMountRE a
+// mount path. Neither admits a "." or ".." segment.
+var (
+	transitKeyRE   = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]*$`)
+	transitMountRE = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$`)
+)
 
 // builder turns the raw decode into a Config, collecting diagnostics.
 type builder struct {
@@ -138,9 +142,9 @@ func (b *builder) tokens(raw *tokensBlock) Tokens {
 	if t.Mount != nil {
 		tokens.Transit.Mount = strings.Trim(*t.Mount, "/")
 	}
-	if !transitNameRE.MatchString(t.Key) || !transitNameRE.MatchString(tokens.Transit.Mount) {
+	if !transitKeyRE.MatchString(t.Key) || !transitMountRE.MatchString(tokens.Transit.Mount) {
 		b.errorf(t.KeyRange, "Invalid transit key",
-			"The transit mount and key become part of a URL: use letters, digits, '.', '_' and '-'.")
+			"The transit mount and key become part of a URL: use letters, digits, '.', '_' and '-', and no '/' in the key.")
 	}
 	b.file(t.TokenFile, t.TokenFileRange, "token_file")
 	if t.CAFile != nil {

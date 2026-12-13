@@ -130,6 +130,39 @@ scope "ACME" { app = "home" }`, want: "Duplicate scope"},
 		{name: "bad admin login", src: minimal + `admins { logins = ["ok", "not ok"] }`, want: "Invalid login"},
 		{name: "empty dsn file", src: minimal + `store { api_dsn_file = "" }`, want: "Empty file path"},
 		{name: "retention too short", src: minimal + `retention { deliveries = "5m" }`, want: "Duration too short"},
+		{name: "signin names unknown app", src: minimal + `signin { app = "work" }`, want: "Unknown app"},
+		{name: "signin with two apps", src: minimal + `
+app "work" {
+  app_id = 2
+  private_key_file = "/k"
+}
+signin {}`, want: "Ambiguous sign-in app"},
+		{name: "bad signin org", src: minimal + `signin { orgs = ["not an org"] }`, want: "Invalid login"},
+		{name: "session too short", src: minimal + `signin { session_ttl = "1m" }`, want: "Duration too short"},
+		{name: "session too long", src: minimal + `signin { session_ttl = "2400h" }`, want: "Duration too long"},
+		{name: "empty tokens block", src: minimal + `tokens {}`, want: "Invalid tokens block"},
+		{name: "tokens with both", src: minimal + `tokens {
+  key_file = "/k"
+  transit {
+    address = "https://bao.example"
+    key = "lore"
+    token_file = "/t"
+  }
+}`, want: "Invalid tokens block"},
+		{name: "bad transit address", src: minimal + `tokens {
+  transit {
+    address = "bao.example"
+    key = "lore"
+    token_file = "/t"
+  }
+}`, want: "Invalid address"},
+		{name: "bad transit key", src: minimal + `tokens {
+  transit {
+    address = "https://bao.example"
+    key = "lore/../sys"
+    token_file = "/t"
+  }
+}`, want: "Invalid transit key"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -246,5 +279,55 @@ func TestReadSecret(t *testing.T) {
 	}
 	if _, err := config.ReadSecret(filepath.Join(dir, "missing"), "x"); err == nil {
 		t.Error("ReadSecret(missing file) error = nil")
+	}
+}
+
+func TestParseSignIn(t *testing.T) {
+	cfg, diags := config.Parse("lore.hcl", []byte(minimal))
+	if diags.HasErrors() {
+		t.Fatalf("Parse(minimal) has errors: %v", diags.Diagnostics)
+	}
+	if cfg.SignIn.App != "home" || cfg.SignIn.SessionTTL != config.DefaultSessionTTL {
+		t.Errorf("SignIn = %+v, want the only app and the default session", cfg.SignIn)
+	}
+	if cfg.Tokens.Configured() {
+		t.Error("Tokens.Configured() = true with no tokens block")
+	}
+	if cfg.MayAlwaysSignIn("anyone") {
+		t.Error(`MayAlwaysSignIn("anyone") = true with no signin block`)
+	}
+
+	cfg, diags = config.Parse("lore.hcl", []byte(minimal+`
+admins { logins = ["Root"] }
+signin {
+  logins      = ["Bob"]
+  orgs        = ["Partners"]
+  session_ttl = "24h"
+}
+tokens {
+  transit {
+    address    = "https://bao.example/"
+    mount      = "/secrets/transit/"
+    key        = "lore-tokens"
+    token_file = "/t"
+  }
+}`))
+	if diags.HasErrors() {
+		t.Fatalf("Parse() has errors: %v", diags.Diagnostics)
+	}
+	for _, login := range []string{"bob", "BOB", "root"} {
+		if !cfg.MayAlwaysSignIn(login) {
+			t.Errorf("MayAlwaysSignIn(%q) = false, want true", login)
+		}
+	}
+	if cfg.MayAlwaysSignIn("partners") {
+		t.Error(`MayAlwaysSignIn("partners") = true: an organisation is not a login`)
+	}
+	if got := cfg.SignIn.SessionTTL; got != 24*time.Hour {
+		t.Errorf("SignIn.SessionTTL = %v, want 24h", got)
+	}
+	tr := cfg.Tokens.Transit
+	if tr == nil || tr.Address != "https://bao.example" || tr.Mount != "secrets/transit" || tr.Key != "lore-tokens" {
+		t.Errorf("Tokens.Transit = %+v, want the address and mount without their slashes", tr)
 	}
 }
