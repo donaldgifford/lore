@@ -98,4 +98,6 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 - *(dev)* Run the BFF against the local API with just dev-ui
 - *(ui)* Keep the diff library out of the entry script
 - *(release)* Publish lore-ui beside the service image
+- *(deps)* Go 1.26.12 and golang.org/x/net 0.64.0
+- *(license)* Ignore nexus-proto-annotations, which ships no LICENSE file
 
