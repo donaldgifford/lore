@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # The standalone fake GitHub, for the k3d suite (test/k3d). Never
 # published: `just k3d-e2e-up` builds it and imports it into the cluster.
-FROM golang:1.26.11 AS build
+FROM golang:1.26.12 AS build
 WORKDIR /src
 COPY go.* ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
