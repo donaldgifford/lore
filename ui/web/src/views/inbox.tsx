@@ -4,42 +4,51 @@ import { Time } from "@donaldgifford/design-system/blocks/time";
 import { Badge } from "@donaldgifford/design-system/components/badge";
 import { Button } from "@donaldgifford/design-system/components/button";
 import { Checkbox } from "@donaldgifford/design-system/components/checkbox";
+import { Skeleton } from "@donaldgifford/design-system/components/skeleton";
+import { isApiError } from "@donaldgifford/design-system/lib/errors";
 import { cn } from "@donaldgifford/design-system/lib/utils";
+import { RouteErrorLayout } from "@donaldgifford/design-system/shell/route-error";
 import { Kbd } from "@donaldgifford/design-system/shell/top-bar";
 import { IconInbox } from "@tabler/icons-react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
+import { type InboxRow, type Narrow, rowId, useInboxView } from "../api/inbox";
 import { ChecksBadge, Delta, ReviewBadge, StateBadge } from "../components/badges";
 import { useKeys } from "../lib/keys";
-import { type Pull, slug, type ViewId, VIEWS } from "../mock/data";
-import { useStore } from "../mock/store";
+import { DEFAULT_VIEW, isViewId, type ViewId, VIEWS } from "./views";
 
-export interface InboxSearch {
+export interface InboxSearch extends Narrow {
   view: ViewId;
 }
 
+// parseInboxSearch reads the view and the narrowing from the URL. An
+// unknown view is the first one.
 export function parseInboxSearch(search: Record<string, unknown>): InboxSearch {
-  const view = VIEWS.find((v) => v.id === search.view)?.id ?? "needs-review";
-  return { view };
+  const text = (v: unknown) => (typeof v === "string" && v !== "" ? v : undefined);
+  const owner = text(search.owner);
+  // A repository name alone is not a narrowing anyone can make here.
+  const repo = owner ? text(search.repo) : undefined;
+  return { view: isViewId(search.view) ? search.view : DEFAULT_VIEW, ...(owner ? { owner } : {}), ...(repo ? { repo } : {}) };
 }
 
 // InboxView is the landing page: the pull requests of the view chosen in
 // the sidebar, each with why it is there.
 export function InboxView() {
-  const { view } = useSearch({ from: "/shell/" });
+  const { view, owner, repo } = useSearch({ from: "/shell/" });
+  const narrow: Narrow = { owner, repo };
   const navigate = useNavigate();
-  const store = useStore();
-  const rows = store.inView(view);
+  const query = useInboxView(view, narrow);
+  const rows: readonly InboxRow[] = query.data?.pages.flatMap((p) => p.items) ?? [];
   const current = VIEWS.find((v) => v.id === view) ?? VIEWS[0];
 
   const [cursor, setCursor] = useState(0);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  // A new view starts at its first row with nothing selected.
+  // A new view or narrowing starts at its first row with nothing selected.
   useEffect(() => {
     setCursor(0);
     setSelected(new Set());
-  }, [view]);
+  }, [view, owner, repo]);
 
   const at = rows[Math.min(cursor, rows.length - 1)];
   const toggle = (id: string) =>
@@ -48,22 +57,22 @@ export function InboxView() {
       if (!next.delete(id)) next.add(id);
       return next;
     });
-  const open = (pull: Pull, queue?: readonly string[]) =>
-    void navigate({ to: "/review", search: { view, at: pull.id, ...(queue && queue.length > 0 ? { only: queue.join(",") } : {}) } });
+  const open = (row: InboxRow, queue?: readonly string[]) =>
+    void navigate({ to: "/review", search: { view, at: rowId(row), ...(queue && queue.length > 0 ? { only: queue.join(",") } : {}) } });
   const openSelected = () => {
-    const queue = rows.filter((r) => selected.has(r.id));
-    if (queue[0]) open(queue[0], queue.map((r) => r.id));
+    const queue = rows.filter((r) => selected.has(rowId(r)));
+    if (queue[0]) open(queue[0], queue.map(rowId));
   };
   const step = (by: number) => {
     const order = VIEWS.map((v) => v.id);
     const next = order[(order.indexOf(view) + by + order.length) % order.length];
-    if (next) void navigate({ to: "/", search: { view: next } });
+    if (next) void navigate({ to: "/", search: { view: next, ...narrowSearch(narrow) } });
   };
 
   useKeys({
     j: () => setCursor((c) => Math.min(c + 1, rows.length - 1)),
     k: () => setCursor((c) => Math.max(c - 1, 0)),
-    x: () => at && toggle(at.id),
+    x: () => at && toggle(rowId(at)),
     Enter: () => (selected.size > 0 ? openSelected() : at && open(at)),
     o: () => at && open(at),
     "]": () => step(1),
@@ -75,7 +84,17 @@ export function InboxView() {
     <section aria-label={current?.label} className="min-w-0 space-y-3">
       <PageHeader
         title={current?.label}
-        meta={<span className="font-mono text-xs text-muted-foreground">{rows.length}</span>}
+        meta={
+          <span className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
+            {query.isPending ? null : (
+              <span>
+                {rows.length}
+                {query.hasNextPage ? "+" : ""}
+              </span>
+            )}
+            {owner ? <Narrowed view={view} narrow={narrow} /> : null}
+          </span>
+        }
         actions={
           selected.size > 0 ? (
             <>
@@ -95,14 +114,39 @@ export function InboxView() {
         }
       />
 
-      {rows.length === 0 ? (
-        <EmptyState icon={IconInbox} title="Nothing here" description={current?.empty} />
-      ) : (
-        <ul className="overflow-hidden rounded-lg border bg-card">
-          {rows.map((p, i) => (
-            <InboxRow key={p.id} pull={p} active={p.id === at?.id} selected={selected.has(p.id)} onSelect={() => toggle(p.id)} onHover={() => setCursor(i)} view={view} />
+      {query.isPending ? (
+        <ul role="status" aria-label="Loading" className="overflow-hidden rounded-lg border bg-card">
+          {[0, 1, 2].map((i) => (
+            <li key={i} className="space-y-2 border-b px-3 py-3 last:border-b-0">
+              <Skeleton className="h-3 w-40" />
+              <Skeleton className="h-4 w-2/3" />
+              <Skeleton className="h-3 w-52" />
+            </li>
           ))}
         </ul>
+      ) : query.isError && rows.length === 0 ? (
+        <RouteErrorLayout
+          title={isApiError(query.error) ? (query.error.reason ?? "The inbox did not load") : "The inbox did not load"}
+          message={query.error.message}
+          {...(isApiError(query.error) ? { status: query.error.status, requestId: query.error.requestId } : {})}
+          onRetry={() => void query.refetch()}
+        />
+      ) : rows.length === 0 ? (
+        <EmptyState icon={IconInbox} title="Nothing here" description={owner ? `${current?.empty} Narrowed to ${narrowLabel(narrow)}.` : current?.empty} />
+      ) : (
+        <>
+          <ul className="overflow-hidden rounded-lg border bg-card">
+            {rows.map((r, i) => {
+              const id = rowId(r);
+              return <InboxRowItem key={id} row={r} active={at !== undefined && id === rowId(at)} selected={selected.has(id)} onSelect={() => toggle(id)} onHover={() => setCursor(i)} view={view} />;
+            })}
+          </ul>
+          {query.hasNextPage ? (
+            <Button size="sm" variant="outline" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
+              {query.isFetchingNextPage ? "Loading" : "Load more"}
+            </Button>
+          ) : null}
+        </>
       )}
 
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
@@ -115,8 +159,25 @@ export function InboxView() {
   );
 }
 
+const narrowLabel = (n: Narrow) => (n.repo ? `${n.owner}/${n.repo}` : `${n.owner}`);
+
+// narrowSearch is the narrowing as search parameters, with nothing for
+// what is not narrowed.
+export function narrowSearch(n: Narrow): Narrow {
+  return { ...(n.owner ? { owner: n.owner } : {}), ...(n.owner && n.repo ? { repo: n.repo } : {}) };
+}
+
+// Narrowed says what the view is narrowed to, and is the way back.
+function Narrowed({ view, narrow }: { view: ViewId; narrow: Narrow }) {
+  return (
+    <Badge variant="outline" render={<Link to="/" search={{ view }} aria-label={`Showing ${narrowLabel(narrow)} only. Show every repository`} />}>
+      {narrowLabel(narrow)} ×
+    </Badge>
+  );
+}
+
 interface RowProps {
-  pull: Pull;
+  row: InboxRow;
   view: ViewId;
   active: boolean;
   selected: boolean;
@@ -124,7 +185,8 @@ interface RowProps {
   onHover: () => void;
 }
 
-function InboxRow({ pull, view, active, selected, onSelect, onHover }: RowProps) {
+function InboxRowItem({ row, view, active, selected, onSelect, onHover }: RowProps) {
+  const { owner, name } = row.repository;
   return (
     <li
       data-active={active || undefined}
@@ -132,33 +194,40 @@ function InboxRow({ pull, view, active, selected, onSelect, onHover }: RowProps)
       className={cn("relative flex items-start gap-3 border-b px-3 py-2.5 last:border-b-0", active && "bg-muted/60", selected && "bg-primary/10")}
     >
       {active ? <span aria-hidden="true" className="absolute inset-y-0 left-0 w-0.5 bg-primary" /> : null}
-      <Checkbox className="relative z-10 mt-1" checked={selected} onCheckedChange={onSelect} aria-label={`Select ${slug(pull)}#${pull.number}`} />
+      <Checkbox className="relative z-10 mt-1" checked={selected} onCheckedChange={onSelect} aria-label={`Select ${owner}/${name}#${row.number}`} />
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
-          <span className="truncate">
-            {slug(pull)}
-            <span className="text-foreground">#{pull.number}</span>
+          {/* The names narrow the inbox; they sit above the row's link. */}
+          <span className="relative z-10 truncate">
+            <Link to="/" search={{ view, owner }} className="hover:underline" aria-label={`Only ${owner}`}>
+              {owner}
+            </Link>
+            /
+            <Link to="/" search={{ view, owner, repo: name }} className="hover:underline" aria-label={`Only ${owner}/${name}`}>
+              {name}
+            </Link>
+            <span className="text-foreground">#{row.number}</span>
           </span>
           <span>·</span>
-          <span className="truncate">{pull.author}</span>
-          {pull.bot ? <Badge variant="outline">bot</Badge> : null}
+          <span className="truncate">{row.author.login}</span>
+          {row.author.bot ? <Badge variant="outline">bot</Badge> : null}
         </div>
         {/* The title is the row's link, stretched over it; the checkbox sits above. */}
-        <Link to="/review" search={{ view, at: pull.id }} className="block truncate text-sm font-medium after:absolute after:inset-0 hover:underline">
-          {pull.title}
+        <Link to="/review" search={{ view, at: rowId(row) }} className="block truncate text-sm font-medium after:absolute after:inset-0 hover:underline">
+          {row.title}
         </Link>
-        <div className="text-xs text-muted-foreground">{pull.reason}</div>
+        <div className="text-xs text-muted-foreground">{row.reason}</div>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1.5">
         <div className="flex items-center gap-1.5">
-          <StateBadge pull={pull} />
-          <ChecksBadge checks={pull.checks} />
-          <ReviewBadge review={pull.review} />
+          <StateBadge pull={row} />
+          <ChecksBadge checks={row.checks} />
+          <ReviewBadge review={row.review_decision} />
         </div>
         <div className="flex items-center gap-3 text-xs text-muted-foreground">
-          <Delta additions={pull.additions} deletions={pull.deletions} />
-          <span className="font-mono">{pull.files} files</span>
-          <Time iso={pull.updatedAt} style="relative" className="font-mono" />
+          <Delta additions={row.additions} deletions={row.deletions} />
+          <span className="font-mono">{row.changed_files} files</span>
+          <Time iso={row.last_activity_at} style="relative" className="font-mono" />
         </div>
       </div>
     </li>

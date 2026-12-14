@@ -4,6 +4,8 @@
   "type": "module",
   "description": "lore UI: a Bun BFF (Hono) serving a React SPA on @donaldgifford/design-system.",
   "scripts": {
+    "gen:api": "openapi-typescript ../api/openapi.yaml -o web/src/api/schema.gen.ts",
+    "check:api": "bun scripts/check-api.ts",
     "check:dist": "bun scripts/check-dist.ts",
     "check:tokens": "bun scripts/check-tokens.ts",
     "dev": "vite --config web/vite.config.ts",
@@ -17,8 +19,10 @@
   "dependencies": {
     "@pierre/diffs": "1.7.3",
     "@tabler/icons-react": "^3.49.0",
+    "@tanstack/react-query": "^5.103.2",
     "@tanstack/react-router": "^1.170.39",
     "hono": "^4.13.9",
+    "openapi-fetch": "^0.17.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "sonner": "^2.0.8"
@@ -38,6 +42,7 @@
     "eslint": "^10.11.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.12.0",
+    "openapi-typescript": "^7.13.0",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.9",
     "typescript-eslint": "^8.70.1",

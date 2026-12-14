@@ -1,0 +1,526 @@
+---
+id: RUNBOOK-0001
+title: "Operate lore"
+status: Draft
+author: Donald Gifford
+created: 2026-12-13
+---
+
+<!-- markdownlint-disable-file MD024 MD025 MD041 -->
+
+# RUNBOOK-0001: Operate lore
+
+<!--toc:start-->
+<!-- markdownlint-capture -->
+<!-- markdownlint-disable MD013 -->
+- [Last Verified](#last-verified)
+- [Overview](#overview)
+- [When to Use](#when-to-use)
+- [Prerequisites](#prerequisites)
+- [Procedures](#procedures)
+  - [Procedure 1: Rotate the GitHub App's private key](#procedure-1-rotate-the-github-apps-private-key)
+    - [Steps](#steps)
+    - [Verification](#verification)
+    - [Rollback](#rollback)
+  - [Procedure 2: Rotate the token key](#procedure-2-rotate-the-token-key)
+    - [Steps](#steps-1)
+    - [Verification](#verification-1)
+    - [Rollback](#rollback-1)
+  - [Procedure 3: Resync a repository](#procedure-3-resync-a-repository)
+    - [Steps](#steps-2)
+    - [Verification](#verification-2)
+    - [Rollback](#rollback-2)
+  - [Procedure 4: Rebuild the projections](#procedure-4-rebuild-the-projections)
+    - [Steps](#steps-3)
+    - [Verification](#verification-3)
+    - [Rollback](#rollback-3)
+  - [Procedure 5: Revoke a person](#procedure-5-revoke-a-person)
+    - [Steps](#steps-4)
+    - [Verification](#verification-4)
+    - [Rollback](#rollback-4)
+- [Troubleshooting](#troubleshooting)
+  - [Scenario: a pull request is missing from the inbox, or stale](#scenario-a-pull-request-is-missing-from-the-inbox-or-stale)
+    - [Steps](#steps-5)
+  - [Scenario: webhooks are being refused](#scenario-webhooks-are-being-refused)
+    - [Steps](#steps-6)
+  - [Scenario: work is piling up in the outbox](#scenario-work-is-piling-up-in-the-outbox)
+    - [Steps](#steps-7)
+  - [Scenario: a release will not roll out](#scenario-a-release-will-not-roll-out)
+    - [Steps](#steps-8)
+- [Escalation](#escalation)
+- [References](#references)
+<!-- markdownlint-restore -->
+<!--toc:end-->
+
+<!--docz:last-verified:start-->
+## Last Verified
+
+| Date | PR | Commit | Verified by |
+| ---- | -- | ------ | ----------- |
+| 2026-12-13 | | `1631a9e` | Claude Code, in the k3d stack |
+
+**Notes:** Procedures 3, 4 and step 2 of procedure 5 were run with
+`kubectl exec` against the chart in k3d, with the fake GitHub
+(`just k3d-install`). Procedures 1 and 2 need a real GitHub App and
+OpenBao and have not been run: the first rotation in the homelab is their
+verification.
+
+<!--docz:last-verified:end-->
+
+<!--docz:overview:start-->
+## Overview
+
+The things an operator of lore does by hand: rotating the two keys it
+depends on, making it read a repository again, rebuilding what it shows
+from its event log, and taking a person's access away. Everything else
+(a missed webhook, an outage, a rate limit) lore repairs on its own
+schedule, and the troubleshooting section says how to tell.
+
+**Service:** lore, as installed by `charts/lore` (release `lore`,
+namespace `lore` in the examples)
+
+**Owner:** Donald Gifford
+
+<!--docz:overview:end-->
+
+<!--docz:when:start-->
+## When to Use
+
+- A key is due for rotation, or may have leaked: the GitHub App's
+  private key, webhook secret or client secret, or the OpenBao transit
+  key that seals people's tokens
+- A repository in lore does not match GitHub and the scheduled repair
+  has not fixed it
+- A release note says to rebuild the projections, or the inbox is wrong
+  in a way the event log is not
+- Someone should no longer have access
+- One of the chart's alerts fires (`prometheusRule.enabled`)
+
+<!--docz:when:end-->
+
+<!--docz:prerequisites:start-->
+## Prerequisites
+
+- `kubectl` access to the namespace, with `exec` on its pods and the
+  right to patch its Secrets (or access to the secret manager they are
+  synced from, which is then where a secret is changed)
+- `helm` and the release's values, to change who may sign in
+- Owner access to the GitHub App's settings, for its keys
+- An OpenBao token that may rotate the transit key, for procedure 2
+- The `temporal` CLI pointed at lore's namespace, for the
+  troubleshooting steps that look at workflows
+
+The `lore admin` commands run inside a pod of the release. Each one
+connects as that pod's database role, so the pod matters: `rebuild` and
+`resync` in a worker pod, `revoke` in an api pod. In the wrong pod a
+command stops before doing anything and says which pod it wants.
+
+<!--docz:prerequisites:end-->
+
+## Procedures
+
+<!--docz:procedure:start-->
+### Procedure 1: Rotate the GitHub App's private key
+
+Replace the key the worker mints installation tokens with. GitHub
+accepts several private keys at once, so there is no gap.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. In the App's settings on GitHub, under **Private keys**, choose
+   **Generate a private key**. Keep the `.pem` it downloads and note
+   which key is the old one.
+
+2. Put the new key in the Secret `lore.apps.<name>.existingSecret`
+   names, under its `private-key.pem` key. If the Secret is synced from
+   a secret manager, change it there and wait for the sync. Otherwise:
+
+   ```sh
+   kubectl -n lore patch secret lore-app --type merge \
+     -p "{\"data\":{\"private-key.pem\":\"$(base64 < new-key.pem | tr -d '\n')\"}}"
+   ```
+
+3. Restart the worker. It reads the key once, when it first needs an
+   installation token.
+
+   ```sh
+   kubectl -n lore rollout restart deployment/lore-worker
+   kubectl -n lore rollout status deployment/lore-worker
+   ```
+
+   **Expected:** `deployment "lore-worker" successfully rolled out`
+
+4. Make the worker use the key now, without waiting for the next
+   repair:
+
+   ```sh
+   temporal schedule trigger --namespace lore --schedule-id repair/<app>
+   ```
+
+5. Once the verification below passes, delete the old key on GitHub and
+   destroy the downloaded file.
+
+The webhook secret and the client secret live in the same Secret and
+rotate the same way, with a different role to restart:
+
+| Secret key | Changed on GitHub at | Restart | In the gap |
+| --- | --- | --- | --- |
+| `private-key.pem` | Private keys | `lore-worker` | Nothing: both keys work |
+| `client-secret` | Client secrets | `lore-api` | Nothing: GitHub keeps two |
+| `webhook-secret` | Webhook secret | `lore-ingest` | Deliveries fail their signature until both sides match, and repair asks GitHub for them again |
+
+<!--docz:steps:end-->
+
+<!--docz:verification:start-->
+#### Verification
+
+- The repair that step 4 started completes:
+  `temporal workflow list --namespace lore --query 'WorkflowType="RepairWorkflow"'`
+- The worker's log has no `401` from GitHub since the restart:
+  `kubectl -n lore logs deployment/lore-worker --since=10m`
+- For the webhook secret: `LoreWebhookSignatureFailures` is not firing,
+  and `lore_webhooks_total{outcome="unverified"}` has stopped rising
+
+<!--docz:verification:end-->
+
+<!--docz:rollback:start-->
+#### Rollback
+
+1. Until step 5 the old key still works: put it back in the Secret and
+   restart the worker again.
+2. After step 5 there is no going back to it. Generate another key and
+   start over.
+
+<!--docz:rollback:end-->
+<!--docz:procedure:end-->
+
+<!--docz:procedure:start-->
+### Procedure 2: Rotate the token key
+
+Give OpenBao's transit engine a new version of the key that seals
+people's GitHub tokens. The key never leaves OpenBao, and lore holds
+only ciphertext, each one marked with the version that sealed it.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Rotate the key named by `lore.tokens.transit.key`:
+
+   ```sh
+   bao write -f transit/keys/lore-tokens/rotate
+   ```
+
+   Nothing is restarted. New tokens are sealed with the new version from
+   the next request, and the old versions still open what they sealed.
+
+2. Wait. lore has no rewrap pass: a person's tokens are sealed again
+   whenever GitHub refreshes them, which for someone using lore is
+   within a working day. Someone who has not come back keeps a row
+   under the old version until they do, or until their refresh token
+   expires, six months after they last used it.
+
+3. When the old versions are no longer wanted, stop OpenBao opening
+   them, giving the oldest version to keep:
+
+   ```sh
+   bao write transit/keys/lore-tokens/config min_decryption_version=<n>
+   ```
+
+   Anyone whose tokens are still under an older version then gets
+   errors until they are revoked (procedure 5, step 2) and sign in
+   again.
+
+4. If the key may have leaked, do not wait: run steps 1 and 3 together,
+   then revoke everyone who signs in (procedure 5, step 2, once for
+   each login in `lore.admins.logins` and `lore.signin`).
+
+<!--docz:steps:end-->
+
+<!--docz:verification:start-->
+#### Verification
+
+- `bao read transit/keys/lore-tokens` shows the new `latest_version`
+- Signing in still works, and a page that reads GitHub as you (a pull
+  request's diff) still loads
+- The api role's log has no `open access token` errors:
+  `kubectl -n lore logs deployment/lore-api --since=10m`
+
+<!--docz:verification:end-->
+
+<!--docz:rollback:start-->
+#### Rollback
+
+1. A rotation adds a version and needs no rollback.
+2. A `min_decryption_version` raised too far is lowered again with the
+   same command, as long as OpenBao still holds the older versions.
+
+<!--docz:rollback:end-->
+<!--docz:procedure:end-->
+
+<!--docz:procedure:start-->
+### Procedure 3: Resync a repository
+
+Make lore read a repository's whole history from GitHub again. The
+scheduled repair already catches what changed while lore was not
+listening; this is for a repository that is wrong in a way repair does
+not see.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Run the resync in a worker pod, naming the repository as GitHub does:
+
+   ```sh
+   kubectl -n lore exec deployment/lore-worker -- lore admin resync <owner>/<repo>
+   ```
+
+   **Expected:** `started the backfill of <owner>/<repo> (repository <id>, installation <id>)`
+
+   The backfill runs as the `BackfillRepo` workflow `backfill/<id>`, at
+   backfill priority: it gives way to live sync and to repair, and it
+   spends the installation's rate limit only above the reserve.
+
+2. If the command says the repository is `marked for a backfill, which
+   the next repair will start`, Temporal could not be reached. Nothing
+   more is needed: the repair schedule starts it.
+
+<!--docz:steps:end-->
+
+<!--docz:verification:start-->
+#### Verification
+
+- The workflow completes:
+  `temporal workflow describe --namespace lore --workflow-id backfill/<id>`
+- The repository's pull requests in lore match GitHub
+
+<!--docz:verification:end-->
+
+<!--docz:rollback:start-->
+#### Rollback
+
+1. Not applicable. A backfill writes what GitHub says, and what was
+   there already is the same or older.
+
+<!--docz:rollback:end-->
+<!--docz:procedure:end-->
+
+<!--docz:procedure:start-->
+### Procedure 4: Rebuild the projections
+
+Empty the tables lore reads from and replay the event log into them.
+The log is the truth and the projections are derived, so this is safe
+to do whenever they are in doubt, and a release that changes how an
+event is applied will say to do it.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Pick a quiet time. The rebuild is one transaction: readers see the
+   old projections until it commits, and webhooks that arrive while it
+   runs wait, and past eight seconds are answered 503. GitHub marks
+   those failed and the next repair has them sent again.
+
+2. Run it in a worker pod:
+
+   ```sh
+   kubectl -n lore exec deployment/lore-worker -- lore admin rebuild
+   ```
+
+   **Expected:** `rebuilt the projections from <n> events`
+
+<!--docz:steps:end-->
+
+<!--docz:verification:start-->
+#### Verification
+
+- The command printed the number of events and exited 0
+- The inbox shows what it should
+- `LoreWebhooksNotStored` is not firing a quarter of an hour later
+
+<!--docz:verification:end-->
+
+<!--docz:rollback:start-->
+#### Rollback
+
+1. Not applicable. A rebuild that fails rolls itself back and leaves
+   the projections as they were.
+
+<!--docz:rollback:end-->
+<!--docz:procedure:end-->
+
+<!--docz:procedure:start-->
+### Procedure 5: Revoke a person
+
+Take someone's access away: stop them signing in, end their sessions and
+forget their GitHub tokens. What they did through lore stays in the
+audit log.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Take them off the sign-in list, or they can sign in again. In the
+   release's values remove their login from `lore.signin.logins` (and
+   from `lore.admins.logins`); if they are let in as a member of an
+   organisation in `lore.signin.orgs`, they must leave it on GitHub.
+   Then:
+
+   ```sh
+   helm upgrade lore oci://ghcr.io/donaldgifford/charts/lore -n lore -f values.yaml
+   ```
+
+   The roles restart with the new list. From here lore signs the person
+   out by itself the next time it reads what they can see, at most
+   `visibility.max_age` (ten minutes) after their next request.
+
+2. To end their sessions now, run the revocation in an api pod:
+
+   ```sh
+   kubectl -n lore exec deployment/lore-api -- lore admin revoke <login>
+   ```
+
+   **Expected:** `signed <login> out everywhere and forgot their tokens`
+
+   `lore has never seen "<login>"` means they never signed in, and step
+   1 was all there was to do.
+
+3. Their authorisation of the App on GitHub is theirs to remove, under
+   **Settings, Applications, Authorized GitHub Apps**. lore no longer
+   holds a token for it either way.
+
+<!--docz:steps:end-->
+
+<!--docz:verification:start-->
+#### Verification
+
+- Their browser is sent to the signed-out page on its next request
+- Signing in again is refused
+- The rendered `lore.hcl` no longer names them:
+  `kubectl -n lore get configmap lore-config -o jsonpath='{.data.lore\.hcl}'`
+
+<!--docz:verification:end-->
+
+<!--docz:rollback:start-->
+#### Rollback
+
+1. Put the login back in the values and upgrade the release. They sign
+   in again and authorise nothing new: nothing of theirs was kept, so
+   there is nothing else to restore.
+
+<!--docz:rollback:end-->
+<!--docz:procedure:end-->
+
+## Troubleshooting
+
+<!--docz:scenario:start-->
+### Scenario: a pull request is missing from the inbox, or stale
+
+**Alert:** `LoreSyncLagHigh`, or none
+
+**Likely cause:** a webhook was missed and the repair has not run yet,
+or the installation is short of rate limit.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Diagnose: the dashboard's **Sync lag** and **Budget left** panels. A
+   budget near zero means lore is waiting for GitHub's window to reset,
+   and it will catch up without help.
+2. Diagnose: `temporal workflow describe --namespace lore --workflow-id thread/<repo id>/<number>`
+   shows whether the pull request's sync is running or failing.
+3. Resolve: run the repair now instead of waiting for the schedule:
+   `temporal schedule trigger --namespace lore --schedule-id repair/<app>`.
+   It finds what GitHub changed that lore is behind on.
+4. Resolve: if the repository is still wrong after a repair, resync it
+   (procedure 3).
+
+<!--docz:steps:end-->
+<!--docz:scenario:end-->
+
+<!--docz:scenario:start-->
+### Scenario: webhooks are being refused
+
+**Alert:** `LoreWebhookSignatureFailures`
+
+**Likely cause:** the webhook secret in the Secret is not the one in
+the App's settings, or something that is not GitHub is posting to the
+endpoint.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Diagnose: on GitHub, the App's **Advanced** page lists recent
+   deliveries. Failures there with a 401 from lore mean the secrets
+   differ; no failures there mean the refused requests are not
+   GitHub's, and the Ingress is where to look.
+2. Resolve: set the same secret on both sides and restart `lore-ingest`
+   (procedure 1, the table). The deliveries that failed are sent again
+   by the next repair.
+
+<!--docz:steps:end-->
+<!--docz:scenario:end-->
+
+<!--docz:scenario:start-->
+### Scenario: work is piling up in the outbox
+
+**Alert:** `LoreOutboxBacklog`
+
+**Likely cause:** the ingest role cannot reach Temporal. Webhooks are
+still recorded, and nothing is lost.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Diagnose: `kubectl -n lore logs deployment/lore-ingest --since=10m`
+   for errors from the dispatcher, and the worker's readiness: it is
+   unready while Temporal does not answer.
+2. Resolve: restore Temporal, or correct `temporal.address` and its TLS
+   or OIDC values. The outbox drains by itself.
+
+<!--docz:steps:end-->
+<!--docz:scenario:end-->
+
+<!--docz:scenario:start-->
+### Scenario: a release will not roll out
+
+**Alert:** `DeploymentReplicasUnavailable`, or `helm upgrade` times out
+
+**Likely cause:** the migrate hook failed, or a pod is waiting for a
+Secret key that is not there.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Diagnose: `kubectl -n lore logs job/lore-migrate`. The hook's last
+   run is kept until the next.
+2. Diagnose: `kubectl -n lore describe pod -l app.kubernetes.io/name=lore`.
+   A pod in `ContainerCreating` names the Secret or key it cannot
+   mount.
+3. Resolve: fix the Secret or the migrator's DSN and upgrade again. The
+   roles of the previous release keep running until the new ones are
+   ready.
+
+<!--docz:steps:end-->
+<!--docz:scenario:end-->
+
+<!--docz:escalation:start-->
+## Escalation
+
+| Who | When | How |
+| --- | ---- | --- |
+| Donald Gifford | Anything this runbook does not resolve | The repository's issues |
+
+<!--docz:escalation:end-->
+
+<!--docz:references:start-->
+## References
+
+- [DESIGN-0001](../design/0001-lore-core-store-github-app-api-search-and-ui.md):
+  the roles, the event log and its projections, observability
+- [ADR-0006](../adr/0006-webhooks-as-hints-with-a-debounced-sync-as-the-truth.md):
+  why a missed webhook repairs itself
+- [The chart's README](../../charts/lore/README.md): values, Secrets,
+  alerts and the dashboard
+- [`cmd/lore/admin.go`](../../cmd/lore/admin.go): the `lore admin` commands
+
+<!--docz:references:end-->

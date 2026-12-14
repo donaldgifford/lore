@@ -41,6 +41,7 @@ helm.sh/chart: {{ include "lore.chart" . }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 {{- end }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
+app.kubernetes.io/part-of: {{ include "lore.name" . }}
 {{- end }}
 
 {{/*
@@ -90,7 +91,7 @@ entry would shadow the operator's attempt (explicit `env` beats
 Returns a space-separated string for has-element style checks.
 */}}
 {{- define "lore.reservedEnvVars" -}}
-LISTEN_ADDR METRICS_ADDR LOG_LEVEL POD_NAME
+LISTEN_ADDR METRICS_ADDR LOG_LEVEL POD_NAME LORE_CONFIG TEMPORAL_ADDRESS TEMPORAL_NAMESPACE TEMPORAL_TASK_QUEUE TEMPORAL_BUILD_ID TEMPORAL_TLS_DISABLED TEMPORAL_TLS_CERT_PATH TEMPORAL_TLS_KEY_PATH TEMPORAL_TLS_CA_PATH TEMPORAL_TLS_SERVER_NAME TEMPORAL_OIDC_TOKEN_URL TEMPORAL_OIDC_CLIENT_ID TEMPORAL_OIDC_CLIENT_SECRET_PATH TEMPORAL_OIDC_SCOPES TEMPORAL_OIDC_AUDIENCE WORKER_ACTIVITY_CONCURRENCY
 {{- end }}
 
 {{/*
@@ -107,6 +108,13 @@ Renders empty on success; failure aborts the entire template render.
 {{- range .Values.extraEnv -}}
 {{- if has .name $reserved -}}
 {{- $offenders = append $offenders (printf "extraEnv[%s]" .name) -}}
+{{- end -}}
+{{- end -}}
+{{- range $role := list "api" "ingest" "worker" -}}
+{{- range (index $.Values $role).extraEnv -}}
+{{- if has .name $reserved -}}
+{{- $offenders = append $offenders (printf "%s.extraEnv[%s]" $role .name) -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- range $k, $_ := .Values.configMap.data -}}
@@ -131,16 +139,379 @@ additionalProperties: false on this chart), so without a guard a stale
 values file renders happily and the operator silently loses the
 behaviour they think they configured.
 
-No knobs have been removed yet at chart 0.1.0 — this helper is the
-documented pattern. When you remove a value in a future release, add a
-`hasKey`/`fail` entry here (and a matching unit test), and delete the
-entry once operators have had a release or two to notice:
-
-  {{- if hasKey .Values.someSection "removedKnob" -}}
-  {{- fail "someSection.removedKnob was removed in <ref>: <why>. Delete the value." -}}
-  {{- end -}}
+The chart was one Deployment before it was reshaped for the service's
+roles; its per-Deployment knobs moved under each role.
 
 Renders empty on success; failure aborts the entire template render.
 */}}
 {{- define "lore.validateRemovedValues" -}}
+{{- range $knob := list "replicaCount" "resources" "service" -}}
+{{- if hasKey $.Values $knob -}}
+{{- fail (printf "%s was removed when the chart was reshaped into one Deployment per role: set api.%s, ingest.%s, worker.%s or ui.%s instead. Delete the value." $knob $knob $knob $knob $knob) -}}
+{{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+A role's names, labels and selector: (list <root> <role>). The roles
+are api, ingest, worker, ui and migrate; each selects on its component
+so no Service or Deployment takes another's pods.
+*/}}
+{{- define "lore.role.fullname" -}}
+{{- printf "%s-%s" (include "lore.fullname" (index . 0) | trunc 54 | trimSuffix "-") (index . 1) -}}
+{{- end }}
+
+{{- define "lore.role.selectorLabels" -}}
+{{ include "lore.selectorLabels" (index . 0) }}
+app.kubernetes.io/component: {{ index . 1 }}
+{{- end }}
+
+{{- define "lore.role.labels" -}}
+{{ include "lore.labels" (index . 0) }}
+app.kubernetes.io/component: {{ index . 1 }}
+{{- end }}
+
+{{/*
+The image tag of every container: image.tag, else the chart's
+appVersion, which the release train sets to the release's tag.
+*/}}
+{{- define "lore.image" -}}
+{{- printf "%s:%s" .Values.image.repository (.Values.image.tag | default .Chart.AppVersion) -}}
+{{- end }}
+
+{{/*
+Where secrets are mounted. lore.hcl names files under it.
+*/}}
+{{- define "lore.secretsDir" -}}
+/etc/lore/secrets
+{{- end }}
+
+{{/*
+What a role reads of each App's Secret: "<key of lore.apps.*.keys>:<file>".
+The api role exchanges sign-in codes, ingest verifies webhooks, the
+worker mints installation tokens. Empty for a role that reads none.
+*/}}
+{{- define "lore.role.appFile" -}}
+{{- get (dict "api" "clientSecret:client-secret" "ingest" "webhookSecret:webhook-secret" "worker" "privateKey:private-key.pem") . -}}
+{{- end }}
+
+{{/*
+Which database role a role connects as: "<key of store.keys>:<file>".
+*/}}
+{{- define "lore.role.dsnFile" -}}
+{{- get (dict "api" "api:api-dsn" "ingest" "writer:writer-dsn" "worker" "writer:writer-dsn" "migrate" "migrator:migrator-dsn") . -}}
+{{- end }}
+
+{{/*
+The secret volumes of a role: (list <root> <role>). Each volume holds
+the one key the role reads, so a role's pod cannot read another's
+secret.
+*/}}
+{{- define "lore.role.secretVolumes" -}}
+{{- $ := index . 0 -}}
+{{- $role := index . 1 -}}
+{{- $dsn := splitList ":" (include "lore.role.dsnFile" $role) -}}
+- name: store-dsn
+  secret:
+    secretName: {{ $.Values.store.existingSecret }}
+    defaultMode: 0440
+    items:
+      - key: {{ get $.Values.store.keys (first $dsn) }}
+        path: {{ last $dsn }}
+{{- with include "lore.role.appFile" $role }}
+{{- $app := splitList ":" . }}
+{{- $i := 0 }}
+{{- range $name, $a := $.Values.lore.apps }}
+- name: app-{{ $i }}
+  secret:
+    secretName: {{ $a.existingSecret }}
+    defaultMode: 0440
+    items:
+      - key: {{ get ($a.keys | default dict) (first $app) | default (last $app) }}
+        path: {{ last $app }}
+{{- $i = add1 $i }}
+{{- end }}
+{{- end }}
+{{- if eq $role "api" }}
+{{- $t := $.Values.lore.tokens }}
+{{- if $t.keySecret.name }}
+- name: tokens-key
+  secret:
+    secretName: {{ $t.keySecret.name }}
+    defaultMode: 0440
+    items:
+      - key: {{ $t.keySecret.key }}
+        path: key
+{{- end }}
+{{- if $t.transit.tokenSecret.name }}
+- name: openbao-token
+  secret:
+    secretName: {{ $t.transit.tokenSecret.name }}
+    defaultMode: 0440
+    items:
+      - key: {{ $t.transit.tokenSecret.key }}
+        path: token
+{{- end }}
+{{- if $t.transit.caSecret.name }}
+- name: openbao-ca
+  secret:
+    secretName: {{ $t.transit.caSecret.name }}
+    defaultMode: 0440
+    items:
+      - key: {{ $t.transit.caSecret.key }}
+        path: ca.crt
+{{- end }}
+{{- end }}
+{{- if ne $role "migrate" }}
+{{- $tls := $.Values.temporal.tls }}
+{{- if $tls.existingSecret }}
+- name: temporal-tls
+  secret:
+    secretName: {{ $tls.existingSecret }}
+    defaultMode: 0440
+{{- else if $tls.caSecret }}
+- name: temporal-ca
+  secret:
+    secretName: {{ $tls.caSecret }}
+    defaultMode: 0440
+    items:
+      - key: ca.crt
+        path: ca.crt
+{{- end }}
+{{- with $.Values.temporal.oidc }}
+{{- if .existingSecret }}
+- name: temporal-oidc
+  secret:
+    secretName: {{ .existingSecret }}
+    defaultMode: 0440
+    items:
+      - key: {{ .secretKey }}
+        path: client-secret
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+The mounts for lore.role.secretVolumes: (list <root> <role>).
+*/}}
+{{- define "lore.role.secretMounts" -}}
+{{- $ := index . 0 -}}
+{{- $role := index . 1 -}}
+{{- $dir := include "lore.secretsDir" $ -}}
+- name: store-dsn
+  mountPath: {{ $dir }}/store
+  readOnly: true
+{{- if include "lore.role.appFile" $role }}
+{{- $i := 0 }}
+{{- range $name, $a := $.Values.lore.apps }}
+- name: app-{{ $i }}
+  mountPath: {{ $dir }}/app/{{ $name }}
+  readOnly: true
+{{- $i = add1 $i }}
+{{- end }}
+{{- end }}
+{{- if eq $role "api" }}
+{{- $t := $.Values.lore.tokens }}
+{{- if $t.keySecret.name }}
+- name: tokens-key
+  mountPath: {{ $dir }}/tokens
+  readOnly: true
+{{- end }}
+{{- if $t.transit.tokenSecret.name }}
+- name: openbao-token
+  mountPath: {{ $dir }}/openbao
+  readOnly: true
+{{- end }}
+{{- if $t.transit.caSecret.name }}
+- name: openbao-ca
+  mountPath: {{ $dir }}/openbao-ca
+  readOnly: true
+{{- end }}
+{{- end }}
+{{- if ne $role "migrate" }}
+{{- if $.Values.temporal.tls.existingSecret }}
+- name: temporal-tls
+  mountPath: /etc/lore/temporal-tls
+  readOnly: true
+{{- else if $.Values.temporal.tls.caSecret }}
+- name: temporal-ca
+  mountPath: /etc/lore/temporal-ca
+  readOnly: true
+{{- end }}
+{{- if $.Values.temporal.oidc.existingSecret }}
+- name: temporal-oidc
+  mountPath: /etc/lore/temporal-oidc
+  readOnly: true
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+The TEMPORAL_* environment of the api, ingest and worker roles.
+*/}}
+{{- define "lore.temporalEnv" -}}
+{{- $t := .Values.temporal -}}
+- name: TEMPORAL_ADDRESS
+  value: {{ $t.address | quote }}
+- name: TEMPORAL_NAMESPACE
+  value: {{ $t.namespace | quote }}
+{{- with $t.taskQueue }}
+- name: TEMPORAL_TASK_QUEUE
+  value: {{ . | quote }}
+{{- end }}
+{{- if $t.tls.disabled }}
+- name: TEMPORAL_TLS_DISABLED
+  value: "true"
+{{- end }}
+{{- if $t.tls.existingSecret }}
+- name: TEMPORAL_TLS_CERT_PATH
+  value: /etc/lore/temporal-tls/tls.crt
+- name: TEMPORAL_TLS_KEY_PATH
+  value: /etc/lore/temporal-tls/tls.key
+- name: TEMPORAL_TLS_CA_PATH
+  value: /etc/lore/temporal-tls/ca.crt
+{{- else if $t.tls.caSecret }}
+- name: TEMPORAL_TLS_CA_PATH
+  value: /etc/lore/temporal-ca/ca.crt
+{{- end }}
+{{- with $t.tls.serverName }}
+- name: TEMPORAL_TLS_SERVER_NAME
+  value: {{ . | quote }}
+{{- end }}
+{{- if $t.oidc.tokenURL }}
+- name: TEMPORAL_OIDC_TOKEN_URL
+  value: {{ $t.oidc.tokenURL | quote }}
+- name: TEMPORAL_OIDC_CLIENT_ID
+  value: {{ $t.oidc.clientId | quote }}
+- name: TEMPORAL_OIDC_CLIENT_SECRET_PATH
+  value: /etc/lore/temporal-oidc/client-secret
+{{- with $t.oidc.scopes }}
+- name: TEMPORAL_OIDC_SCOPES
+  value: {{ join " " . | quote }}
+{{- end }}
+{{- with $t.oidc.audience }}
+- name: TEMPORAL_OIDC_AUDIENCE
+  value: {{ . | quote }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+The annotations that make the migrate Job, and its copy of lore.hcl, a
+hook: (list <root> <weight>). helm runs it before an install and before
+an upgrade, Argo CD as a PreSync hook; either way the roles roll only
+after it has succeeded, and the last run is kept until the next for its
+logs.
+*/}}
+{{- define "lore.migrate.hook" -}}
+{{- $ := index . 0 -}}
+{{- if eq $.Values.store.migrate.hook "argocd" -}}
+argocd.argoproj.io/hook: PreSync
+argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+argocd.argoproj.io/sync-wave: {{ index . 1 | quote }}
+{{- else -}}
+helm.sh/hook: pre-install,pre-upgrade
+helm.sh/hook-weight: {{ index . 1 | quote }}
+helm.sh/hook-delete-policy: before-hook-creation
+{{- end -}}
+{{- end }}
+
+{{/*
+The client id the UI sends people to GitHub with: ui.githubClientId,
+else the clientId of lore.signin.app, else of the only app.
+*/}}
+{{- define "lore.ui.clientId" -}}
+{{- $apps := .Values.lore.apps | default dict -}}
+{{- $named := (.Values.lore.signin | default dict).app -}}
+{{- if .Values.ui.githubClientId -}}
+{{- .Values.ui.githubClientId -}}
+{{- else if and $named (hasKey $apps $named) -}}
+{{- (get $apps $named).clientId -}}
+{{- else if eq (len $apps) 1 -}}
+{{- range $apps }}{{ .clientId }}{{ end -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+Fail the render for values the service would refuse to start with, or
+that would start it without what it needs: a missing Secret name is a
+pod stuck in ContainerCreating, and a missing App is a crash loop.
+*/}}
+{{- define "lore.validate" -}}
+{{- $c := .Values.lore -}}
+{{- $apps := $c.apps | default dict -}}
+{{- if not $apps -}}
+{{- fail "lore.apps needs at least one GitHub App: lore.apps.<name>.appId, .clientId and .existingSecret" -}}
+{{- end -}}
+{{- range $name, $a := $apps -}}
+{{- if not $a.appId -}}
+{{- fail (printf "lore.apps.%s.appId is required" $name) -}}
+{{- end -}}
+{{- if not $a.existingSecret -}}
+{{- fail (printf "lore.apps.%s.existingSecret is required: the Secret with the App's private key, client secret and webhook secret" $name) -}}
+{{- end -}}
+{{- end -}}
+{{- range $owner, $s := $c.scopes -}}
+{{- if not (hasKey $apps ($s.app | default "")) -}}
+{{- fail (printf "lore.scopes.%s.app names %q, which is not in lore.apps" $owner ($s.app | default "")) -}}
+{{- end -}}
+{{- end -}}
+{{- if not .Values.store.existingSecret -}}
+{{- fail "store.existingSecret is required: the Secret with the migrator, writer and api DSNs" -}}
+{{- end -}}
+{{- if not (has .Values.store.migrate.hook (list "helm" "argocd")) -}}
+{{- fail (printf "store.migrate.hook is %q: it is helm or argocd" .Values.store.migrate.hook) -}}
+{{- end -}}
+{{- if not .Values.temporal.address -}}
+{{- fail "temporal.address is required: the Temporal frontend, host:port" -}}
+{{- end -}}
+{{- with .Values.temporal.oidc -}}
+{{- if and .tokenURL (not (and .clientId .existingSecret)) -}}
+{{- fail "temporal.oidc.tokenURL needs temporal.oidc.clientId and temporal.oidc.existingSecret" -}}
+{{- end -}}
+{{- end -}}
+{{- $t := $c.tokens -}}
+{{- if and $t.transit.address $t.keySecret.name -}}
+{{- fail "lore.tokens.transit.address and lore.tokens.keySecret.name are both set: tokens are sealed by one or the other" -}}
+{{- end -}}
+{{- if not (or $t.transit.address $t.keySecret.name) -}}
+{{- fail "lore.tokens is required by the api role: set lore.tokens.transit (OpenBao), or lore.tokens.keySecret in a local cluster" -}}
+{{- end -}}
+{{- if $t.transit.address -}}
+{{- if not $t.transit.key -}}
+{{- fail "lore.tokens.transit.key is required: the transit key that seals tokens" -}}
+{{- end -}}
+{{- if not (or $t.transit.tokenSecret.name $t.transit.tokenFile) -}}
+{{- fail "lore.tokens.transit needs tokenSecret.name or tokenFile: where the api role reads its OpenBao token" -}}
+{{- end -}}
+{{- end -}}
+{{- range $role := list "ingest" "ui" -}}
+{{- $r := index $.Values $role -}}
+{{- if and $r.ingress.enabled (not $r.ingress.hosts) -}}
+{{- fail (printf "%s.ingress.enabled needs %s.ingress.hosts" $role $role) -}}
+{{- end -}}
+{{- if and $r.httpRoute.enabled (not $r.httpRoute.parentRefs) -}}
+{{- fail (printf "%s.httpRoute.enabled needs %s.httpRoute.parentRefs: the Gateway to attach to" $role $role) -}}
+{{- end -}}
+{{- end -}}
+{{- if .Values.ui.enabled -}}
+{{- if not .Values.ui.publicURL -}}
+{{- fail "ui.publicURL is required with ui.enabled: the origin browsers use" -}}
+{{- end -}}
+{{- if not .Values.ui.existingSecret -}}
+{{- fail "ui.existingSecret is required with ui.enabled: the Secret with the cookie-sealing keys" -}}
+{{- end -}}
+{{- if not (include "lore.ui.clientId" .) -}}
+{{- fail "ui.githubClientId is required: no clientId could be taken from lore.signin.app or from a single app" -}}
+{{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+Where GitHub delivers webhooks: the one path of the ingest role that is
+routed from outside. internal/ingest serves it.
+*/}}
+{{- define "lore.ingest.path" -}}
+/webhooks/github
 {{- end }}

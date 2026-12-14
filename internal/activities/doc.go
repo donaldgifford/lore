@@ -1,0 +1,24 @@
+// Package activities holds the Temporal activities behind package
+// workflows: everything the worker does that has a side effect. They
+// read GitHub through read.Client, which cannot write (ADR-0005), and
+// change the store only by appending events.
+//
+// An activity that spends an installation's rate limit runs under a
+// lease its workflow took (see package workflows). It returns a
+// workflows.Usage beside its own result: what GitHub's answers said was
+// left, and, when GitHub asked the installation to slow down, until
+// when. Being asked to slow down is a result and not an error, because
+// the workflow has to give the lease back and wait, which a retry of the
+// activity would not do.
+//
+// Errors map onto Temporal like this. A blip (a timeout, a 5xx, the
+// store refusing a transaction) is returned as it is and retried by the
+// activity's policy, then by the workflow. An error no retry can cure (a
+// permission the App lacks, a payload the store rejects) is returned as
+// a non-retryable application error, and the workflow fails where it
+// will be seen. A thing that is gone (the thread, the repository, the
+// installation) is a result too: there is nothing left to do.
+//
+// The clients cache (github.go) follows boop's
+// internal/activities/github.go.
+package activities

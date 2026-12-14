@@ -8,7 +8,7 @@ tests:
       - hasDocuments:
           count: 0
 
-  - it: renders the two starter alerts when enabled
+  - it: renders the generic alerts first when enabled
     set:
       prometheusRule.enabled: true
     asserts:
@@ -32,7 +32,7 @@ tests:
     asserts:
       - matchRegex:
           path: spec.groups[0].rules[0].expr
-          pattern: deployment="RELEASE-NAME-lore"
+          pattern: 'deployment=~"RELEASE-NAME-lore-\(api\|ingest\|worker\|ui\)"'
 
   - it: defaults severities to warning
     set:
@@ -91,3 +91,60 @@ tests:
       - equal:
           path: metadata.labels.role
           value: alert-rules
+
+  - it: renders lore's own alerts in a second group
+    set:
+      prometheusRule.enabled: true
+    asserts:
+      - equal:
+          path: spec.groups[1].name
+          value: RELEASE-NAME-lore.lore
+      - lengthEqual:
+          path: spec.groups[1].rules
+          count: 6
+      - equal:
+          path: spec.groups[1].rules[0].alert
+          value: LoreWebhookSignatureFailures
+      - equal:
+          path: spec.groups[1].rules[0].labels.severity
+          value: critical
+      - matchRegex:
+          path: spec.groups[1].rules[0].expr
+          pattern: 'lore_webhooks_total\{namespace="NAMESPACE",outcome="unverified"\}'
+      - equal:
+          path: spec.groups[1].rules[5].alert
+          value: LoreRateLimitBudgetLow
+
+  - it: takes a threshold, a duration and a severity for one of them
+    set:
+      prometheusRule.enabled: true
+      prometheusRule.alerts.syncLag:
+        threshold: 300
+        for: 30m
+        severity: critical
+    asserts:
+      - matchRegex:
+          path: spec.groups[1].rules[3].expr
+          pattern: '> 300$'
+      - equal:
+          path: spec.groups[1].rules[3].for
+          value: 30m
+      - equal:
+          path: spec.groups[1].rules[3].labels.severity
+          value: critical
+
+  - it: honors a threshold of zero and turns an alert off
+    set:
+      prometheusRule.enabled: true
+      prometheusRule.alerts.outboxBacklog.threshold: 0
+      prometheusRule.alerts.webhookUnverified.enabled: false
+    asserts:
+      - lengthEqual:
+          path: spec.groups[1].rules
+          count: 5
+      - equal:
+          path: spec.groups[1].rules[0].alert
+          value: LoreWebhooksNotStored
+      - matchRegex:
+          path: spec.groups[1].rules[3].expr
+          pattern: 'lore_outbox_depth\{namespace="NAMESPACE"\}\) > 0$'

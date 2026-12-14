@@ -12,6 +12,7 @@ set shell := ["bash", "-eu", "-o", "pipefail", "-c"]
 import? 'docker.just'
 import? 'helm.just'
 import? 'ui.just'
+import? 'dev.just'
 
 project_name      := "lore"
 project_owner     := "donaldgifford"
@@ -66,11 +67,16 @@ run: build
 # Run all tests with the race detector
 [group('test')]
 test:
-    @go test -v -race ./...
+    @go test -v -race ./cmd/... ./internal/... ./api/... ./test/...
 
 # Run all tests (core + plugins)
 [group('test')]
 test-all: test
+
+# Run the tests behind the integration tag (needs Docker; downloads a Temporal dev server once)
+[group('test')]
+test-integration:
+    @go test -race -tags integration -timeout 20m ./cmd/... ./internal/... ./test/...
 
 # Run tests for a single package: just test-pkg ./pkg/foo
 [group('test')]
@@ -100,6 +106,18 @@ lint:
 lint-fix:
     @golangci-lint run --fix ./...
 
+# Lint api/openapi.yaml with vacuum and fail on internal/api/gen drift
+[group('lint')]
+lint-api: generate-api
+    @vacuum lint --ruleset api/vacuum.yaml --details api/openapi.yaml
+    @git diff --exit-code -- internal/api/gen
+
+# Vet the store's queries with sqlc and fail on internal/store/db drift
+[group('lint')]
+lint-sql: generate-sql
+    @cd internal/store && go tool sqlc vet
+    @git diff --exit-code -- internal/store/db
+
 # Verify the golangci-lint configuration
 [group('lint')]
 lint-config:
@@ -115,6 +133,22 @@ lint-actions:
 fmt:
     @gofmt -s -w .
     @goimports -w -local {{ goimports_local }} .
+
+# ─── Generate ───────────────────────────────────────────────────────
+
+# Regenerate everything generated: the API server, the store's queries and the UI's API types
+[group('generate')]
+generate: generate-api generate-sql generate-ui-api
+
+# Generate the store's query package (internal/store/db) with sqlc
+[group('generate')]
+generate-sql:
+    @cd internal/store && go tool sqlc generate
+
+# Generate internal/api/gen from api/openapi.yaml with oapi-codegen
+[group('generate')]
+generate-api:
+    @go tool oapi-codegen -config api/oapi-codegen.yaml api/openapi.yaml
 
 # ─── License compliance ─────────────────────────────────────────────
 

@@ -1,0 +1,148 @@
+---
+suite: ways in from outside
+# The UI and the webhook endpoint are the only two. The api and worker
+# roles have no Ingress and no route in any configuration.
+templates:
+  - templates/ingest-ingress.yaml
+  - templates/ingest-httproute.yaml
+  - templates/ui-ingress.yaml
+  - templates/ui-httproute.yaml
+values:
+  - values/minimal.yaml
+tests:
+  - it: exposes nothing by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: routes only the webhook path to ingest
+    template: templates/ingest-ingress.yaml
+    set:
+      ingest.ingress.enabled: true
+      ingest.ingress.className: nginx
+      ingest.ingress.hosts:
+        - host: hooks.example.com
+      ingest.ingress.tls:
+        - secretName: hooks-tls
+          hosts: [hooks.example.com]
+    asserts:
+      - isKind:
+          of: Ingress
+      - equal:
+          path: spec.ingressClassName
+          value: nginx
+      - equal:
+          path: spec.rules
+          value:
+            - host: hooks.example.com
+              http:
+                paths:
+                  - path: /webhooks/github
+                    pathType: Exact
+                    backend:
+                      service:
+                        name: RELEASE-NAME-lore-ingest
+                        port:
+                          name: http
+      - equal:
+          path: spec.tls[0].secretName
+          value: hooks-tls
+
+  - it: routes everything the BFF serves to the UI
+    template: templates/ui-ingress.yaml
+    set:
+      ui.ingress.enabled: true
+      ui.ingress.hosts:
+        - host: lore.example.com
+    asserts:
+      - equal:
+          path: spec.rules
+          value:
+            - host: lore.example.com
+              http:
+                paths:
+                  - path: /
+                    pathType: Prefix
+                    backend:
+                      service:
+                        name: RELEASE-NAME-lore-ui
+                        port:
+                          name: http
+
+  - it: has no UI Ingress when the UI is off
+    template: templates/ui-ingress.yaml
+    set:
+      ui.enabled: false
+      ui.ingress.enabled: true
+      ui.ingress.hosts:
+        - host: lore.example.com
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: routes only a POST to the webhook path with the Gateway API
+    template: templates/ingest-httproute.yaml
+    set:
+      ingest.httpRoute.enabled: true
+      ingest.httpRoute.hostnames: [hooks.example.com]
+      ingest.httpRoute.parentRefs:
+        - name: public
+          namespace: gateway
+    asserts:
+      - isKind:
+          of: HTTPRoute
+      - equal:
+          path: spec.parentRefs[0].name
+          value: public
+      - equal:
+          path: spec.rules
+          value:
+            - matches:
+                - path:
+                    type: Exact
+                    value: /webhooks/github
+                  method: POST
+              backendRefs:
+                - name: RELEASE-NAME-lore-ingest
+                  port: 80
+
+  - it: routes the UI with the Gateway API
+    template: templates/ui-httproute.yaml
+    set:
+      ui.httpRoute.enabled: true
+      ui.httpRoute.hostnames: [lore.example.com]
+      ui.httpRoute.parentRefs:
+        - name: public
+    asserts:
+      - equal:
+          path: spec.hostnames
+          value: [lore.example.com]
+      - equal:
+          path: spec.rules[0].backendRefs
+          value:
+            - name: RELEASE-NAME-lore-ui
+              port: 80
+---
+suite: ways in, the roles that have none
+templates:
+  - templates/api.yaml
+  - templates/worker.yaml
+values:
+  - values/minimal.yaml
+tests:
+  - it: gives the api and worker roles a cluster Service and nothing more
+    set:
+      ingest.ingress.enabled: true
+      ingest.ingress.hosts:
+        - host: hooks.example.com
+      ui.ingress.enabled: true
+      ui.ingress.hosts:
+        - host: lore.example.com
+    asserts:
+      - hasDocuments:
+          count: 2
+      - containsDocument:
+          kind: Ingress
+          apiVersion: networking.k8s.io/v1
+          any: true
+        not: true

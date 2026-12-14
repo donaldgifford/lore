@@ -40,6 +40,7 @@ created: 2026-12-11
   - [The API](#the-api)
   - [The UI](#the-ui)
   - [Observability](#observability)
+  - [As built by IMPL-0001](#as-built-by-impl-0001)
 - [API / Interface Changes](#api--interface-changes)
 - [Data Model](#data-model)
 - [Testing Strategy](#testing-strategy)
@@ -75,7 +76,7 @@ that this document does not name as an extension point.
 
 | # | Decision | Section |
 | - | -------- | ------- |
-| 1 | One binary, `lored`, with roles `api`, `ingest` and `worker`, plus a UI image. Same shape as `boopd` | [Components](#components) |
+| 1 | One binary, `lore`, with roles `api`, `ingest` and `worker`, plus a UI image. Same shape as `boopd` | [Components](#components) |
 | 2 | Postgres is the record: an append-only event log plus projections. Meilisearch is derived | [The store](#the-store) |
 | 3 | Sign-in is the GitHub App's user authorisation, not the OIDC provider | [Sign-in and tokens](#sign-in-and-tokens) |
 | 4 | Visibility is a per-person repository set from GitHub, cached, applied in one middleware and one search filter | [Visibility](#visibility) |
@@ -83,11 +84,16 @@ that this document does not name as an extension point.
 | 6 | Webhooks are hints. A debounced GraphQL sync is the truth for pull request state | [Ingestion](#ingestion) |
 | 7 | Sweeps are Temporal workflows, paced under GitHub's write limits, with each item pinned to a head commit | [Sweeps](#sweeps) |
 | 8 | Diffs are fetched on demand with the person's token and never stored | [Diffs](#diffs) |
-| 9 | The API is ConnectRPC. This departs from the OpenAPI convention in boop, repo-guardian and docz-api | [The API](#the-api) |
+| 9 | The API is OpenAPI 3.1, as in boop, repo-guardian and docz-api ([ADR-0001](../adr/0001-openapi-31-for-the-lore-api.md)) | [The API](#the-api) |
 | 10 | The UI is built on `@donaldgifford/design-system` with the same BFF as boop | [The UI](#the-ui) |
 
-Each row becomes an ADR when this design is approved
-([ADRs to record](#adrs-to-record)).
+Rows 2 to 6, 8 and 9 are recorded as ADRs, and the rest are listed under
+[ADRs to record](#adrs-to-record).
+
+**Amended 2026-12-12** for the decisions made in
+[IMPL-0001](../impl/0001-lore-core-mvp-ingest-sign-in-inbox-and-review.md):
+the names (`lore`, `lore.hcl`, `charts/lore`), OpenAPI in place of
+ConnectRPC, the rollout order, and the UI's CSP.
 <!--docz:overview:end-->
 
 ## Goals and Non-Goals
@@ -155,9 +161,9 @@ the conventions, and this design follows them unless it says otherwise.
 | Components, tokens, shell | `@donaldgifford/design-system` | boop DESIGN-0004, repo-guardian DESIGN-0039 |
 | Fake GitHub for end-to-end tests | `test/fakegithub` | boop |
 
-boop ADR-0007 moves the shared Go pieces into `donaldgifford/x`. lore
-imports them from `x` if that extraction has landed when work starts, and
-otherwise copies with the source recorded in each package doc, as boop did.
+boop ADR-0007 moves the shared Go pieces into `donaldgifford/x`. That
+module was not published when work started (checked 2026-12-11), so lore
+copies from boop with the source recorded in each package doc, as boop did.
 lore does not import boop, repo-guardian or docz-api.
 
 ### What is new here
@@ -207,12 +213,12 @@ of writing and are read from configuration, not compiled in.
 ```mermaid
 flowchart LR
   GH[GitHub]
-  subgraph L["lored — one binary, three roles"]
+  subgraph L["lore — one binary, three roles"]
     ING["ingest<br/>webhooks"]
-    API["api<br/>ConnectRPC · auth"]
+    API["api<br/>OpenAPI · auth"]
     WRK["worker<br/>Temporal activities"]
   end
-  UI["lored-ui<br/>Bun BFF + SPA"]
+  UI["lore-ui<br/>Bun BFF + SPA"]
   PG[(Postgres<br/>events · projections)]
   MS[(Meilisearch)]
   TP[Temporal]
@@ -239,13 +245,14 @@ flowchart LR
 | Role | Does | Holds |
 | ---- | ---- | ----- |
 | `ingest` | Receives and verifies webhooks, appends events, applies projections, signals sync workflows | Webhook secret, database writer role |
-| `api` | Serves ConnectRPC, runs sign-in, resolves visibility, performs single actions, starts sweeps | App client secret, database reader and writer roles, transit access |
+| `api` | Serves the API, runs sign-in, resolves visibility, performs single actions, starts sweeps | App client secret, database reader and writer roles, transit access |
 | `worker` | Runs Temporal activities: backfill, sync, repair, index, sweeps | App private key, database writer role, Meilisearch key, transit access |
-| `lored-ui` | Bun and Hono BFF and the static SPA. Holds the session cookie, proxies to `api` | Session encryption key |
+| `lore-ui` | Bun and Hono BFF and the static SPA. Holds the session cookie, proxies to `api` | Session encryption key |
 
-Naming follows boop: repository `lore`, service `lored` (binary, image,
-chart, Temporal namespace), GitHub App `lore`. DESIGN-0003 adds a second
-App, `lore-agent`.
+Naming: repository, binary, image, chart and Temporal namespace are all
+`lore`, and the UI image is `lore-ui`. The configuration file is
+`lore.hcl`. The GitHub App is `lore` (`lore-fartlab-dev` in the homelab).
+DESIGN-0003 adds a second App, `lore-agent`.
 
 ### Scope
 
@@ -253,7 +260,7 @@ Two layers decide what lore ingests.
 
 1. **The installation.** An organisation owner installs the App on all
    repositories or on selected ones. lore cannot see anything else.
-2. **`lored.hcl`.** Narrows each installation. A repository is in scope if
+2. **`lore.hcl`.** Narrows each installation. A repository is in scope if
    its installation is listed and it passes that block's filters.
 
 ```hcl
@@ -332,7 +339,13 @@ other.
   methods that write. Ingestion, sync and backfill use it.
 - **`act.Client`** is built from one person's user access token. It has the
   write methods. It is constructed only from a `Principal` that came through
-  sign-in, and each call records an audit row before it is sent.
+  sign-in, and each call records an audit row before it is sent. The package
+  has one function, `act.As`, which takes the person sign-in resolved and
+  the tokens they were issued and lends a client for the length of a
+  callback. There is no constructor from a token, and a test holds the
+  package to that shape and keeps it out of the worker's import graph. The
+  audit row is written by the caller, `internal/service`, before `act.As`
+  and completed after it.
 
 No code path in this design writes to GitHub with an installation token.
 DESIGN-0003 adds a third client for the `lore-agent` App and does not
@@ -346,8 +359,13 @@ Postgres is the record. The shape is boop DESIGN-0004's: an append-only
 - **Append and apply.** `ingest` and `worker` call one function that
   inserts the event and updates the projections it affects, in one
   transaction. A projection can be rebuilt by replaying `events`.
-- **Idempotency.** Webhook events are keyed by `X-GitHub-Delivery`. Sync
-  results are keyed by `(node_id, updated_at)`. Replays are no-ops.
+- **Idempotency.** Webhook events are keyed by `X-GitHub-Delivery` and
+  what in the delivery they are about. A sync result is keyed by the
+  observation (the workflow run and a sequence), not by
+  `(node_id, updated_at)`: a check run changes a pull request without
+  moving `updated_at`, so two different states can share that pair. A
+  sync that reads exactly what the last one read is recognised by a
+  digest of the snapshot and appends nothing. Replays are no-ops.
 - **Ordering.** GitHub does not order deliveries. Projections never trust
   a payload to be newer than what they hold: a row is replaced only when the
   incoming `updated_at` is later, and anything stateful about a pull request
@@ -371,8 +389,8 @@ sequenceDiagram
   GH->>I: webhook (pull_request.synchronize)
   I->>I: verify signature, dedup delivery id
   I->>PG: append event, apply projection, write outbox
-  I->>T: SignalWithStart SyncThread(repo, number)
   I-->>GH: 202
+  I->>T: outbox dispatcher: SignalWithStart SyncThread(repo, number)
   T->>W: SyncThread after debounce
   W->>GH: GraphQL pull request query (read-only token)
   W->>PG: append sync event, apply, write outbox
@@ -386,6 +404,17 @@ requested reviewers, mergeability, changed files) is not derived from
 payloads. Instead the event signals a `SyncThread` workflow for that pull
 request.
 
+**The outbox carries the hint.** The request that appends an event also
+writes an outbox row, in the same transaction, and answers 202. A
+dispatcher in the `ingest` role drains the outbox and does the
+SignalWithStart. Pending rows for the same thread collapse into one. A
+row is claimed (`claimed_at`, with a one minute hold) before it is sent,
+so a hint that arrives during a send becomes a new row rather than being
+lost, and a send that fails is tried again with a growing delay. Delivery
+is at least once and unordered, which a hint can be. Temporal being down
+therefore delays syncs and loses none, and it does not make `ingest`
+unready: GitHub's deliveries are still accepted.
+
 **`SyncThread`** is a short workflow keyed `thread/<repo id>/<number>`. It
 waits a debounce interval (default 5 s) so a burst of events becomes one
 sync, then runs one GraphQL query that returns the pull request's title,
@@ -395,30 +424,62 @@ head and base, and the first page of changed files. Further pages of files
 are fetched only when the first page is full. Issues use a
 smaller query. The result is applied the same way an event is.
 
-**Backfill.** When a repository enters scope, `BackfillRepo` pages through
-its pull requests and issues with GraphQL, newest first, back to
-`sync.backfill_since`, then comments and reviews for each. It is gated by
-the installation's budget so a large backfill cannot starve live sync, and
-it checkpoints its cursor so a restart resumes. Threads appear in the UI as
-they land, with a banner on the repository until backfill completes.
+What people wrote (comments, reviews, review comments) is listed over REST
+only for a thread whose counts say there is something the store does not
+hold, and an entry already stored with the same `updated_at` is not
+written again. A hint that arrives while a sync runs causes one more. A
+sync that GitHub refuses or slows is retried with a delay that doubles
+from 30 s to 10 min; `mergeable: UNKNOWN` is read again twice. The
+workflow ends when no hint is left, so an idle thread costs nothing, and a
+thread or installation that is gone ends it for good.
 
-**Repair.** A scheduled `RepairWorkflow` per installation:
+**Backfill.** When a repository enters scope, `BackfillRepo` pages through
+its pull requests with GraphQL, most recently updated first, in three
+passes: open ones whatever their age, closed and merged ones back to
+`sync.backfill_since`, then whatever changed while the backfill ran. Each
+pull request is recorded with its comments and reviews. It is gated by
+the installation's budget so a large backfill cannot starve live sync, and
+it saves its pass and cursor in `repo_sync` after every page so a restart
+resumes. Threads appear in the UI as they land, with a banner on the
+repository until backfill completes. A repository that leaves scope and
+comes back is backfilled again.
+
+**Repair.** A schedule per `app` block runs `RepairWorkflow` every
+`sync.repair_every`. It lists the App's installations (recording any that
+were added, suspended or removed while lore was not listening), then:
 
 1. lists failed webhook deliveries from the App's hook deliveries API since
-   the last run and requests redelivery;
-2. lists pull requests and issues updated since the last successful run
-   (one search per organisation, by `updated`) and signals `SyncThread` for
-   any whose `updated_at` is later than the stored one;
+   the last run and requests redelivery of those whose last attempt got no
+   answer or a 5xx, up to five attempts each;
+2. for each installation, lists pull requests updated since the last
+   successful run (one search per account, by `updated`) and signals
+   `SyncThread` for any whose `updated_at` is later than the stored one;
 3. reconciles the repository list against the installation and
-   `lored.hcl`.
+   `lore.hcl`, and starts the backfill of any repository that has not
+   finished one;
+4. refreshes an organisation's teams and their members.
 
 Step 2 is what makes an outage self-healing: lore does not depend on every
-webhook arriving.
+webhook arriving. The search is windowed: results are read oldest first
+and the window's start moves up to the last one read, so an outage of any
+length stays under the 1,000-result cap. The mark is saved only when the
+whole run succeeded, and the next run starts five minutes before it.
+
+An hourly `MaintenanceWorkflow` trims the event log and stored deliveries
+to their retention, and removes the rows of a repository that has been
+out of scope for longer than `sync.grace_period`.
 
 **Budget.** All `read.Client` traffic for an installation goes through the
-`InstallationWorkflow` budget from boop and repo-guardian, which reads
-`/rate_limit` for REST and GraphQL and admits work against it. Live sync has
-priority over repair, and repair over backfill.
+`InstallationWorkflow` budget from boop and repo-guardian. Work takes a
+lease that declares what it may cost in REST requests and GraphQL points,
+and reports what GitHub's answers said was left; the budget reads
+`/rate_limit` itself only when it has heard nothing for ten minutes. Live
+sync has priority over repair, and repair over backfill, by floors: a
+class is admitted only while what remains, less what open leases have
+declared, stays above its share of the hourly limit (live 2 %, repair
+25 %, backfill 50 %). So a backfill stops with half the hour's budget
+left for everything else. A secondary limit pauses every class until the
+time GitHub named.
 
 **Teams.** Team review requests need team membership. `member`,
 `membership` and `team` events maintain `teams` and `team_members`, with a
@@ -437,10 +498,30 @@ application flow with PKCE. The BFF runs the flow, as boop's BFF runs OIDC.
 3. The BFF sets an encrypted `__Host-lore_session` cookie holding only the
    lore user id and a session id. The browser never holds a GitHub token.
 
+The session id is the BFF's credential to `api`: the `/api` proxy sends
+it as `Authorization: Bearer lore_sess_…` and drops whatever
+`Authorization` and `Cookie` the browser sent. `api` makes the id after
+the exchange, stores only its SHA-256, and resolves it to a person on
+every request, so the BFF holds no secret of its own and a stolen
+database row is not a session. `POST /session` (the exchange) and
+`DELETE /session` are the BFF's alone; the proxy refuses them from a
+browser. The BFF checks `Origin` against its public URL on sign-out and
+on every proxied request that is not a `GET` or `HEAD`.
+
+**Who may sign in.** The `signin` block in `lore.hcl` lists logins and
+organisations; admins are always on it. `api` checks the list against
+the login GitHub reports for the new token, before anything is stored,
+and again at every visibility refresh, so someone taken off the list is
+signed out within `visibility.max_age`.
+
 **Token storage.** `user_tokens` holds the access token, refresh token and
 both expiries, encrypted with OpenBao's transit engine. The database holds
 ciphertext, and the key never leaves OpenBao. `api` and `worker` are the
-only roles with transit access.
+only roles with transit access. Each value is bound to its row and
+column (`user_tokens/<user id>/<column>` as associated data), so a
+ciphertext copied to another row does not open. Local development seals
+with a key file instead (`tokens { key_file }`), behind the same
+`Sealer` interface.
 
 **Refresh.** A refresh token is single use, so two concurrent refreshes
 would invalidate each other. Refresh takes a row lock on `user_tokens`,
@@ -477,14 +558,18 @@ refreshed in the background when older than half that, so a request rarely
 waits on GitHub. Events that change access (`member`,
 `membership`, `team`, `team_add`, `repository` privatised or transferred,
 `installation_repositories`) mark the affected people's rows stale, which
-forces a refresh on their next request.
+forces a refresh on their next request. A private repository counts
+only while the person's listing is neither stale nor older than the
+cache age: a listing that cannot be refreshed degrades to the public
+repositories, never to a remembered private one. Revoking the
+authorisation deletes the listing with the tokens.
 
 The window is a deliberate trade: someone removed from a repository can
 keep seeing lore's copy of its threads for up to the cache age if the
 invalidating event is missed. Writes are not affected, because GitHub
 checks the person's token on every write.
 
-**Enforcement.** One ConnectRPC interceptor resolves `AllowedRepos` for the
+**Enforcement.** One middleware resolves `AllowedRepos` for the
 principal and puts it in the request context, as docz-api's
 `authorize.Middleware` does. Below it:
 
@@ -492,7 +577,7 @@ principal and puts it in the request context, as docz-api's
   argument and filters in SQL (`repo_id = ANY($allowed)`). There is no
   query function that omits it.
 - A direct fetch of a thread in a repository outside the set returns
-  `NOT_FOUND`, identical to a thread that does not exist.
+  not found, identical to a thread that does not exist.
 - Search adds `repo_id IN [...]` to every query before it reaches
   Meilisearch. Hits, total counts and facet counts are all computed after
   the filter.
@@ -500,7 +585,7 @@ principal and puts it in the request context, as docz-api's
   through the same filtered queries. There are no global counters.
 
 **Service principals.** DESIGN-0003 adds principals that are not people.
-The interceptor is written against a `Principal` interface with an
+The middleware is written against a `Principal` interface with an
 `AllowedRepos` method so that a second implementation slots in.
 
 ### The inbox
@@ -524,6 +609,15 @@ Each row shows why it is in that view (for example "requested from
 narrowed by organisation, repository, author and label, and the narrowing
 lives in the URL.
 
+Each view is one query, and the sidebar's counts are one more that
+repeats the seven predicates; a store test holds every count to the rows
+its view pages through. A view answers with the facts its reason is made
+from (who asked, when, the state of the person's last review), and
+`internal/service` turns them into the sentence, so the same words reach
+any transport. Pages are keyset-paged on `(updated_at, repo_id, number)`.
+Narrowing to a repository the person cannot see answers exactly as
+narrowing to one that does not exist: an empty page.
+
 "Needs my review" is checked against GitHub's own
 `is:open review-requested:@me` search in the end-to-end tests, since that
 is the list people already trust.
@@ -534,7 +628,8 @@ is the list people already trust.
 with repository, number, title, author, last activity, reply count and
 labels, a kind filter (everything, pull requests, issues) and a state
 filter (any, open, merged, closed). It is cursor-paginated on
-`(last_activity_at, id)`.
+`(updated_at, id)`: GitHub moves a thread's `updated_at` for a comment
+or a review, so it is the last activity.
 
 **The thread page** is one chronological conversation: the opening post,
 then comments, reviews and review comments in time order, with state
@@ -584,6 +679,9 @@ person's token, and are not stored.
 - The response is cached in memory in `api` for a few minutes, keyed by
   `(repo_id, base_sha, head_sha)`, and served from cache only after the
   `AllowedRepos` check. Nothing is written to Postgres or disk.
+  The cache holds the diff's content and nothing about the pull request:
+  two pull requests between the same commits share an entry, and each
+  gets its own links.
 - GitHub refuses a diff over its size limits. `GetDiff` then falls back to
   the pull request files endpoint, which returns per-file patches (without
   a patch for very large files) for a capped number of files, and the UI
@@ -612,7 +710,11 @@ opened as one, and the screen walks it.
   the event (`APPROVE`, `REQUEST_CHANGES` or `COMMENT`), the body, the
   comments and `commit_id` set to the head the person was shown. If the
   head moved while they were reading, the screen says so and shows the
-  interdiff range before allowing an approval.
+  interdiff range before allowing an approval. lore refuses the approval
+  itself (`head_moved`), after asking GitHub what the head is with the
+  person's token: the store can be a webhook behind. A comment or a
+  request for changes on the commit that was read is still sent. Once
+  GitHub has the review, the draft is removed.
 - **Viewed files.** Per person and head commit, stored in lore.
 - **Prefetch.** The next item's thread and diff are requested while the
   current one is on screen.
@@ -644,6 +746,21 @@ For each: resolve the principal, check `AllowedRepos`, write an
 result. lore does not pre-judge permission beyond visibility. GitHub is the
 authority, and a 403 is shown as GitHub's answer. The stored `permissions`
 only decide what the UI offers.
+
+An attempt lore refuses itself (actions turned off, a moved head, a pull
+request the person cannot see) has its row too. The row holds who, what,
+which thread and commit, the request id and GitHub's status, and never
+what the person wrote.
+
+The `api` role cannot write the event log. After GitHub takes an action it
+hints the thread's `SyncThread` with a flag that says a person acted: the
+worker reads the thread without the debounce and records what it finds as
+an event of source `action`, so the projections and the inbox follow in
+about a second instead of waiting for the webhook. If the hint cannot be
+made the webhook does the same a little later.
+
+A secondary rate limit on a write is waited out inside the request, for as
+long as GitHub says, when that is under 45 seconds, and at most twice.
 
 The BFF forwards action requests only with a matching `Origin` and the
 session cookie, as boop's does for its action POSTs.
@@ -679,7 +796,7 @@ the sweep with exactly that list and those head commits.
 - A sweep has a maximum size (default 200 items).
 - A sweep can be cancelled. Completed items stay done.
 
-**Sweep policy.** `lored.hcl` can restrict what is sweepable. The default
+**Sweep policy.** `lore.hcl` can restrict what is sweepable. The default
 allows approve only on pull requests that are open, not draft, have passing
 checks and have no outstanding "changes requested".
 
@@ -708,19 +825,22 @@ skipped with reasons, failed with GitHub's message.
 
 ### The API
 
-The API is ConnectRPC, defined in protobuf under `proto/lore/v1`, generated
-with `buf`. Go handlers use `connect-go`. The SPA uses `connect-es` with
-`@connectrpc/connect-query` on TanStack Query.
+The API is described by one OpenAPI 3.1 document, `api/openapi.yaml`
+([ADR-0001](../adr/0001-openapi-31-for-the-lore-api.md)). The Go server is
+generated with `oapi-codegen`. The SPA uses types from `openapi-typescript`
+through `openapi-fetch`, with TanStack Query.
 
-| Service | Methods |
-| ------- | ------- |
-| `MetaService` | `GetMe`, `ListOwners`, `ListRepos`, `GetConfig` |
-| `InboxService` | `GetInbox` (counts per view), `ListView` |
-| `ThreadService` | `ListThreads`, `GetThread`, `ListEntries` |
-| `SearchService` | `Search`, `ParseQuery` |
-| `ReviewService` | `GetDiff`, `GetDraft`, `SaveDraft`, `SubmitReview`, `SetViewed` |
-| `ActionService` | `Comment`, `SetState`, `SetLabels`, `RequestReviewers`, `PreviewSweep`, `CreateSweep`, `GetSweep`, `CancelSweep`, `WatchSweep` (server stream) |
-| `AdminService` | `ListInstallations`, `GetSyncStatus`, `Resync`, `Reindex` |
+Operations are grouped by tag. The names below are operation ids.
+
+| Tag | Operations |
+| --- | ---------- |
+| `meta` | `getMe`, `listOwners`, `listRepos`, `getConfig` |
+| `inbox` | `getInbox` (counts per view), `listView` |
+| `threads` | `listThreads`, `getThread`, `listEntries` |
+| `search` | `search`, `parseQuery` |
+| `review` | `getPull`, `getDiff`, `listReviewComments`, `getDraft`, `saveDraft`, `submitReview`, `setViewed` |
+| `actions` | `comment`, `setState`, `setLabels`, `requestReviewers`, `previewSweep`, `createSweep`, `getSweep`, `cancelSweep` |
+| `admin` | `listInstallations`, `getSyncStatus`, `resync`, `reindex` |
 
 Conventions:
 
@@ -728,21 +848,13 @@ Conventions:
   a `Principal`. DESIGN-0003's MCP tools call the same functions, so the
   two transports cannot drift apart on access or behaviour.
 - Lists are cursor-paginated with an opaque `page_token`.
-- Errors use Connect codes. `NOT_FOUND` covers both absent and not
-  visible. GitHub's refusal of an action is `PERMISSION_DENIED` with
+- Errors use one problem shape with a stable `code`. 404 covers both
+  absent and not visible. GitHub's refusal of an action is 403 with
   GitHub's message in the detail.
-- `AdminService` requires the person to be listed under `admins` in
-  `lored.hcl`.
-- The Connect protocol runs over HTTP/1.1 through the BFF, including the
-  one server stream.
-
-**This departs from house convention.** boop, repo-guardian and docz-api
-publish OpenAPI 3.1 and generate with `oapi-codegen` and `openapi-fetch`.
-ConnectRPC gives typed streaming and one schema for Go and TypeScript, and
-costs the `curl`-friendly surface, the shared API test helpers and the
-existing BFF proxy rules, which assume REST verbs. Connect's JSON mode over
-POST keeps `curl` usable. This is the first ADR to write, and it should be
-decided before any handler exists ([OQ1](#open-questions)).
+- The `admin` operations require the person to be listed under `admins` in
+  `lore.hcl`.
+- There is no streaming. Sweep progress is polled through `getSweep`, and
+  ConnectRPC comes back only if that proves inadequate.
 
 ### The UI
 
@@ -753,7 +865,10 @@ with no local tokens.
 
 The BFF differs from boop's in one place: its sign-in handler runs the
 GitHub App authorisation flow where boop's runs OIDC. Sessions, the proxy,
-the CSP, static serving and health are the same code shape.
+static serving and health are the same code shape. The CSP differs in one
+directive: `style-src 'self' 'unsafe-inline'`, because the diff renderer
+(`@pierre/diffs`) injects inline styles and offers no nonce. This is to be
+revisited before the work deployment.
 
 | Page | Route | Shows |
 | ---- | ----- | ----- |
@@ -790,14 +905,61 @@ the CSP, static serving and health are the same code shape.
 OpenTelemetry traces and Prometheus metrics, set up as in boop's
 `internal/observability`. The metrics that matter for this service:
 
-- webhook receive count and verify failures, and delay from GitHub's event
-  time to applied;
-- `SyncThread` lag and GraphQL cost per sync;
-- outbox depth and index lag;
-- installation budget remaining and admissions deferred;
+- webhook receive count and verify failures
+  (`lore_webhooks_total{app,event,outcome}`), and delay from GitHub's event
+  time to applied (`lore_webhook_applied_seconds`);
+- `SyncThread` lag (`lore_sync_lag_seconds{class}`) and GraphQL cost
+  (`lore_graphql_points_total{operation}`);
+- outbox depth (`lore_outbox_depth`) and index lag;
+- installation budget remaining (`lore_budget_limit`,
+  `lore_budget_remaining`, `lore_budget_open_leases`);
 - visibility cache hits, refreshes and refresh failures;
 - actions and sweep items by result, and secondary-limit pauses;
 - token refreshes and failures.
+
+The last three are not exported by the first version: what it has for
+them is the `audit_log` row for every action and the api role's log.
+The chart's alerts and dashboard are over the metrics above them, which
+`ingest` and `worker` do export.
+
+### As built by IMPL-0001
+
+What the first version settled that this document left open, or does
+differently. IMPL-0001 has the detail, phase by phase.
+
+- **Covered.** Ingestion, sign-in and tokens, visibility, the inbox,
+  diffs, the review screen and review actions. Sweeps, the thread list
+  and page, search, issues and Meilisearch are not built.
+- **One binary, four roles.** `lore api`, `ingest`, `worker` and
+  `migrate`, plus `lore config validate` and `lore admin`. The
+  dispatcher that drains the outbox into Temporal runs inside `ingest`.
+- **Operator commands.** `lore admin rebuild` replays the event log into
+  the projections, `lore admin resync <owner>/<repo>` starts a
+  repository's backfill again, and `lore admin revoke <login>` ends a
+  person's sessions and forgets their tokens. Each runs in a pod of the
+  role whose database rights it needs.
+  [RUNBOOK-0001](../runbook/0001-operate-lore.md) is how they are used.
+- **The API and the BFF.** OpenAPI, generated on both sides. The API
+  does the code exchange and keeps the tokens; the BFF holds a session
+  id in a sealed cookie and no GitHub secret.
+- **Tokens.** Sealed by OpenBao transit, or a key file for local
+  development. There is no rewrap pass: a token is sealed again when
+  GitHub refreshes it.
+- **Configuration.** One `lore.hcl`, and every secret a file it names.
+  `actions { enabled = false }` is the read-only switch.
+- **The chart.** One Deployment and Service per role from one image, the
+  UI's Deployment, and `migrate` as a Helm or Argo CD hook. `lore.hcl`
+  is rendered from values into a ConfigMap; secrets are keys of existing
+  Secrets, mounted into the roles that read them and no others. Only the
+  UI and `/webhooks/github` have an Ingress or HTTPRoute, and a
+  NetworkPolicy lets only the UI's pods reach `api`. It ships alerts and
+  a Grafana dashboard.
+- **Testing.** A fake GitHub (`test/fakegithub`) stands in for the real
+  one in the integration suite (`test/e2e`) and, as a pod, in the k3d
+  suite that installs the chart (`test/k3d`). The Playwright flows are
+  not written.
+- **Releases.** The `lore` and `lore-ui` images, the binary and the
+  chart carry one version, published on merge to `main`.
 <!--docz:detailed-design:end-->
 
 <!--docz:api-changes:start-->
@@ -805,22 +967,22 @@ OpenTelemetry traces and Prometheus metrics, set up as in boop's
 
 Everything here is new.
 
-- **ConnectRPC services** as listed in [The API](#the-api), under
-  `/lore.v1.<Service>/<Method>`.
-- **HTTP endpoints outside Connect:** `POST /webhooks/github` on `ingest`;
+- **The OpenAPI operations** listed in [The API](#the-api), under
+  `/api/v1`.
+- **HTTP endpoints outside the API:** `POST /webhooks/github` on `ingest`;
   `GET /auth/github/login`, `GET /auth/github/callback` and
   `POST /auth/logout` on the BFF; `/healthz`, `/readyz` and `/metrics` on
   every role.
-- **Commands:** `lored api`, `lored ingest`, `lored worker`,
-  `lored migrate`, `lored config validate`.
-- **Configuration:** `lored.hcl` with `app`, `scope`, `sync`, `sweep`,
+- **Commands:** `lore api`, `lore ingest`, `lore worker`,
+  `lore migrate`, `lore config validate`.
+- **Configuration:** `lore.hcl` with `app`, `scope`, `sync`, `sweep`,
   `visibility` and `admins` blocks, rendered from chart values into a
   ConfigMap as boop renders `boopd.hcl`. Secrets come from mounted files.
-- **Chart:** `charts/lored`, with the three roles as separate Deployments,
+- **Chart:** `charts/lore`, with the three roles as separate Deployments,
   the UI, and the Temporal block from boop. Postgres, Meilisearch, Temporal
   and OpenBao are external.
-- **Images:** `ghcr.io/donaldgifford/lored` and
-  `ghcr.io/donaldgifford/lored-ui`.
+- **Images:** `ghcr.io/donaldgifford/lore` and
+  `ghcr.io/donaldgifford/lore-ui`.
 <!--docz:api-changes:end-->
 
 <!--docz:data-model:start-->
@@ -906,17 +1068,19 @@ The house preference for end-to-end tests over mocks applies.
 There is nothing to migrate. Rollout is staged so that each stage is used
 before the next exists.
 
-1. **Homelab, read only.** Create the `lore` App on the `donaldgifford`
-   account, installable by any account. Deploy `ingest`, `worker`, `api`
-   and the UI with thread list, thread page and search. Backfill. Confirm
-   repair by stopping `ingest` for an hour.
-2. **Inbox.** Sign-in, visibility and the inbox views. Invite a second
-   GitHub account with partial access to exercise visibility for real.
-3. **Review.** The review screen and single actions.
-4. **Sweeps.** With the default policy.
-5. **A second organisation.** Install on another organisation with a
-   narrowed `scope` block.
-6. **Work.** A separate deployment with an enterprise-owned App, after
+1. **Homelab, inbox and review.** Create the `lore` App on the
+   `donaldgifford` account, private to it. Deploy `ingest`, `worker`,
+   `api` and the UI with sign-in, visibility, the inbox and the review
+   screen. Backfill. Confirm repair by stopping `ingest` for an hour.
+   Invite a second GitHub account with partial access to exercise
+   visibility for real. Sign-in comes first because a read-only stage
+   without it has no answer for who may see a private repository. This is
+   IMPL-0001.
+2. **Sweeps.** With the default policy.
+3. **Thread list, thread page and search.** With Meilisearch.
+4. **A second organisation.** Make the App installable by any account and
+   install on another organisation with a narrowed `scope` block.
+5. **Work.** A separate deployment with an enterprise-owned App, after
    [OQ3](#open-questions) and [OQ4](#open-questions) are answered there.
 
 Turning a stage off is a chart value: actions and sweeps each have a
@@ -928,13 +1092,13 @@ switch, and with both off lore is a read-only archive.
 
 | # | Question | Leaning |
 | - | -------- | ------- |
-| OQ1 | ConnectRPC, or OpenAPI as in boop, repo-guardian and docz-api? | ConnectRPC, as stated at the outset, recorded as an ADR with the costs above. Worth a short INV to confirm the BFF proxy and one server stream behave through the ingress |
-| OQ2 | Use `donaldgifford/x`, or copy from boop? | Depends on whether boop ADR-0007's Phase 0 has landed when work starts |
+| OQ1 | ConnectRPC, or OpenAPI as in boop, repo-guardian and docz-api? | **Decided: OpenAPI.** [ADR-0001](../adr/0001-openapi-31-for-the-lore-api.md) |
+| OQ2 | Use `donaldgifford/x`, or copy from boop? | **Decided: copy from boop.** `x` was not published when work started |
 | OQ3 | SAML SSO at work: does a user access token reach organisation resources without a fresh SSO session, and what does the person see when it does not? | Needs a test in a scratch organisation with SSO enforced |
 | OQ4 | How large can the Meilisearch `repo_id IN [...]` filter get before it hurts? A person at work may have thousands of repositories | Measure at 1k, 5k and 20k ids. Fallback: filter by `owner` for organisations where the person can see everything, and by `repo_id` only for the rest |
 | OQ5 | Is a 10 minute visibility cache acceptable, given the invalidating events? | Yes for home. Revisit for work, where a shorter age or a check on thread open may be wanted |
 | OQ6 | Should lore merge pull requests? It needs Contents write on the App | Not in the first version. GitHub auto-merge and Renovate automerge cover the bot case once approved |
-| OQ7 | Transit encryption through OpenBao, or a key from a mounted Secret for the first version? | OpenBao, since the sandbox platform already runs it. A mounted key is the fallback for local development |
+| OQ7 | Transit encryption through OpenBao, or a key from a mounted Secret for the first version? | **Decided: OpenBao transit** in every deployment, with a mounted key for local development only |
 | OQ8 | Does GitHub mark a review made with an App user token with the App's badge, and is that enough attribution without the footer? | Check on the first real approval. The footer stays configurable either way |
 | OQ9 | Do diff annotation and theming components belong in the design system package? | Yes if a second app will render diffs. boop's UI is the likely second |
 | OQ10 | Store review-comment diff hunks? They are source code | Store them: GitHub includes them in the comment and the thread page is unreadable without them. `sync.comment_bodies = false` drops them too |
@@ -943,23 +1107,31 @@ switch, and with both off lore is a read-only archive.
 
 ## ADRs to record
 
-On approval, each of these becomes an ADR in `docs/adr/`:
+Recorded:
 
-1. ConnectRPC for the API, departing from the OpenAPI convention.
-2. Postgres event log with projections is the record. Meilisearch is
-   derived.
-3. People sign in by authorising the GitHub App. The OIDC provider is not
-   used for people.
-4. Visibility is a cached per-person repository set from GitHub, enforced
-   in one interceptor and one search filter.
-5. lore writes to GitHub only with the acting person's token. Installation
-   tokens are requested read-only.
-6. Webhooks are hints. Debounced GraphQL sync is the source of pull request
-   state.
-7. Temporal runs backfill, repair, index sync and sweeps.
-8. Diffs are fetched on demand and not stored.
-9. Sweeps require an explicit confirmed list pinned to head commits.
-10. One deployment per trust environment.
+1. [ADR-0001](../adr/0001-openapi-31-for-the-lore-api.md): OpenAPI 3.1
+   for the API.
+2. [ADR-0002](../adr/0002-postgres-event-log-with-projections.md):
+   Postgres event log with projections is the record.
+3. [ADR-0003](../adr/0003-sign-in-by-authorising-the-github-app.md):
+   people sign in by authorising the GitHub App.
+4. [ADR-0004](../adr/0004-visibility-as-a-cached-per-person-repository-set.md):
+   visibility is a cached per-person repository set from GitHub.
+5. [ADR-0005](../adr/0005-writes-to-github-only-with-the-acting-persons-token.md):
+   lore writes to GitHub only with the acting person's token.
+6. [ADR-0006](../adr/0006-webhooks-as-hints-with-a-debounced-sync-as-the-truth.md):
+   webhooks are hints, and debounced sync is the truth.
+7. [ADR-0007](../adr/0007-temporal-for-sync-backfill-and-repair.md):
+   Temporal runs sync, backfill and repair.
+8. [ADR-0008](../adr/0008-diffs-fetched-on-demand-and-never-stored.md):
+   diffs are fetched on demand and not stored.
+
+Still to record, when the work that depends on them starts:
+
+- Meilisearch is derived from Postgres, and the search filter enforces
+  visibility.
+- Sweeps require an explicit confirmed list pinned to head commits.
+- One deployment per trust environment.
 
 <!--docz:references:start-->
 ## References
@@ -990,7 +1162,6 @@ On approval, each of these becomes an ADR in `docs/adr/`:
   [Best practices for using the REST API](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api)
 - [Diffs, from Pierre](https://diffs.com/docs) and
   [pierrecomputer/pierre](https://github.com/pierrecomputer/pierre)
-- [ConnectRPC](https://connectrpc.com/)
 - [Meilisearch documentation](https://www.meilisearch.com/docs) (filtering,
   multi-search, index swap)
 <!--docz:references:end-->

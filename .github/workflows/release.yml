@@ -7,10 +7,11 @@ name: Release
 #                  (major/minor/patch/dont-release, created by labels.sh)
 #   binary       — goreleaser: archives + checksums + SBOMs + the GitHub Release
 #   image        — multi-arch image via bake, cosign-signed
+#   ui-image     — the lore-ui image, the same way, at the same tag
 #   chart        — Helm chart at the tag-derived version, cosign-signed
-#   *-slsa       — SLSA provenance for image and chart
+#   *-slsa       — SLSA provenance for the images and the chart
 #
-# Versions are lockstep: binary, image, and chart all carry the tag cut
+# Versions are lockstep: binary, images, and chart all carry the tag cut
 # by bump-version (the chart strips the leading v). Chart.yaml keeps a
 # 0.0.0-dev placeholder — `helm package --version/--app-version` stamps
 # the real version at publish time. A PR labeled `dont-release`
@@ -267,6 +268,138 @@ jobs:
       # the image ref from the github context directly.
       image: ghcr.io/${{ github.repository }}
       digest: ${{ needs.image.outputs.digest }}
+      registry-username: ${{ github.actor }}
+    secrets:
+      registry-password: ${{ secrets.GITHUB_TOKEN }}
+
+  # lore-ui, published beside the service image: the chart runs both at
+  # one version (ui.image.tag defaults to the chart's appVersion).
+  ui-image:
+    name: Publish UI image
+    runs-on: ubuntu-latest
+    needs: bump-version
+    # Runs when a tag is available from either path: the dispatch input,
+    # or a non-skipped bump on push. !cancelled() lifts the implicit
+    # success() gate so the dispatch path survives bump-version skipping.
+    if: >-
+      !cancelled() &&
+      needs.bump-version.result != 'failure' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.tag != '') ||
+       (github.event_name == 'push' && needs.bump-version.outputs.skipped != 'true' &&
+        needs.bump-version.outputs.tag != ''))
+    env:
+      TAG: ${{ inputs.tag || needs.bump-version.outputs.tag }}
+    outputs:
+      # digest/published are written by the Capture-image-digest step
+      # (id: digest), NOT the bake step — bake only outputs metadata.
+      digest: ${{ steps.digest.outputs.digest }}
+      published: ${{ steps.digest.outputs.published }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6  # v4.1.2
+
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_REPO }}-ui
+          bake-target: ui-docker-metadata-action
+          tags: |
+            type=semver,pattern={{version}},value=${{ env.TAG }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.TAG }}
+            type=raw,value=latest
+
+      # COMMIT from the checked-out tag (github.sha is the trigger
+      # commit, which differs on dispatch republishes of older tags).
+      - name: Resolve build metadata
+        run: |
+          echo "COMMIT_SHA=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
+
+      # VERSION and COMMIT become the image's labels. NPM_TOKEN is the
+      # build secret the design system installs with (GitHub Packages
+      # wants a token even for a public package); it is mounted into one
+      # RUN of the build stage and is in no layer.
+      - name: Build and push UI image
+        id: bake
+        if: inputs.dry_run != true
+        uses: docker/bake-action@v7
+        env:
+          VERSION: ${{ env.TAG }}
+          COMMIT: ${{ env.COMMIT_SHA }}
+          NPM_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          targets: ui-release
+          source: .
+          files: |
+            docker-bake.hcl
+            ${{ steps.meta.outputs.bake-file-tags }}
+            ${{ steps.meta.outputs.bake-file-labels }}
+          set: |-
+            *.cache-from=type=gha
+            *.cache-to=type=gha,mode=max
+
+      - name: Capture image digest
+        id: digest
+        if: steps.bake.conclusion == 'success' && inputs.dry_run != true
+        # Only the digest reaches the environment: see the image job.
+        env:
+          DIGEST: ${{ fromJSON(steps.bake.outputs.metadata)['ui-release']['containerimage.digest'] }}
+        run: |
+          if [ -z "${DIGEST}" ] || [ "${DIGEST}" = "null" ]; then
+            echo "ERROR: failed to capture image digest from bake metadata"
+            exit 1
+          fi
+          echo "digest=${DIGEST}" >> "$GITHUB_OUTPUT"
+          echo "published=true" >> "$GITHUB_OUTPUT"
+
+      - name: Sign UI image with cosign
+        if: steps.digest.outputs.published == 'true'
+        run: |
+          cosign sign --yes \
+            "${REGISTRY}/${IMAGE_REPO}-ui@${{ steps.digest.outputs.digest }}"
+
+      - name: Write UI image summary
+        if: always()
+        run: |
+          {
+            echo "## GHCR UI Image Publish"
+            echo ""
+            echo "| Field | Value |"
+            echo "|-------|-------|"
+            echo "| Image | \`${REGISTRY}/${IMAGE_REPO}-ui\` |"
+            echo "| Tag | \`${TAG}\` |"
+            echo "| Pushed | \`${{ steps.digest.outputs.published || 'false' }}\` |"
+            if [ -n "${{ steps.digest.outputs.digest }}" ]; then
+              echo "| Digest | \`${{ steps.digest.outputs.digest }}\` |"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  ui-image-slsa:
+    name: SLSA provenance (UI image)
+    needs: ui-image
+    if: needs.ui-image.outputs.published == 'true'
+    permissions:
+      id-token: write
+      packages: write
+      contents: read
+      actions: read
+    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_container_slsa3.yml@v2.1.0
+    with:
+      image: ghcr.io/${{ github.repository }}-ui
+      digest: ${{ needs.ui-image.outputs.digest }}
       registry-username: ${{ github.actor }}
     secrets:
       registry-password: ${{ secrets.GITHUB_TOKEN }}

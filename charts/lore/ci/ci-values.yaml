@@ -1,7 +1,10 @@
 ---
-# Values for chart-testing (`ct install`) and the local k3d loop. The
-# real image may not be published yet when CI installs the chart, so run
-# a busybox stand-in and disable the HTTP probes.
+# Values for chart-testing (`ct lint`, `ct install`) and `helm lint`.
+# The install has no Postgres, Temporal or GitHub behind it, so every
+# container is a busybox stand-in with its probes off and the migrate
+# hook is skipped: what it checks is that the release's objects are
+# accepted and its pods start with their files mounted. The k3d suite
+# (`just k3d-e2e`) runs the real images.
 image:
   repository: busybox
   tag: latest
@@ -13,4 +16,55 @@ command:
 livenessProbe: null
 readinessProbe: null
 
-resources: {}
+lore:
+  apps:
+    home:
+      appId: 123456
+      clientId: Iv23liExampleClientId
+      existingSecret: lore-ci
+  scopes:
+    example:
+      app: home
+      include: ["*"]
+  admins:
+    logins: [example]
+  tokens:
+    keySecret:
+      name: lore-ci
+      key: tokens-key
+
+store:
+  existingSecret: lore-ci
+  migrate:
+    enabled: false
+
+temporal:
+  address: temporal.invalid:7233
+
+ui:
+  image:
+    repository: busybox
+    tag: latest
+  command:
+    - sleep
+    - "900"
+  livenessProbe: null
+  readinessProbe: null
+  publicURL: https://lore.example.com
+  existingSecret: lore-ci
+
+# Stand-ins for the Secrets a real release is given. Not secrets.
+extraObjects:
+  - apiVersion: v1
+    kind: Secret
+    metadata:
+      name: lore-ci
+    stringData:
+      private-key.pem: not-a-key
+      client-secret: not-a-secret
+      webhook-secret: not-a-secret
+      migrator-dsn: postgres://lore_owner@postgres.invalid/lore
+      writer-dsn: postgres://lore_writer@postgres.invalid/lore
+      api-dsn: postgres://lore_api@postgres.invalid/lore
+      tokens-key: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+      session-keys: 0123456789abcdef0123456789abcdef0123456789abcdef

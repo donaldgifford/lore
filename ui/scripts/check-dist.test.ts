@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { offences, scanDist } from "./check-dist";
+import { diffLibraryMark, entryOffences, offences, scanDist } from "./check-dist";
 
 test.each([
   ["a CSS data: font", "a.css", '@font-face{src:url(data:font/woff2;base64,AAAA) format("woff2")}', "data: URL"],
@@ -28,6 +28,21 @@ test("scanDist walks nested CSS and JS only", async () => {
     await writeFile(join(dir, "assets", "bad.js"), 'u="data:image/png;base64,AA"');
     await writeFile(join(dir, "assets", "font.woff2"), "data:font/woff2;base64,");
     expect(await scanDist(dir)).toEqual([{ file: join(dir, "assets", "bad.js"), pattern: "data: URL" }]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("entryOffences finds the diff library in a script the page starts with, and not in a chunk", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lore-dist-"));
+  try {
+    await mkdir(join(dir, "assets"));
+    await writeFile(join(dir, "index.html"), '<script type="module" crossorigin src="/assets/index.js"></script>');
+    await writeFile(join(dir, "assets", "index.js"), 'import("./review.js")');
+    await writeFile(join(dir, "assets", "review.js"), `customElements.define("${diffLibraryMark}", X)`);
+    expect(await entryOffences(dir)).toEqual([]);
+    await writeFile(join(dir, "assets", "index.js"), `customElements.define("${diffLibraryMark}", X)`);
+    expect(await entryOffences(dir)).toEqual([{ file: join(dir, "assets", "index.js"), pattern: "diff library" }]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

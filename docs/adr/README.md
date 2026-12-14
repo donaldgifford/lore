@@ -33,5 +33,13 @@ docz create adr "Your ADR Title"
 <!-- markdownlint-disable MD013 -->
 | ID | Title | Status | Date | Author | Link |
 | --- | --- | --- | --- | --- | --- |
+| ADR-0001 | OpenAPI 3.1 for the lore API | Accepted | 2026-12-12 | Donald Gifford | [0001-openapi-31-for-the-lore-api.md](0001-openapi-31-for-the-lore-api.md) |
+| ADR-0002 | Postgres event log with projections | Accepted | 2026-12-12 | Donald Gifford | [0002-postgres-event-log-with-projections.md](0002-postgres-event-log-with-projections.md) |
+| ADR-0003 | Sign in by authorising the GitHub App | Accepted | 2026-12-12 | Donald Gifford | [0003-sign-in-by-authorising-the-github-app.md](0003-sign-in-by-authorising-the-github-app.md) |
+| ADR-0004 | Visibility as a cached per-person repository set | Accepted | 2026-12-12 | Donald Gifford | [0004-visibility-as-a-cached-per-person-repository-set.md](0004-visibility-as-a-cached-per-person-repository-set.md) |
+| ADR-0005 | Writes to GitHub only with the acting person's token | Accepted | 2026-12-12 | Donald Gifford | [0005-writes-to-github-only-with-the-acting-persons-token.md](0005-writes-to-github-only-with-the-acting-persons-token.md) |
+| ADR-0006 | Webhooks as hints, with a debounced sync as the truth | Accepted | 2026-12-12 | Donald Gifford | [0006-webhooks-as-hints-with-a-debounced-sync-as-the-truth.md](0006-webhooks-as-hints-with-a-debounced-sync-as-the-truth.md) |
+| ADR-0007 | Temporal for sync, backfill and repair | Accepted | 2026-12-12 | Donald Gifford | [0007-temporal-for-sync-backfill-and-repair.md](0007-temporal-for-sync-backfill-and-repair.md) |
+| ADR-0008 | Diffs fetched on demand and never stored | Accepted | 2026-12-12 | Donald Gifford | [0008-diffs-fetched-on-demand-and-never-stored.md](0008-diffs-fetched-on-demand-and-never-stored.md) |
 <!-- markdownlint-restore -->
 <!-- END DOCZ AUTO-GENERATED -->

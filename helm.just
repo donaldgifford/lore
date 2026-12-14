@@ -23,15 +23,16 @@ helm-plugins:
 # Lint the chart: helm lint + chart-testing lint
 [group('helm')]
 helm-lint:
-    @helm lint {{ chart_dir }}
+    @helm lint {{ chart_dir }} -f {{ chart_dir }}/ci/ci-values.yaml
     @ct lint --config ct.yaml --all
 
-# Render templates with default values
+# Render templates with the least values a release needs
 [group('helm')]
 helm-template:
-    @helm template {{ project_name }} {{ chart_dir }}
+    @helm template {{ project_name }} {{ chart_dir }} \
+        -f {{ chart_dir }}/tests/values/minimal.yaml
 
-# Render templates with CI values (busybox stand-in image, probes off)
+# Render templates with CI values (busybox stand-in images, probes off)
 [group('helm')]
 helm-template-ci:
     @helm template {{ project_name }} {{ chart_dir }} \
@@ -80,15 +81,34 @@ k3d-up:
 k3d-down:
     @k3d cluster delete {{ project_name }}
 
-# Build the dev image, import it into k3d, install/upgrade the release
+# Build the images, import them into k3d and install the release beside
+# Postgres, Temporal and the fake GitHub (the inner dev loop; the same
+# stack the end-to-end suite runs against)
 [group('k3d')]
-k3d-install: k3d-up docker-build
-    @k3d image import ghcr.io/donaldgifford/lore:dev \
-        --cluster {{ project_name }}
-    @helm upgrade --install {{ project_name }} {{ chart_dir }} \
-        --set image.tag=dev --set image.pullPolicy=Never
+k3d-install: k3d-e2e-up
 
 # Uninstall the release from the k3d cluster
 [group('k3d')]
 k3d-uninstall:
-    @helm uninstall {{ project_name }}
+    @helm uninstall {{ project_name }} --namespace lore
+
+# ─── k3d end-to-end suite ───────────────────────────────────────────
+
+# Build the three images the suite runs: lore, lore-ui and the fake GitHub
+[group('k3d')]
+k3d-e2e-images:
+    @NPM_TOKEN="${NPM_TOKEN:-$(gh auth token)}" docker buildx bake lore ui-dev fakegithub --load
+
+# Bring the suite's stack up in k3d: Postgres, Temporal, the fake GitHub, then the chart
+[group('k3d')]
+k3d-e2e-up *args: k3d-e2e-images
+    @test/k3d/up.sh {{ args }}
+
+# Run the suite against a stack `just k3d-e2e-up --fresh` has just made
+[group('k3d')]
+k3d-e2e-test:
+    @go test -tags k3d -count=1 -timeout 10m ./test/k3d/
+
+# The whole k3d suite: build, bring up, test. `just k3d-down` removes the cluster.
+[group('k3d')]
+k3d-e2e: (k3d-e2e-up "--fresh") k3d-e2e-test

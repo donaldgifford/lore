@@ -1,0 +1,69 @@
+---
+# The fake GitHub (test/fakegithub/cmd/fakegithub), seeded with the
+# suite's fixture. lore's App endpoint is this Service; its webhooks go to
+# the release's ingest Service, signed with the secret lore was given.
+apiVersion: v1
+kind: Service
+metadata:
+  name: fakegithub
+  labels:
+    app.kubernetes.io/name: fakegithub
+spec:
+  ports:
+    - port: 8080
+      targetPort: http
+      name: http
+  selector:
+    app.kubernetes.io/name: fakegithub
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fakegithub
+  labels:
+    app.kubernetes.io/name: fakegithub
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fakegithub
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: fakegithub
+    spec:
+      containers:
+        - name: fakegithub
+          image: ghcr.io/donaldgifford/lore-fakegithub:dev
+          imagePullPolicy: Never
+          env:
+            - name: LISTEN_ADDR
+              value: ":8080"
+            - name: WEBHOOK_URL
+              value: http://lore-ingest/webhooks/github
+            - name: WEBHOOK_SECRET_FILE
+              value: /etc/fakegithub/webhook-secret
+          ports:
+            - containerPort: 8080
+              name: http
+          readinessProbe:
+            httpGet:
+              path: /_fake/healthz
+              port: http
+            periodSeconds: 2
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 65532
+          volumeMounts:
+            - name: webhook-secret
+              mountPath: /etc/fakegithub
+              readOnly: true
+      volumes:
+        - name: webhook-secret
+          secret:
+            secretName: lore-e2e
+            items:
+              - key: webhook-secret
+                path: webhook-secret

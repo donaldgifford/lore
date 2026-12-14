@@ -27,6 +27,16 @@ ui-test:
 ui-build:
     cd ui && bun run check:dist
 
+# Generate the UI's API types (ui/web/src/api/schema.gen.ts) from api/openapi.yaml
+[group('generate')]
+generate-ui-api:
+    cd ui && bun run gen:api
+
+# Fail when the UI's API types drift from api/openapi.yaml
+[group('ui')]
+ui-check-api:
+    cd ui && bun run check:api
+
 # Run the SPA under Vite (http://localhost:5173)
 [group('ui')]
 ui-dev:
@@ -34,7 +44,7 @@ ui-dev:
 
 # Full UI gate: lint + test + build
 [group('ui')]
-ui-check: ui-lint ui-test ui-build
+ui-check: ui-lint ui-check-api ui-test ui-build
 
 # Build the lore-ui image into the local Docker daemon (bake ui-dev). The
 # registry token is passed as a build secret and never lands in a layer.

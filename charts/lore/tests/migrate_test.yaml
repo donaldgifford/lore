@@ -1,0 +1,86 @@
+---
+suite: migrate hook
+templates:
+  - templates/migrate-job.yaml
+values:
+  - values/minimal.yaml
+tests:
+  - it: renders the Job and its own copy of lore.hcl
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-lore-migrate
+
+  - it: renders nothing when migration is off
+    set:
+      store.migrate.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: runs before an install and before an upgrade, config first
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: pre-install,pre-upgrade
+      - equal:
+          path: metadata.annotations["helm.sh/hook-delete-policy"]
+          value: before-hook-creation
+      - equal:
+          path: metadata.annotations["helm.sh/hook-weight"]
+          value: "-10"
+        documentSelector:
+          path: kind
+          value: ConfigMap
+      - equal:
+          path: metadata.annotations["helm.sh/hook-weight"]
+          value: "0"
+        documentSelector:
+          path: kind
+          value: Job
+
+  - it: is a PreSync hook under Argo CD
+    set:
+      store.migrate.hook: argocd
+    asserts:
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook"]
+          value: PreSync
+      - notExists:
+          path: metadata.annotations["helm.sh/hook"]
+
+  - it: runs lore migrate with the migrator's DSN and nothing else
+    documentSelector:
+      path: kind
+      value: Job
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: [migrate]
+      - equal:
+          path: spec.template.spec.restartPolicy
+          value: Never
+      - equal:
+          path: spec.template.spec.volumes
+          value:
+            - name: config
+              configMap:
+                name: RELEASE-NAME-lore-migrate
+            - name: store-dsn
+              secret:
+                secretName: lore-store
+                defaultMode: 288
+                items:
+                  - key: migrator-dsn
+                    path: migrator-dsn
+
+  - it: carries the same lore.hcl the roles read
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["lore.hcl"]
+          pattern: 'migrator_dsn_file = "/etc/lore/secrets/store/migrator-dsn"'

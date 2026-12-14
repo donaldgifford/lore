@@ -1,0 +1,110 @@
+---
+suite: networkpolicy
+templates:
+  - templates/networkpolicy.yaml
+values:
+  - values/minimal.yaml
+tests:
+  - it: renders nothing by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders one policy per role
+    set:
+      networkPolicy.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 4
+      - isKind:
+          of: NetworkPolicy
+      - equal:
+          path: spec.policyTypes
+          value: [Ingress]
+
+  - it: lets only the UI's pods call the api role
+    set:
+      networkPolicy.enabled: true
+    documentSelector:
+      path: metadata.name
+      value: RELEASE-NAME-lore-api
+    asserts:
+      - equal:
+          path: spec.podSelector.matchLabels["app.kubernetes.io/component"]
+          value: api
+      - equal:
+          path: spec.ingress[0]
+          value:
+            from:
+              - podSelector:
+                  matchLabels:
+                    app.kubernetes.io/name: lore
+                    app.kubernetes.io/instance: RELEASE-NAME
+                    app.kubernetes.io/component: ui
+            ports:
+              - port: http
+                protocol: TCP
+
+  - it: lets nobody call the worker, only scrape it
+    set:
+      networkPolicy.enabled: true
+    documentSelector:
+      path: metadata.name
+      value: RELEASE-NAME-lore-worker
+    asserts:
+      - equal:
+          path: spec.ingress
+          value:
+            - ports:
+                - port: metrics
+                  protocol: TCP
+
+  - it: holds the two ways in to the ingress controller, and metrics to Prometheus
+    set:
+      networkPolicy.enabled: true
+      networkPolicy.ingressFrom:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      networkPolicy.metricsFrom:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+    documentSelector:
+      path: metadata.name
+      value: RELEASE-NAME-lore-ingest
+    asserts:
+      - equal:
+          path: spec.ingress
+          value:
+            - ports:
+                - port: http
+                  protocol: TCP
+              from:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: ingress-nginx
+            - ports:
+                - port: metrics
+                  protocol: TCP
+              from:
+                - namespaceSelector:
+                    matchLabels:
+                      kubernetes.io/metadata.name: monitoring
+
+  - it: leaves the api role closed when there is no UI
+    set:
+      networkPolicy.enabled: true
+      ui.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 3
+      - equal:
+          path: spec.ingress
+          value:
+            - ports:
+                - port: metrics
+                  protocol: TCP
+        documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-lore-api

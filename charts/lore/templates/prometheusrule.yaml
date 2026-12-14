@@ -1,11 +1,28 @@
 {{/*
-Starter alert pack (design Q3a): two generic alerts built only on
-kube-state-metrics / cAdvisor series, so they work for any service
-without app-specific metric names. Per-alert overrides live under
-prometheusRule.alerts.<name> and accept `enabled`, `for`, `severity`,
-and `threshold`. `hasKey` guards (not `default`) so explicit falsy
-overrides like enabled=false or threshold=0 are honored.
+Two groups of alerts. The first is generic, built only on
+kube-state-metrics / cAdvisor series. The second is lore's own, on the
+metrics its roles serve (DESIGN-0001 § Observability): whether webhooks
+are GitHub's and are being applied, whether the store keeps up with
+GitHub, and whether an installation is about to run out of rate limit.
+
+Per-alert overrides live under prometheusRule.alerts.<name> and accept
+`enabled`, `for`, `severity`, and `threshold`. `hasKey` guards (not
+`default`) so explicit falsy overrides like enabled=false or threshold=0
+are honored.
 */}}
+
+{{/*
+One of lore's alerts with its overrides applied:
+(list <overrides> <name> <defaults>) as JSON. A key set under
+prometheusRule.alerts.<name> wins even when it is false or 0.
+*/}}
+{{- define "lore.alert" -}}
+{{- $out := merge (dict "enabled" true) (deepCopy (index . 2)) -}}
+{{- range $k, $v := get (index . 0) (index . 1) | default dict -}}
+{{- $_ := set $out $k $v -}}
+{{- end -}}
+{{- toJson $out -}}
+{{- end }}
 {{- if .Values.prometheusRule.enabled -}}
 {{- $alerts := .Values.prometheusRule.alerts | default dict }}
 apiVersion: monitoring.coreos.com/v1
@@ -28,7 +45,7 @@ spec:
         {{- if $ruEnabled }}
         - alert: DeploymentReplicasUnavailable
           expr: >-
-            kube_deployment_status_replicas_unavailable{namespace="{{ .Release.Namespace }}",deployment="{{ include "lore.fullname" . }}"}
+            kube_deployment_status_replicas_unavailable{namespace="{{ .Release.Namespace }}",deployment=~"{{ include "lore.fullname" . }}-(api|ingest|worker|ui)"}
             > {{ $ruThreshold }}
           for: {{ $ru.for | default "10m" }}
           labels:
@@ -36,7 +53,7 @@ spec:
           annotations:
             summary: {{ include "lore.name" . }} has unavailable replicas
             description: >-
-              Deployment {{ include "lore.fullname" . }} in namespace
+              Deployment {{ "{{ $labels.deployment }}" }} in namespace
               {{ .Release.Namespace }} has had more than {{ $ruThreshold }}
               unavailable replica(s) for {{ $ru.for | default "10m" }}.
         {{- end }}
@@ -46,7 +63,7 @@ spec:
         {{- if $crEnabled }}
         - alert: ContainerRestarting
           expr: >-
-            increase(kube_pod_container_status_restarts_total{namespace="{{ .Release.Namespace }}",container="{{ .Chart.Name }}"}[15m])
+            increase(kube_pod_container_status_restarts_total{namespace="{{ .Release.Namespace }}",container=~"api|ingest|worker|ui",pod=~"{{ include "lore.fullname" . }}-.*"}[15m])
             > {{ $crThreshold }}
           for: {{ $cr.for | default "0m" }}
           labels:
@@ -54,8 +71,108 @@ spec:
           annotations:
             summary: {{ include "lore.name" . }} container is restarting
             description: >-
-              Container {{ .Chart.Name }} in namespace {{ .Release.Namespace }}
+              Container {{ "{{ $labels.container }}" }} of pod
+              {{ "{{ $labels.pod }}" }} in namespace {{ .Release.Namespace }}
               restarted more than {{ $crThreshold }} times in the last 15
               minutes.
+        {{- end }}
+    {{- $ns := printf "namespace=%q" .Release.Namespace }}
+    - name: {{ include "lore.fullname" . }}.lore
+      rules:
+        {{- $a := include "lore.alert" (list $alerts "webhookUnverified" (dict "for" "5m" "severity" "critical" "threshold" 0)) | fromJson }}
+        {{- if $a.enabled }}
+        - alert: LoreWebhookSignatureFailures
+          expr: >-
+            sum(rate(lore_webhooks_total{ {{- $ns }},outcome="unverified"}[10m])) > {{ $a.threshold }}
+          for: {{ $a.for }}
+          labels:
+            severity: {{ $a.severity }}
+          annotations:
+            summary: Webhooks are arriving that GitHub's signature does not cover
+            description: >-
+              The ingest role is refusing deliveries whose signature does
+              not check: the webhook secret is not the App's, or someone
+              who is not GitHub is posting to the endpoint. Nothing they
+              send is recorded.
+        {{- end }}
+        {{- $a = include "lore.alert" (list $alerts "webhookFailed" (dict "for" "10m" "severity" "warning" "threshold" 0)) | fromJson }}
+        {{- if $a.enabled }}
+        - alert: LoreWebhooksNotStored
+          expr: >-
+            sum(rate(lore_webhooks_total{ {{- $ns }},outcome="failed"}[10m])) > {{ $a.threshold }}
+          for: {{ $a.for }}
+          labels:
+            severity: {{ $a.severity }}
+          annotations:
+            summary: The store is refusing webhook deliveries
+            description: >-
+              The ingest role is answering GitHub 503 because it cannot
+              record deliveries. Repair asks GitHub for them again once
+              the store is back; until then the inbox falls behind.
+        {{- end }}
+        {{- $a = include "lore.alert" (list $alerts "webhookDelay" (dict "for" "15m" "severity" "warning" "threshold" 60)) | fromJson }}
+        {{- if $a.enabled }}
+        - alert: LoreWebhookDelayHigh
+          expr: >-
+            histogram_quantile(0.95, sum by (le) (rate(lore_webhook_applied_seconds_bucket{ {{- $ns }}}[15m])))
+            > {{ $a.threshold }}
+          for: {{ $a.for }}
+          labels:
+            severity: {{ $a.severity }}
+          annotations:
+            summary: Webhooks are applied long after GitHub's event
+            description: >-
+              95% of deliveries are applied more than {{ $a.threshold }}s
+              after the time GitHub gives the event. GitHub is delivering
+              late, or the ingest role is slow to record.
+        {{- end }}
+        {{- $a = include "lore.alert" (list $alerts "syncLag" (dict "for" "15m" "severity" "warning" "threshold" 120)) | fromJson }}
+        {{- if $a.enabled }}
+        - alert: LoreSyncLagHigh
+          expr: >-
+            histogram_quantile(0.95, sum by (le) (rate(lore_sync_lag_seconds_bucket{ {{- $ns }},class="live"}[15m])))
+            > {{ $a.threshold }}
+          for: {{ $a.for }}
+          labels:
+            severity: {{ $a.severity }}
+          annotations:
+            summary: Pull requests are synced long after they change
+            description: >-
+              95% of live syncs commit more than {{ $a.threshold }}s after
+              the oldest hint they answer. The worker is short of
+              capacity or of rate limit, or Temporal is slow.
+        {{- end }}
+        {{- $a = include "lore.alert" (list $alerts "outboxBacklog" (dict "for" "10m" "severity" "warning" "threshold" 100)) | fromJson }}
+        {{- if $a.enabled }}
+        - alert: LoreOutboxBacklog
+          expr: >-
+            max(lore_outbox_depth{ {{- $ns }}}) > {{ $a.threshold }}
+          for: {{ $a.for }}
+          labels:
+            severity: {{ $a.severity }}
+          annotations:
+            summary: Work is waiting to be handed to Temporal
+            description: >-
+              More than {{ $a.threshold }} outbox rows have waited for
+              {{ $a.for }}. The ingest role cannot reach Temporal;
+              webhooks are still recorded, and nothing is lost.
+        {{- end }}
+        {{- $a = include "lore.alert" (list $alerts "budgetLow" (dict "for" "15m" "severity" "warning" "threshold" 0.1)) | fromJson }}
+        {{- if $a.enabled }}
+        - alert: LoreRateLimitBudgetLow
+          expr: >-
+            min by (installation, resource) (
+              lore_budget_remaining{ {{- $ns }}} / (lore_budget_limit{ {{- $ns }}} > 0)
+            ) < {{ $a.threshold }}
+          for: {{ $a.for }}
+          labels:
+            severity: {{ $a.severity }}
+          annotations:
+            summary: An installation is nearly out of GitHub rate limit
+            description: >-
+              Installation {{ "{{ $labels.installation }}" }} has less
+              than {{ mulf $a.threshold 100 }}% of its
+              {{ "{{ $labels.resource }}" }} rate limit left. Backfill
+              gives way first, and live sync slows when it is gone.
         {{- end }}
 {{- end }}

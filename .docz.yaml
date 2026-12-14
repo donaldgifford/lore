@@ -68,6 +68,8 @@ types:
       - Concluded
       - Inconclusive
       - Abandoned
+  runbook:
+    enabled: true
 
 wiki:
   auto_update: true

@@ -25,9 +25,10 @@ describe("the shell", () => {
     expect(getByText("review · history")).toBeTruthy();
   });
 
-  test("every page says its data is invented", async () => {
-    const { findByText } = mount();
-    expect(await findByText("fixture data")).toBeTruthy();
+  test("no screen says its data is invented any more", async () => {
+    const review = mount("/review?view=needs-review");
+    await review.findByRole("navigation", { name: "Primary" });
+    expect(review.queryByText("fixture data")).toBeNull();
   });
 
   test("an unknown path is not found, inside the frame", async () => {

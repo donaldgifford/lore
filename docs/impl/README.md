@@ -34,6 +34,6 @@ docz create impl "Your Implementation Title"
 <!-- markdownlint-disable MD013 -->
 | ID | Title | Status | Date | Author | Link |
 | --- | --- | --- | --- | --- | --- |
-| IMPL-0001 | lore core MVP: ingest, sign-in, inbox and review | Draft | 2026-12-11 | Donald Gifford | [0001-lore-core-mvp-ingest-sign-in-inbox-and-review.md](0001-lore-core-mvp-ingest-sign-in-inbox-and-review.md) |
+| IMPL-0001 | lore core MVP: ingest, sign-in, inbox and review | In Progress | 2026-12-11 | Donald Gifford | [0001-lore-core-mvp-ingest-sign-in-inbox-and-review.md](0001-lore-core-mvp-ingest-sign-in-inbox-and-review.md) |
 <!-- markdownlint-restore -->
 <!-- END DOCZ AUTO-GENERATED -->

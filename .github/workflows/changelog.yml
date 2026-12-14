@@ -18,6 +18,9 @@ jobs:
         uses: jdx/mise-action@v4
         with:
           experimental: true
+          # git-cliff is the only tool this job runs; installing the whole
+          # toolchain makes it fail whenever any other tool does.
+          install_args: git-cliff
       - name: Generate fresh CHANGELOG
         run: |
           git fetch --tags --force origin

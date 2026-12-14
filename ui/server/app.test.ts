@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createApp } from "./app";
+import { fakeApi, quiet, testConfig } from "./testing/env";
 import { contentSecurityPolicy } from "./static";
 
 let base: string;
@@ -21,15 +22,25 @@ beforeAll(() => {
 
 afterAll(() => rmSync(base, { recursive: true, force: true }));
 
-const get = (path: string, staticDir = dist) => createApp({ config: { port: 3000 }, staticDir }).request(path);
+const api = fakeApi(() => new Response("ok"));
+const get = (path: string, staticDir = dist) => createApp({ config: testConfig(), staticDir, log: quiet, fetch: api.fetch }).request(path);
 
 describe("health", () => {
-  test("/healthz and /readyz answer ok", async () => {
-    for (const path of ["/healthz", "/readyz"]) {
-      const res = await get(path);
-      expect(res.status).toBe(200);
-      expect(await res.text()).toBe("ok");
-    }
+  test("/healthz answers ok", async () => {
+    const res = await get("/healthz");
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("ok");
+  });
+
+  test("/readyz follows the API's /healthz", async () => {
+    const up = await get("/readyz");
+    expect(up.status).toBe(200);
+    expect(await up.json()).toEqual({ upstream: true });
+
+    const down = fakeApi(() => new Response("no", { status: 503 }));
+    const res = await createApp({ config: testConfig(), staticDir: dist, log: quiet, fetch: down.fetch }).request("/readyz");
+    expect(res.status).toBe(503);
+    expect(down.calls[0]?.url.toString()).toBe("http://lore-api.lore.svc:8080/healthz");
   });
 });
 
@@ -63,7 +74,7 @@ describe("static", () => {
   });
 
   test("a missing asset and a server prefix are 404, not the app", async () => {
-    for (const path of ["/assets/missing.js", "/api/v1/threads", "/auth/login", "/ui/config"]) {
+    for (const path of ["/assets/missing.js", "/auth/login", "/ui/config"]) {
       expect((await get(path)).status).toBe(404);
     }
   });

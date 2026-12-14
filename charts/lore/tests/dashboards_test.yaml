@@ -1,0 +1,69 @@
+---
+suite: dashboards
+templates:
+  - templates/dashboards.yaml
+tests:
+  - it: renders nothing by default
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders the dashboard for Grafana's sidecar
+    set:
+      dashboards.enabled: true
+    asserts:
+      - isKind:
+          of: ConfigMap
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-lore-dashboards
+      - equal:
+          path: metadata.labels.grafana_dashboard
+          value: "1"
+      - matchRegex:
+          path: data["lore.json"]
+          pattern: '"uid": "lore"'
+
+  - it: charts every metric the roles serve
+    set:
+      dashboards.enabled: true
+    asserts:
+      - matchRegex:
+          path: data["lore.json"]
+          pattern: lore_webhooks_total
+      - matchRegex:
+          path: data["lore.json"]
+          pattern: lore_webhook_applied_seconds_bucket
+      - matchRegex:
+          path: data["lore.json"]
+          pattern: lore_sync_lag_seconds_bucket
+      - matchRegex:
+          path: data["lore.json"]
+          pattern: lore_graphql_points_total
+      - matchRegex:
+          path: data["lore.json"]
+          pattern: lore_outbox_depth
+      - matchRegex:
+          path: data["lore.json"]
+          pattern: lore_budget_remaining
+      - matchRegex:
+          path: data["lore.json"]
+          pattern: lore_budget_open_leases
+
+  - it: takes the labels and annotations another sidecar wants
+    set:
+      dashboards.enabled: true
+      dashboards.labels:
+        grafana_dashboard: null
+        dashboards: grafana
+      dashboards.annotations:
+        grafana_folder: Services
+    asserts:
+      - equal:
+          path: metadata.labels.dashboards
+          value: grafana
+      - notExists:
+          path: metadata.labels.grafana_dashboard
+      - equal:
+          path: metadata.annotations.grafana_folder
+          value: Services

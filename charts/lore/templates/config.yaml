@@ -1,0 +1,13 @@
+{{- include "lore.validate" . -}}
+{{- include "lore.validateRemovedValues" . -}}
+# lore.hcl, mounted at /etc/lore/lore.hcl in every role.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "lore.fullname" . }}-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "lore.labels" . | nindent 4 }}
+data:
+  lore.hcl: |
+    {{- include "lore.configFile" . | nindent 4 }}

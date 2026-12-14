@@ -1,0 +1,8 @@
+# vacuum ruleset for api/openapi.yaml: the recommended OpenAPI rules, less
+# those that fight the design.
+extends: [[vacuum:oas, recommended]]
+rules:
+  # The API's JSON is snake_case throughout.
+  camel-case-properties: off
+  # Examples are optional. The contract tests exercise real responses.
+  oas3-missing-example: off

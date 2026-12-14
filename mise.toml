@@ -2,7 +2,7 @@
 
 # Go
 # renovate: datasource=github-tags depName=golang/go
-go = "1.26.11"
+go = "1.26.12"
 # renovate: datasource=github-releases depName=segmentio/golines
 golines = "latest"
 # renovate: datasource=go depName=golang.org/x/tools
@@ -44,6 +44,10 @@ jq = "latest"
 # renovate: datasource=github-releases depName=donaldgifford/docz
 "github:donaldgifford/docz" = "2.7.0"
 
+
+# OpenAPI linter for api/openapi.yaml (just lint-api).
+# renovate: datasource=github-releases depName=daveshanley/vacuum extractVersion=^v(?<version>.+)$
+vacuum = "0.42.1"
 
 # Release tools
 # renovate: datasource=github-releases depName=golangci/golangci-lint
