@@ -47,7 +47,8 @@ func (r *OutboxRow) DeliveryID() string {
 const outboxHold = time.Minute
 
 // DrainOutbox claims up to batch pending items, oldest first, and calls
-// send for each. An item send accepts is marked done; one it refuses
+// send for each. OutboxIndex items are not among them: IndexBatch claims
+// those itself. An item send accepts is marked done; one it refuses
 // stays pending and waits, longer each time, before it is offered again.
 // It returns how many were sent.
 //

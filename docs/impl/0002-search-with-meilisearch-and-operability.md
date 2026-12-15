@@ -655,13 +655,13 @@ than none.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] Outbox: a new kind `index`, keyed by thread. The store writes it in
+- [x] Outbox: a new kind `index`, keyed by thread. The store writes it in
       the event's transaction whenever an applied event changes what a
       document is built from, in one place and not at each caller
-- [ ] Write no `index` rows while there is no `search` block, because nothing
+- [x] Write no `index` rows while there is no `search` block, because nothing
       would ever take them. Turning search on starts with a full build, so
       nothing is missed
-- [ ] Cover what changes many threads at once: a label renamed or deleted,
+- [x] Cover what changes many threads at once: a label renamed or deleted,
       and a repository purged, which deletes its documents by `repo_id`
 - [ ] The unit of work is a thread. Indexing one reads the thread and all
       its entries in one database snapshot and writes the thread's document

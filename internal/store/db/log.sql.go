@@ -20,6 +20,7 @@ WHERE o.id IN (
     SELECT p.id
     FROM outbox p
     WHERE p.done_at IS NULL
+      AND p.kind <> 'index'
       AND (p.not_before IS NULL OR p.not_before <= now())
     ORDER BY p.id
     LIMIT $2

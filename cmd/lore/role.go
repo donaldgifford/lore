@@ -138,6 +138,9 @@ func (r *role) writer() *store.Writer {
 	if !r.cfg.Sync.CommentBodies {
 		opts = append(opts, store.WithMetadataOnly())
 	}
+	if r.cfg.Search.Enabled() {
+		opts = append(opts, store.WithIndex())
+	}
 	return store.NewWriter(r.store, opts...)
 }
 

@@ -1,0 +1,119 @@
+//go:build integration
+
+package store_test
+
+import (
+	"context"
+	"slices"
+	"testing"
+
+	"github.com/donaldgifford/lore/internal/store"
+)
+
+// indexKeys are the index rows waiting, by dedupe key.
+func (e *env) indexKeys(t *testing.T) []string {
+	t.Helper()
+	rows, err := e.super.Query(t.Context(),
+		`SELECT dedupe_key FROM outbox WHERE kind = 'index' AND done_at IS NULL ORDER BY dedupe_key`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var keys []string
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			t.Fatal(err)
+		}
+		keys = append(keys, k)
+	}
+	return keys
+}
+
+// indexDone marks every index row done, as IndexBatch would.
+func (e *env) indexDone(t *testing.T) {
+	t.Helper()
+	if _, err := e.super.Exec(t.Context(),
+		`UPDATE outbox SET claimed_at = now(), done_at = now() WHERE kind = 'index' AND done_at IS NULL`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNoIndexRowsWithoutSearch(t *testing.T) {
+	e := newEnv(t)
+	e.appendAll(t, setup()...)
+	e.appendAll(t, event("pr", 1, synced(publicRepoID, 1, 2, "h", "SUCCESS")))
+	if keys := e.indexKeys(t); len(keys) != 0 {
+		t.Errorf("index rows %v without WithIndex, want none", keys)
+	}
+}
+
+func TestIndexRows(t *testing.T) {
+	e := newEnv(t)
+	e.writer = store.NewWriter(e.pool, store.WithIndex())
+	e.appendAll(t, setup()...)
+	if keys := e.indexKeys(t); len(keys) != 0 {
+		t.Fatalf("repositories and an installation queued %v, want nothing", keys)
+	}
+
+	e.appendAll(t,
+		event("pr1", 1, synced(publicRepoID, 1, 2, "h", "SUCCESS")),
+		event("pr2", 1, synced(publicRepoID, 2, 2, "h", "SUCCESS")),
+		event("c", 3, comment(7, publicRepoID, 1, "hello", 3)),
+	)
+	if got, want := e.indexKeys(t), []string{"101/1", "101/2"}; !slices.Equal(got, want) {
+		t.Fatalf("index rows %v, want %v: one per thread, collapsed", got, want)
+	}
+	if n := e.count(t, `SELECT count(*) FROM outbox WHERE kind = 'index'`); n != 2 {
+		t.Errorf("%d index rows, want the comment folded into its thread's", n)
+	}
+
+	// A stale snapshot changes nothing, and queues nothing.
+	e.indexDone(t)
+	e.appendAll(t, event("pr1:old", 1, synced(publicRepoID, 1, 1, "h", "SUCCESS")))
+	if keys := e.indexKeys(t); len(keys) != 0 {
+		t.Errorf("a stale event queued %v", keys)
+	}
+
+	// A colour change touches no document; a rename and a delete touch
+	// every thread that has the label.
+	e.appendAll(t, event("colour", 4, &store.LabelUpserted{RepoID: publicRepoID, Label: store.Label{Name: "bug", Color: "000000"}}))
+	if keys := e.indexKeys(t); len(keys) != 0 {
+		t.Errorf("a colour change queued %v", keys)
+	}
+	e.appendAll(t, event("rename", 5, &store.LabelUpserted{
+		RepoID: publicRepoID, PreviousName: "bug", Label: store.Label{Name: "defect", Color: "000000"},
+	}))
+	if got, want := e.indexKeys(t), []string{"101/1", "101/2"}; !slices.Equal(got, want) {
+		t.Errorf("a rename queued %v, want %v", got, want)
+	}
+	e.indexDone(t)
+	e.appendAll(t, event("delete", 6, &store.LabelDeleted{RepoID: publicRepoID, Name: "area/api"}))
+	if got, want := e.indexKeys(t), []string{"101/1", "101/2"}; !slices.Equal(got, want) {
+		t.Errorf("a delete queued %v, want %v", got, want)
+	}
+
+	// A purge deletes the repository's documents by id.
+	e.indexDone(t)
+	e.appendAll(t,
+		event("remove", 7, &store.RepoRemoved{ID: publicRepoID}),
+		event("purge", 8, &store.RepoPurged{ID: publicRepoID}),
+	)
+	if got, want := e.indexKeys(t), []string{"101"}; !slices.Equal(got, want) {
+		t.Errorf("a removal and a purge queued %v, want %v", got, want)
+	}
+
+	// The dispatcher's drain leaves index rows to IndexBatch.
+	_, err := e.writer.DrainOutbox(t.Context(), 100, func(_ context.Context, r *store.OutboxRow) error {
+		if r.Kind == store.OutboxIndex {
+			t.Errorf("DrainOutbox offered index row %s", r.DedupeKey)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := e.indexKeys(t); len(got) != 1 {
+		t.Errorf("after a drain, index rows %v, want the purge still waiting", got)
+	}
+}
