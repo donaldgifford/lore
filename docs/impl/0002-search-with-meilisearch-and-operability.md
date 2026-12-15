@@ -399,7 +399,7 @@ ship on its own.
       two thirds of its life has passed. One login at a time
 - [x] On a 403, get the token again (log in, or re-read the file) and retry
       once. A second 403 is reported as it is now
-- [ ] `lore.hcl`: a `kubernetes` block inside `tokens.transit` with `mount`,
+- [x] `lore.hcl`: a `kubernetes` block inside `tokens.transit` with `mount`,
       `role` and `jwt_file`, as an alternative to `token_file`. Naming both
       is a validation error
 - [ ] Count logins and their failures beside the token metrics of Phase 3

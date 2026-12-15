@@ -80,6 +80,14 @@ tokens {
     key        = "lore-tokens"
     token_file = "/var/run/secrets/openbao/token" # read on every call
     # ca_file  = "/etc/lore/openbao-ca.pem"
+
+    # Instead of token_file: log in as the pod's ServiceAccount through
+    # OpenBao's Kubernetes auth method (RUNBOOK-0001 has the policy).
+    # kubernetes {
+    #   mount    = "kubernetes"
+    #   role     = "lore-api"
+    #   jwt_file = "/var/run/secrets/openbao/serviceaccount/token"
+    # }
   }
 
   # Local development only, instead of transit: a 32-byte key in a file.

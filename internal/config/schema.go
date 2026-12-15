@@ -101,15 +101,26 @@ type tokensBlock struct {
 }
 
 type transitBlock struct {
-	Address        string    `hcl:"address"`
-	AddressRange   hcl.Range `hcl:"address,attr_value_range"`
-	Mount          *string   `hcl:"mount,optional"`
-	Key            string    `hcl:"key"`
-	KeyRange       hcl.Range `hcl:"key,attr_value_range"`
-	TokenFile      string    `hcl:"token_file"`
-	TokenFileRange hcl.Range `hcl:"token_file,attr_value_range"`
-	CAFile         *string   `hcl:"ca_file,optional"`
-	CAFileRange    hcl.Range `hcl:"ca_file,attr_value_range"`
+	Address        string           `hcl:"address"`
+	AddressRange   hcl.Range        `hcl:"address,attr_value_range"`
+	Mount          *string          `hcl:"mount,optional"`
+	Key            string           `hcl:"key"`
+	KeyRange       hcl.Range        `hcl:"key,attr_value_range"`
+	TokenFile      *string          `hcl:"token_file,optional"`
+	TokenFileRange hcl.Range        `hcl:"token_file,attr_value_range"`
+	Kubernetes     *kubernetesBlock `hcl:"kubernetes,block"`
+	CAFile         *string          `hcl:"ca_file,optional"`
+	CAFileRange    hcl.Range        `hcl:"ca_file,attr_value_range"`
+	DefRange       hcl.Range        `hcl:",def_range"`
+}
+
+type kubernetesBlock struct {
+	Mount        *string   `hcl:"mount,optional"`
+	MountRange   hcl.Range `hcl:"mount,attr_value_range"`
+	Role         string    `hcl:"role"`
+	RoleRange    hcl.Range `hcl:"role,attr_value_range"`
+	JWTFile      *string   `hcl:"jwt_file,optional"`
+	JWTFileRange hcl.Range `hcl:"jwt_file,attr_value_range"`
 }
 
 type adminsBlock struct {

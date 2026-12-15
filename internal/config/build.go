@@ -135,7 +135,7 @@ func (b *builder) tokens(raw *tokensBlock) Tokens {
 	t := raw.Transit
 	tokens.Transit = &Transit{
 		Address: strings.TrimRight(t.Address, "/"), Mount: DefaultTransitMount, Key: t.Key,
-		TokenFile: t.TokenFile, CAFile: deref(t.CAFile),
+		TokenFile: deref(t.TokenFile), CAFile: deref(t.CAFile),
 	}
 	if u, err := url.Parse(t.Address); err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
 		b.errorf(t.AddressRange, "Invalid address", "%q is not an http or https URL.", t.Address)
@@ -147,11 +147,46 @@ func (b *builder) tokens(raw *tokensBlock) Tokens {
 		b.errorf(t.KeyRange, "Invalid transit key",
 			"The transit mount and key become part of a URL: use letters, digits, '.', '_' and '-', and no '/' in the key.")
 	}
-	b.file(t.TokenFile, t.TokenFileRange, "token_file")
+	b.transitToken(t)
+	if t.Kubernetes != nil {
+		tokens.Transit.Kubernetes = b.kubernetes(t.Kubernetes)
+	}
 	if t.CAFile != nil {
 		b.file(*t.CAFile, t.CAFileRange, "ca_file")
 	}
 	return tokens
+}
+
+// transitToken checks that the transit block names one way to a token.
+func (b *builder) transitToken(t *transitBlock) {
+	if (t.TokenFile == nil) == (t.Kubernetes == nil) {
+		b.errorf(t.DefRange, "Invalid transit block",
+			"transit needs exactly one of token_file (a token kept current for lore) and a kubernetes block (lore logs in as its ServiceAccount).")
+	}
+	if t.TokenFile != nil {
+		b.file(*t.TokenFile, t.TokenFileRange, "token_file")
+	}
+}
+
+// kubernetes builds the transit block's kubernetes block.
+func (b *builder) kubernetes(raw *kubernetesBlock) *KubernetesAuth {
+	k := &KubernetesAuth{Mount: DefaultKubernetesMount, Role: raw.Role, JWTFile: DefaultJWTFile}
+	if raw.Mount != nil {
+		k.Mount = strings.Trim(*raw.Mount, "/")
+	}
+	if !transitMountRE.MatchString(k.Mount) {
+		b.errorf(raw.MountRange, "Invalid kubernetes mount",
+			"The mount becomes part of a URL: use letters, digits, '.', '_', '-' and '/'.")
+	}
+	if !transitKeyRE.MatchString(raw.Role) {
+		b.errorf(raw.RoleRange, "Invalid kubernetes role",
+			"The role is an OpenBao role name: use letters, digits, '.', '_' and '-'.")
+	}
+	if raw.JWTFile != nil {
+		k.JWTFile = *raw.JWTFile
+		b.file(*raw.JWTFile, raw.JWTFileRange, "jwt_file")
+	}
+	return k
 }
 
 func (b *builder) app(raw *appBlock) *App {

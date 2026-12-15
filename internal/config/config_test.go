@@ -96,6 +96,46 @@ actions {
 	}
 }
 
+func TestParseKubernetesAuth(t *testing.T) {
+	tests := []struct {
+		name  string
+		block string
+		want  config.KubernetesAuth
+	}{
+		{
+			name: "defaults", block: `kubernetes { role = "lore-api" }`,
+			want: config.KubernetesAuth{Mount: config.DefaultKubernetesMount, Role: "lore-api", JWTFile: config.DefaultJWTFile},
+		},
+		{
+			name: "everything named", block: `kubernetes {
+      mount    = "/k8s/homelab/"
+      role     = "lore-api"
+      jwt_file = "/var/run/token"
+    }`,
+			want: config.KubernetesAuth{Mount: "k8s/homelab", Role: "lore-api", JWTFile: "/var/run/token"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, diags := config.Parse("lore.hcl", []byte(minimal+`
+tokens {
+  transit {
+    address = "https://bao.example"
+    key     = "lore-tokens"
+    `+tt.block+`
+  }
+}`))
+			if diags.HasErrors() {
+				t.Fatalf("Parse() has errors: %v", diags.Diagnostics)
+			}
+			tr := cfg.Tokens.Transit
+			if tr.TokenFile != "" || tr.Kubernetes == nil || *tr.Kubernetes != tt.want {
+				t.Errorf("Transit = %+v, kubernetes %+v, want no token file and %+v", tr, tr.Kubernetes, tt.want)
+			}
+		})
+	}
+}
+
 func TestParseRejects(t *testing.T) {
 	tests := []struct {
 		name string
@@ -181,6 +221,27 @@ signin {}`, want: "Ambiguous sign-in app"},
     token_file = "/t"
   }
 }`, want: "Invalid transit key"},
+		{name: "transit with token_file and kubernetes", src: minimal + `tokens {
+  transit {
+    address = "https://bao.example"
+    key = "lore"
+    token_file = "/t"
+    kubernetes { role = "lore-api" }
+  }
+}`, want: "Invalid transit block"},
+		{name: "transit with no way to a token", src: minimal + `tokens {
+  transit {
+    address = "https://bao.example"
+    key = "lore"
+  }
+}`, want: "Invalid transit block"},
+		{name: "bad kubernetes role", src: minimal + `tokens {
+  transit {
+    address = "https://bao.example"
+    key = "lore"
+    kubernetes { role = "lore/../api" }
+  }
+}`, want: "Invalid kubernetes role"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

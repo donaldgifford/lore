@@ -40,6 +40,11 @@ const (
 	MaxReviewFooter     = 200
 	DefaultSessionTTL   = 7 * 24 * time.Hour
 	DefaultTransitMount = "transit"
+	// DefaultKubernetesMount is the Kubernetes auth method's mount path.
+	DefaultKubernetesMount = "kubernetes"
+	// DefaultJWTFile is the projected ServiceAccount token the chart
+	// mounts into the api pods.
+	DefaultJWTFile = "/var/run/secrets/openbao/serviceaccount/token"
 )
 
 // Bounds on durations, so a typo cannot turn a debounce into a busy loop
@@ -183,11 +188,26 @@ type Transit struct {
 	Mount string
 	Key   string
 	// TokenFile holds the OpenBao token. It is read on every call, so a
-	// token an agent renews in place is picked up.
+	// token an agent renews in place is picked up. Exactly one of
+	// TokenFile and Kubernetes is set.
 	TokenFile string
+	// Kubernetes logs in to OpenBao as the pod's ServiceAccount.
+	Kubernetes *KubernetesAuth
 	// CAFile, when set, is the PEM bundle OpenBao's certificate is
 	// checked against instead of the system's.
 	CAFile string
+}
+
+// KubernetesAuth is how the api role logs in to OpenBao's Kubernetes auth
+// method.
+type KubernetesAuth struct {
+	// Mount is the auth method's mount path, and Role the OpenBao role
+	// to log in as.
+	Mount string
+	Role  string
+	// JWTFile holds the projected ServiceAccount token, read at every
+	// login.
+	JWTFile string
 }
 
 // MinRetention is the shortest retention a retention block accepts.
