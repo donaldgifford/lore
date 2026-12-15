@@ -35,5 +35,6 @@ docz create impl "Your Implementation Title"
 | ID | Title | Status | Date | Author | Link |
 | --- | --- | --- | --- | --- | --- |
 | IMPL-0001 | lore core MVP: ingest, sign-in, inbox and review | In Progress | 2026-12-11 | Donald Gifford | [0001-lore-core-mvp-ingest-sign-in-inbox-and-review.md](0001-lore-core-mvp-ingest-sign-in-inbox-and-review.md) |
+| IMPL-0002 | Search with Meilisearch, and operability | Draft | 2026-12-15 | Donald Gifford | [0002-search-with-meilisearch-and-operability.md](0002-search-with-meilisearch-and-operability.md) |
 <!-- markdownlint-restore -->
 <!-- END DOCZ AUTO-GENERATED -->
