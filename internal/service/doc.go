@@ -12,7 +12,9 @@
 // the review screen shows of one pull request (its header, its diff and
 // the comments already on it) and keeps what the person leaves on it
 // before they submit: a draft review and the files they marked viewed,
-// each per head commit.
+// each per head commit. Threads answers the thread page: any issue or
+// pull request and its conversation, oldest first, paged both ways from
+// any entry.
 //
 // A diff is source code, and it is never stored (ADR-0008). Review.Diff
 // reads it from GitHub with the person's own token, so GitHub checks

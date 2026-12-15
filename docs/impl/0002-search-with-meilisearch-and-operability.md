@@ -541,12 +541,16 @@ read only, and replying stays on GitHub.
 #### Success Criteria
 
 - Any thread in the store opens with every comment and review GitHub shows,
-  in the same order
+  in the same order (met against the store and the fake:
+  `TestConversationOrder`, `TestThreadPageReads`; against a real thread in
+  the homelab, deferred - human required)
 - A link to a comment opens with that comment in view, also in a thread of
-  more than 100 entries
-- The visibility harness passes with both operations
-- `just ui-check` passes, and the page was looked at in a browser in light
-  and dark
+  more than 100 entries (met: `TestConversationPaging`, and the UI test of
+  a 150-entry thread opened at its 120th)
+- The visibility harness passes with both operations (met:
+  `TestNothingLeaks` probes `GetThread` and `ListEntries`)
+- `just ui-check` passes (met), and the page was looked at in a browser in
+  light and dark (deferred - human required)
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->

@@ -655,6 +655,14 @@ then comments, reviews and review comments in time order, with state
 changes (labelled, review requested, merged) as compact rows between them.
 A pull request's page links to its review screen.
 
+As built (IMPL-0002 Phase 6): `getThread` and `listEntries` serve it.
+Review comments sit under their review with the lines of the diff they were
+made on. State changes come from webhooks, so what happened before lore was
+installed is not in the store: the opening comes from the thread, and so
+does a close or merge, without an actor. A page of entries can start at one
+entry, so a `#comment-…` link opens there in a thread of any length. A line
+comment links into the review screen at its file and line.
+
 **Search** uses Meilisearch with two indexes
 ([ADR-0009](../adr/0009-meilisearch-as-a-derived-index-of-threads-and-entries.md)).
 
