@@ -229,6 +229,16 @@ type ReviewRequest struct {
 	ReviewerName string
 }
 
+type SearchIndex struct {
+	Suffix     string
+	Version    int32
+	State      string
+	SinceEvent int64
+	StartedAt  time.Time
+	BuiltAt    *time.Time
+	RetiredAt  *time.Time
+}
+
 type Session struct {
 	IDHash     []byte
 	UserID     int64

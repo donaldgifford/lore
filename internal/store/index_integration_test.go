@@ -6,6 +6,7 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/donaldgifford/lore/internal/store"
 )
@@ -149,5 +150,65 @@ func TestIndexSnapshot(t *testing.T) {
 	}
 	if len(gone) != 3 || gone[7] || !gone[8] || !gone[9] {
 		t.Errorf("entries gone %v, want 7 kept and 8 (deleted) and 9 (pending) gone", gone)
+	}
+}
+
+func TestSearchIndexLifecycle(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	if _, ok, err := e.reader.LiveSearchIndex(ctx); err != nil || ok {
+		t.Fatalf("LiveSearchIndex() on a new store = %v, %v; want none", ok, err)
+	}
+	e.appendAll(t, setup()...)
+	e.appendAll(t, event("pr1", 1, synced(publicRepoID, 1, 2, "h", "SUCCESS")))
+
+	first, err := e.writer.BeginSearchIndex(ctx, "a", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := e.writer.BeginSearchIndex(ctx, "a", 1); err != nil || again != first {
+		t.Errorf("BeginSearchIndex again = %+v, %v; want %+v", again, err, first)
+	}
+	// Written during the build: a thread, a label rename, and a purge.
+	e.appendAll(t,
+		event("pr2", 3, synced(publicRepoID, 2, 3, "h", "SUCCESS")),
+		event("rename", 4, &store.LabelUpserted{RepoID: privateRepoID, PreviousName: "x", Label: store.Label{Name: "y"}}),
+		event("pr3", 4, synced(privateRepoID, 3, 4, "h", "SUCCESS")),
+		event("remove", 5, &store.RepoRemoved{ID: 555}),
+		event("purge", 5, &store.RepoPurged{ID: 555}),
+	)
+	queued, err := e.writer.GoLive(ctx, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := e.indexKeys(t), []string{"101/2", "102/3", "555"}; !slices.Equal(got, want) || queued != 3 {
+		t.Errorf("going live queued %d: %v, want %v: what changed since the build began, not before", queued, got, want)
+	}
+	if again, err := e.writer.GoLive(ctx, "a"); err != nil || again != 0 {
+		t.Errorf("GoLive again = %d, %v; want nothing new queued", again, err)
+	}
+	live, ok, err := e.reader.LiveSearchIndex(ctx)
+	if err != nil || !ok || live.Suffix != "a" || live.BuiltAt == nil {
+		t.Fatalf("live = %+v, %v, %v; want a, built", live, ok, err)
+	}
+
+	if _, err := e.writer.BeginSearchIndex(ctx, "b", 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.writer.GoLive(ctx, "b"); err != nil {
+		t.Fatal(err)
+	}
+	stale, err := e.writer.StaleSearchIndexes(ctx, time.Now().Add(time.Hour))
+	if err != nil || !slices.Equal(stale, []string{"a"}) {
+		t.Errorf("StaleSearchIndexes() = %v, %v; want the replaced pair", stale, err)
+	}
+	if stale, _ := e.writer.StaleSearchIndexes(ctx, time.Now().Add(-time.Hour)); len(stale) != 0 {
+		t.Errorf("a pair replaced just now is stale already: %v", stale)
+	}
+	if _, err := e.writer.GoLive(ctx, "a"); err == nil {
+		t.Error("a retired pair went live again")
+	}
+	if _, err := e.api.Exec(ctx, `UPDATE search_index SET state = 'live'`); err == nil {
+		t.Error("the api role wrote search_index")
 	}
 }

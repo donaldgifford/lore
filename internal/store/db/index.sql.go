@@ -7,8 +7,107 @@ package db
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 )
+
+const claimIndexOutbox = `-- name: ClaimIndexOutbox :many
+UPDATE outbox o
+SET claimed_at = now(),
+    attempts   = o.attempts + 1,
+    not_before = now() + make_interval(secs => $1::int)
+WHERE o.id IN (
+    SELECT p.id
+    FROM outbox p
+    WHERE p.done_at IS NULL
+      AND p.kind = 'index'
+      AND (p.not_before IS NULL OR p.not_before <= now())
+    ORDER BY p.id
+    LIMIT $2
+    FOR UPDATE SKIP LOCKED
+)
+RETURNING o.id, o.payload, o.created_at
+`
+
+type ClaimIndexOutboxParams struct {
+	HoldSeconds int32
+	Batch       int32
+}
+
+type ClaimIndexOutboxRow struct {
+	ID        int64
+	Payload   json.RawMessage
+	CreatedAt time.Time
+}
+
+func (q *Queries) ClaimIndexOutbox(ctx context.Context, arg ClaimIndexOutboxParams) ([]ClaimIndexOutboxRow, error) {
+	rows, err := q.db.Query(ctx, claimIndexOutbox, arg.HoldSeconds, arg.Batch)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ClaimIndexOutboxRow
+	for rows.Next() {
+		var i ClaimIndexOutboxRow
+		if err := rows.Scan(&i.ID, &i.Payload, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteSearchIndex = `-- name: DeleteSearchIndex :exec
+DELETE FROM search_index WHERE suffix = $1
+`
+
+func (q *Queries) DeleteSearchIndex(ctx context.Context, suffix string) error {
+	_, err := q.db.Exec(ctx, deleteSearchIndex, suffix)
+	return err
+}
+
+const getLiveSearchIndex = `-- name: GetLiveSearchIndex :one
+SELECT suffix, version, state, since_event, started_at, built_at, retired_at
+FROM search_index WHERE state = 'live'
+`
+
+func (q *Queries) GetLiveSearchIndex(ctx context.Context) (SearchIndex, error) {
+	row := q.db.QueryRow(ctx, getLiveSearchIndex)
+	var i SearchIndex
+	err := row.Scan(
+		&i.Suffix,
+		&i.Version,
+		&i.State,
+		&i.SinceEvent,
+		&i.StartedAt,
+		&i.BuiltAt,
+		&i.RetiredAt,
+	)
+	return i, err
+}
+
+const getSearchIndex = `-- name: GetSearchIndex :one
+SELECT suffix, version, state, since_event, started_at, built_at, retired_at
+FROM search_index WHERE suffix = $1
+`
+
+func (q *Queries) GetSearchIndex(ctx context.Context, suffix string) (SearchIndex, error) {
+	row := q.db.QueryRow(ctx, getSearchIndex, suffix)
+	var i SearchIndex
+	err := row.Scan(
+		&i.Suffix,
+		&i.Version,
+		&i.State,
+		&i.SinceEvent,
+		&i.StartedAt,
+		&i.BuiltAt,
+		&i.RetiredAt,
+	)
+	return i, err
+}
 
 const indexEntries = `-- name: IndexEntries :many
 SELECT e.kind, e.id, e.repo_id, e.number, e.author_login, e.body, e.created_at,
@@ -63,6 +162,20 @@ func (q *Queries) IndexEntries(ctx context.Context, arg IndexEntriesParams) ([]I
 		return nil, err
 	}
 	return items, nil
+}
+
+const indexOutboxWaiting = `-- name: IndexOutboxWaiting :one
+SELECT EXISTS (
+    SELECT 1 FROM outbox
+    WHERE kind = 'index' AND done_at IS NULL AND (not_before IS NULL OR not_before <= now())
+)::bool
+`
+
+func (q *Queries) IndexOutboxWaiting(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, indexOutboxWaiting)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const indexThreads = `-- name: IndexThreads :many
@@ -148,6 +261,111 @@ func (q *Queries) IndexThreads(ctx context.Context, arg IndexThreadsParams) ([]I
 	return items, nil
 }
 
+const insertSearchIndex = `-- name: InsertSearchIndex :exec
+INSERT INTO search_index (suffix, version, state, since_event, started_at)
+SELECT $1, $2, 'building', coalesce(max(id), 0), now() FROM events
+ON CONFLICT (suffix) DO NOTHING
+`
+
+type InsertSearchIndexParams struct {
+	Suffix  string
+	Version int32
+}
+
+func (q *Queries) InsertSearchIndex(ctx context.Context, arg InsertSearchIndexParams) error {
+	_, err := q.db.Exec(ctx, insertSearchIndex, arg.Suffix, arg.Version)
+	return err
+}
+
+const listAbandonedSearchIndexes = `-- name: ListAbandonedSearchIndexes :many
+SELECT b.suffix FROM search_index b, search_index l
+WHERE b.state = 'building' AND l.state = 'live' AND b.started_at < l.started_at AND l.built_at < $1
+ORDER BY b.suffix
+`
+
+// Builds that never went live and are older than the live pair.
+func (q *Queries) ListAbandonedSearchIndexes(ctx context.Context, before *time.Time) ([]string, error) {
+	rows, err := q.db.Query(ctx, listAbandonedSearchIndexes, before)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var suffix string
+		if err := rows.Scan(&suffix); err != nil {
+			return nil, err
+		}
+		items = append(items, suffix)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRetiredSearchIndexes = `-- name: ListRetiredSearchIndexes :many
+SELECT suffix FROM search_index WHERE state = 'retired' AND retired_at < $1 ORDER BY suffix
+`
+
+func (q *Queries) ListRetiredSearchIndexes(ctx context.Context, before *time.Time) ([]string, error) {
+	rows, err := q.db.Query(ctx, listRetiredSearchIndexes, before)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var suffix string
+		if err := rows.Scan(&suffix); err != nil {
+			return nil, err
+		}
+		items = append(items, suffix)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listThreadKeysAfter = `-- name: ListThreadKeysAfter :many
+SELECT repo_id, number FROM threads
+WHERE (repo_id, number) > ($1::bigint, $2::int)
+ORDER BY repo_id, number
+LIMIT $3
+`
+
+type ListThreadKeysAfterParams struct {
+	RepoID   int64
+	Number   int32
+	PageSize int32
+}
+
+type ListThreadKeysAfterRow struct {
+	RepoID int64
+	Number int32
+}
+
+func (q *Queries) ListThreadKeysAfter(ctx context.Context, arg ListThreadKeysAfterParams) ([]ListThreadKeysAfterRow, error) {
+	rows, err := q.db.Query(ctx, listThreadKeysAfter, arg.RepoID, arg.Number, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListThreadKeysAfterRow
+	for rows.Next() {
+		var i ListThreadKeysAfterRow
+		if err := rows.Scan(&i.RepoID, &i.Number); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listThreadsWithLabel = `-- name: ListThreadsWithLabel :many
 
 SELECT number FROM thread_labels WHERE repo_id = $1 AND name = $2 ORDER BY number
@@ -178,4 +396,95 @@ func (q *Queries) ListThreadsWithLabel(ctx context.Context, arg ListThreadsWithL
 		return nil, err
 	}
 	return items, nil
+}
+
+const makeSearchIndexLive = `-- name: MakeSearchIndexLive :exec
+UPDATE search_index SET state = 'live', built_at = coalesce(built_at, now()) WHERE suffix = $1
+`
+
+func (q *Queries) MakeSearchIndexLive(ctx context.Context, suffix string) error {
+	_, err := q.db.Exec(ctx, makeSearchIndexLive, suffix)
+	return err
+}
+
+const outboxDepthByKind = `-- name: OutboxDepthByKind :many
+SELECT kind, count(*)::bigint AS depth FROM outbox WHERE done_at IS NULL GROUP BY kind ORDER BY kind
+`
+
+type OutboxDepthByKindRow struct {
+	Kind  string
+	Depth int64
+}
+
+func (q *Queries) OutboxDepthByKind(ctx context.Context) ([]OutboxDepthByKindRow, error) {
+	rows, err := q.db.Query(ctx, outboxDepthByKind)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OutboxDepthByKindRow
+	for rows.Next() {
+		var i OutboxDepthByKindRow
+		if err := rows.Scan(&i.Kind, &i.Depth); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const queueIndexSince = `-- name: QueueIndexSince :execrows
+INSERT INTO outbox (kind, dedupe_key, payload)
+SELECT 'index', x.repo_id::text || '/' || x.number::text,
+       jsonb_build_object('repo_id', x.repo_id, 'number', x.number)
+FROM (
+    SELECT DISTINCT e.repo_id, e.thread_number AS number FROM events e
+    WHERE e.id > $1 AND e.repo_id IS NOT NULL AND e.thread_number > 0
+    UNION
+    SELECT t.repo_id, t.number FROM threads t
+    WHERE t.repo_id IN (
+        SELECT e.repo_id FROM events e
+        WHERE e.id > $1 AND e.kind IN ('label.upserted', 'label.deleted')
+    )
+) x
+ON CONFLICT (kind, dedupe_key) WHERE claimed_at IS NULL DO NOTHING
+`
+
+// Every thread with an event recorded after since_event, and every thread
+// of a repository whose labels changed, for a pair that goes live.
+func (q *Queries) QueueIndexSince(ctx context.Context, sinceEvent int64) (int64, error) {
+	result, err := q.db.Exec(ctx, queueIndexSince, sinceEvent)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const queuePurgesSince = `-- name: QueuePurgesSince :execrows
+INSERT INTO outbox (kind, dedupe_key, payload)
+SELECT DISTINCT 'index', e.repo_id::text, jsonb_build_object('repo_id', e.repo_id)
+FROM events e
+WHERE e.id > $1 AND e.kind = 'repo.purged' AND e.repo_id IS NOT NULL
+ON CONFLICT (kind, dedupe_key) WHERE claimed_at IS NULL DO NOTHING
+`
+
+func (q *Queries) QueuePurgesSince(ctx context.Context, sinceEvent int64) (int64, error) {
+	result, err := q.db.Exec(ctx, queuePurgesSince, sinceEvent)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const retireLiveSearchIndex = `-- name: RetireLiveSearchIndex :exec
+UPDATE search_index SET state = 'retired', retired_at = now()
+WHERE state = 'live' AND suffix <> $1
+`
+
+func (q *Queries) RetireLiveSearchIndex(ctx context.Context, suffix string) error {
+	_, err := q.db.Exec(ctx, retireLiveSearchIndex, suffix)
+	return err
 }

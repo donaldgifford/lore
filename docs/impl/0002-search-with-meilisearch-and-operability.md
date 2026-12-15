@@ -682,7 +682,7 @@ than none.
 - [ ] Make `lore_outbox_depth` a gauge per kind, and keep
       `LoreOutboxBacklog` on the kinds that only need handing over.
       Otherwise a backfill would raise an alert that blames Temporal
-- [ ] A `search_index` table naming the live pair of indexes, their version
+- [x] A `search_index` table naming the live pair of indexes, their version
       and when they were built. `api` may read it and `worker` may write it
       ([question 6](#6-how-does-a-rebuilt-index-go-live))
 - [ ] A `ReindexAll` workflow: build a new pair from Postgres in pages,
