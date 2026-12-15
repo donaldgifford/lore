@@ -611,7 +611,7 @@ for it. Nothing is indexed yet.
       off, colours off, and the same security context as lore's pods
 - [x] Chart, bundled: a NetworkPolicy that admits `api`, `worker` and
       `metricsFrom` only, and a ServiceMonitor of its own that sends the key
-- [ ] Tests: filter building and escaping, settings and document building as
+- [x] Tests: filter building and escaping, settings and document building as
       table tests; the client against a real Meilisearch in the integration
       suite
 
