@@ -434,6 +434,12 @@ networkPolicy:
   # controller's pods, as NetworkPolicy `from` entries). Empty allows
   # any source.
   ingressFrom: []
+  # -- The UI's own peers: set `ingressFrom` here to replace the shared
+  # list for the UI alone (an empty list allows any source)
+  ui: {}
+  # -- The webhook endpoint's own peers: set `ingressFrom` here to
+  # replace the shared list for ingest alone (GitHub's hook ranges, say)
+  ingest: {}
   # -- Peers that may scrape the metrics ports (Prometheus). Empty
   # allows any source.
   metricsFrom: []

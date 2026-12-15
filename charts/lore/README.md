@@ -196,8 +196,10 @@ dashboard select on.
 | lore.visibility | object | `{}` | The visibility block: `maxAge` |
 | nameOverride | string | `""` | Override the chart name |
 | networkPolicy.enabled | bool | `false` | Create NetworkPolicies that hold the release to its two ways in: the UI and the webhook endpoint. The api role then takes requests from the UI's pods only, and the worker none. Needs a CNI that enforces NetworkPolicy. |
+| networkPolicy.ingest | object | `{}` | The webhook endpoint's own peers: set `ingressFrom` here to replace the shared list for ingest alone (GitHub's hook ranges, say) |
 | networkPolicy.ingressFrom | list | `[]` | Peers that may reach the UI and the webhook endpoint (the ingress controller's pods, as NetworkPolicy `from` entries). Empty allows any source. |
 | networkPolicy.metricsFrom | list | `[]` | Peers that may scrape the metrics ports (Prometheus). Empty allows any source. |
+| networkPolicy.ui | object | `{}` | The UI's own peers: set `ingressFrom` here to replace the shared list for the UI alone (an empty list allows any source) |
 | nodeSelector | object | `{}` | Node selector |
 | podAnnotations | object | `{}` | Pod annotations |
 | podLabels | object | `{}` | Pod labels |

@@ -108,3 +108,53 @@ tests:
         documentSelector:
           path: metadata.name
           value: RELEASE-NAME-lore-api
+
+  - it: gives the webhook endpoint its own peers, leaving the UI on the shared list
+    set:
+      networkPolicy.enabled: true
+      networkPolicy.ingressFrom:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      networkPolicy.ingest.ingressFrom:
+        - ipBlock:
+            cidr: 192.30.252.0/22
+    asserts:
+      - equal:
+          path: spec.ingress[0].from
+          value:
+            - ipBlock:
+                cidr: 192.30.252.0/22
+        documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-lore-ingest
+      - equal:
+          path: spec.ingress[0].from
+          value:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: ingress-nginx
+        documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-lore-ui
+
+  - it: gives the UI its own peers, an empty list allowing any source
+    set:
+      networkPolicy.enabled: true
+      networkPolicy.ingressFrom:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+      networkPolicy.ui.ingressFrom: []
+    asserts:
+      - notExists:
+          path: spec.ingress[0].from
+        documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-lore-ui
+      - equal:
+          path: spec.ingress[0].from[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]
+          value: ingress-nginx
+        documentSelector:
+          path: metadata.name
+          value: RELEASE-NAME-lore-ingest

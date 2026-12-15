@@ -407,7 +407,7 @@ ship on its own.
       shared one
 - [x] Chart: a projected token volume with an audience and an expiry, on the
       `api` pods only, and values for the mount, role and audience
-- [ ] Chart: `networkPolicy.ui.ingressFrom` and
+- [x] Chart: `networkPolicy.ui.ingressFrom` and
       `networkPolicy.ingest.ingressFrom`, each defaulting to the shared
       `networkPolicy.ingressFrom`
 - [ ] Tests: a fake OpenBao covering login, renewal, an expired token, a 403
