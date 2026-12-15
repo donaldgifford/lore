@@ -4,7 +4,7 @@
 // # Events and mutations
 //
 // Everything lore learns arrives as an Event carrying one Mutation: a
-// pull request as a sync read it, an entry someone wrote, a repository
+// pull request or an issue as a sync read it, an entry someone wrote, a repository
 // entering scope. Mutations are lore's own shapes, not GitHub's payloads,
 // so the ingest and sync code translate once and a replay does not depend
 // on GitHub's schema. Writer.AppendAndApply inserts the event, applies its
@@ -32,6 +32,16 @@
 // clears what GitHub computed for the old one (mergeability, the review
 // decision, the checks, the changed files) until the next sync.
 //
+// # Issues
+//
+// A thread is a pull request or an issue (ThreadKind); an event recorded
+// before threads had a kind is a pull request. An issue has a threads row,
+// its labels, assignees, entries and timeline, and no pulls row, so every
+// query that serves pull requests, which joins pulls, never sees one.
+// ThreadRemoved deletes a thread that left its repository and leaves a
+// tombstone in removed_threads, so a late hint or sync cannot bring it
+// back.
+//
 // # The outbox
 //
 // Work an event asks for (a thread to sync, an installation's repository
@@ -47,7 +57,8 @@
 //
 // What the worker has to remember between runs is kept beside the
 // projections and is not derived from the log: where a repository's
-// backfill has got to (RepoSync), and how far an installation's repair
+// backfill of pull requests has got to (RepoSync) and, apart from it,
+// its backfill of issues (IssueSync), and how far an installation's repair
 // has read (InstallationSync). A repository that comes back into scope
 // starts its backfill again.
 //

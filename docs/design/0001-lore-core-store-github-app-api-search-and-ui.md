@@ -422,7 +422,20 @@ body, state, draft flag, author, labels, assignees, review requests, latest
 review per reviewer, `reviewDecision`, `mergeable`, `statusCheckRollup`,
 head and base, and the first page of changed files. Further pages of files
 are fetched only when the first page is full. Issues use a
-smaller query. The result is applied the same way an event is.
+smaller query: title, body, state and the reason it was closed, author,
+labels, assignees and timestamps. The thread's kind says which to read; a
+hint from a webhook about an issue says so before the store knows the
+thread. The result is applied the same way an event is.
+
+An issue (IMPL-0002 Phase 5) is a thread with no `pulls` row. Its
+`issues` and `issue_comment` payloads are complete, so they are applied
+without a sync. A deleted issue is removed with what was written on it, and
+a tombstone keeps a late hint from bringing it back; a transferred one is
+removed from the repository it left and recorded in the one it moved to
+when that is in scope. The backfill reads a repository's issues after its
+pull requests, with a cursor of its own, and the repair's search finds
+both kinds in one query. The inbox and the review screen read only pull
+requests.
 
 What people wrote (comments, reviews, review comments) is listed over REST
 only for a thread whose counts say there is something the store does not
@@ -960,7 +973,8 @@ differently. IMPL-0001 has the detail, phase by phase.
 
 - **Covered.** Ingestion, sign-in and tokens, visibility, the inbox,
   diffs, the review screen and review actions. Sweeps, the thread list
-  and page, search, issues and Meilisearch are not built.
+  and page, search, issues and Meilisearch are not built (issues are
+  since IMPL-0002 Phase 5).
 - **One binary, four roles.** `lore api`, `ingest`, `worker` and
   `migrate`, plus `lore config validate` and `lore admin`. The
   dispatcher that drains the outbox into Temporal runs inside `ingest`.

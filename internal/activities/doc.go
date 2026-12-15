@@ -19,6 +19,12 @@
 // will be seen. A thing that is gone (the thread, the repository, the
 // installation) is a result too: there is nothing left to do.
 //
+// SyncThread reads a thread by its kind, an issue or a pull request, and
+// a thread GitHub answers NOT_FOUND for in a repository it still has is
+// gone. BackfillPage reads a repository's pull requests, then its issues,
+// each pass with its own cursor. FindStaleThreads' search finds both
+// kinds in one query.
+//
 // The clients cache (github.go) follows boop's
 // internal/activities/github.go.
 package activities

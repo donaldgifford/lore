@@ -422,12 +422,19 @@ ship on its own.
 #### Success Criteria
 
 - The k3d suite passes with `api` logging in through Kubernetes auth to a
-  real OpenBao and no token Secret in the cluster
+  real OpenBao and no token Secret in the cluster (deferred - human
+  required: the suite and its OpenBao are written, but k3s cannot start on
+  the development host, whose rootless Docker has no cpuset cgroup
+  delegated: "failed to find cpuset cgroup (v2)")
 - A token revoked in OpenBao between two requests costs no failed request
+  (met in `TestTransitWithKubernetesLogin`, against a fake OpenBao; the
+  k3d subtest that revokes in a real one waits with the item above)
 - No pod but `api` has the projected token (asserted in helm-unittest)
+  (met: `openbao_login_test.yaml`)
 - A values file that worked with the previous chart renders the same
-  policies and the same token mount
-- Issue #13 can be closed
+  policies and the same token mount (met: rendered against the chart
+  before this phase; only the `api` ServiceAccount is new)
+- Issue #13 can be closed (deferred - human required)
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
@@ -473,15 +480,23 @@ has a `kind`. INV-0001 counted 348 issues, beside 3,552 pull requests.
 #### Success Criteria
 
 - After the deployment upgrades, every in-scope repository's issue count
-  matches `gh search issues` with no manual step
+  matches `gh search issues` with no manual step (deferred - human
+  required: the homelab deployment; the issue pass starts on its own for
+  every repository, `TestInstallAndBackfill`)
 - An issue opened, commented on and closed on GitHub has the right state in
-  the store within the debounce interval plus a few seconds
+  the store within the debounce interval plus a few seconds (met against
+  the fake: `TestIssueLifecycle` applies each webhook with no read of
+  GitHub; on real GitHub, deferred - human required)
 - The inbox's rows and counts are identical before and after the issues
-  arrive
+  arrive (met: every inbox query joins `pulls`; `TestNoIssueInPullViews`)
 - The issue backfill leaves the budget live sync needs, and
-  `lore_sync_lag_seconds` does not rise during it
+  `lore_sync_lag_seconds` does not rise during it (met by construction: it
+  runs as `ClassBackfill` under the same lease as the pull request pass;
+  the lag in the homelab is deferred - human required)
 - `lore admin rebuild` gives the same projections for a log recorded before
-  this phase
+  this phase (met: an event without a kind replays as a pull request,
+  `TestIssueIsAThreadWithoutAPull`; `TestIssueLifecycle` rebuilds and
+  compares)
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
