@@ -451,7 +451,7 @@ has a `kind`. INV-0001 counted 348 issues, beside 3,552 pull requests.
       and the reason it was closed, author, labels, assignees and timestamps
 - [x] `SyncThread` reads the issue or the pull request by the thread's kind.
       The two share one numbering, so the workflow id does not change
-- [ ] `ingest`: apply `issues` events and comments on issues, instead of
+- [x] `ingest`: apply `issues` events and comments on issues, instead of
       noting them, and ask for a sync where the payload is not enough
 - [ ] A deleted issue leaves the store. A transferred one leaves its old
       repository, and arrives in the new one if that is in scope

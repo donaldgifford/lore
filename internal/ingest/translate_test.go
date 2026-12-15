@@ -93,7 +93,9 @@ func TestTranslateRouting(t *testing.T) {
 	issueComment := `"comment": {"id": 960, "user": {"login": "bob", "id": 12}, "body": "hello",
 		"created_at": "2026-06-01T12:42:00Z", "updated_at": "2026-06-01T12:42:00Z"}`
 	onPull := `"issue": {"number": 7, "pull_request": {"url": "x"}}`
-	onIssue := `"issue": {"number": 40}`
+	onIssue := `"issue": {"number": 40, "state": "open", "comments": 1,
+		"created_at": "2026-06-01T12:00:00Z", "updated_at": "2026-06-01T12:42:00Z"}`
+	slimIssue := `"issue": {"number": 40}`
 	team := `"team": {"id": 501, "slug": "platform", "name": "Platform"}`
 
 	tests := []struct {
@@ -146,14 +148,25 @@ func TestTranslateRouting(t *testing.T) {
 			wantOutbox: []store.OutboxKind{store.OutboxSyncThread},
 		},
 		{
-			name: "comment on an issue is noted", event: "issue_comment",
+			name: "comment on an issue", event: "issue_comment",
 			body:      payload(action("created"), issueComment, onIssue, repoJSON, installJSON, senderJSON),
-			wantKinds: []store.Kind{store.KindNoted},
+			wantKinds: []store.Kind{store.KindThreadHinted, store.KindEntryUpserted},
 		},
 		{
-			name: "issue opened is noted", event: "issues",
+			name: "comment on an issue deleted", event: "issue_comment",
+			body:      payload(action("deleted"), issueComment, onIssue, repoJSON, installJSON, senderJSON),
+			wantKinds: []store.Kind{store.KindThreadHinted, store.KindEntryDeleted},
+		},
+		{
+			name: "comment on an issue the payload does not show", event: "issue_comment",
+			body:       payload(action("created"), issueComment, slimIssue, repoJSON, installJSON, senderJSON),
+			wantKinds:  []store.Kind{store.KindEntryUpserted},
+			wantOutbox: []store.OutboxKind{store.OutboxSyncThread},
+		},
+		{
+			name: "issue opened", event: "issues",
 			body:      payload(action("opened"), onIssue, repoJSON, installJSON, senderJSON),
-			wantKinds: []store.Kind{store.KindNoted},
+			wantKinds: []store.Kind{store.KindThreadHinted},
 		},
 		{
 			name: "label renamed", event: "label",
@@ -369,6 +382,46 @@ func TestTranslatePullRequest(t *testing.T) {
 	if got.InstallationID != 9001 || got.RepoID != 101 || got.Action != "edited" {
 		t.Errorf("Translation = installation %d, repo %d, action %q; want 9001, 101, edited",
 			got.InstallationID, got.RepoID, got.Action)
+	}
+}
+
+func TestTranslateIssues(t *testing.T) {
+	tr := NewTranslator(testCfg(t))
+	meta := &Meta{GUID: "guid-1", Event: "issues", App: "home", ReceivedAt: time.Unix(1_800_000_000, 0)}
+	closed := `"issue": {"number": 40, "node_id": "I_40", "title": "It breaks", "body": "steps", "state": "closed",
+		"state_reason": "not_planned", "user": {"login": "carol", "id": 13}, "comments": 2,
+		"labels": [{"name": "bug", "color": "d73a4a"}], "assignees": [{"login": "bob", "id": 12}],
+		"created_at": "2026-06-01T12:00:00Z", "updated_at": "2026-06-01T13:00:00Z", "closed_at": "2026-06-01T13:00:00Z"}`
+
+	got, err := tr.Translate(meta, payload(action("closed"), closed, repoJSON, installJSON, senderJSON))
+	if err != nil {
+		t.Fatalf("Translate() = %v", err)
+	}
+	if len(got.Events) != 1 || len(got.Outbox) != 0 {
+		t.Fatalf("Translate() = %d events, %d outbox items; want one hint and no sync", len(got.Events), len(got.Outbox))
+	}
+	hint, ok := got.Events[0].Mutation.(*store.ThreadHinted)
+	if !ok {
+		t.Fatalf("Translate() mutation = %T, want *store.ThreadHinted", got.Events[0].Mutation)
+	}
+	if !hint.IsIssue() || hint.State != store.StateClosed || hint.StateReason != "not_planned" || hint.ClosedAt == nil {
+		t.Errorf("hint = %+v, want a closed issue, not planned", hint.Thread)
+	}
+	if hint.Labels == nil || len(*hint.Labels) != 1 || hint.Assignees == nil || len(*hint.Assignees) != 1 ||
+		hint.CommentsCount == nil || *hint.CommentsCount != 2 {
+		t.Errorf("hint sets = labels %v, assignees %v, comments %v; want one, one and 2", hint.Labels, hint.Assignees, hint.CommentsCount)
+	}
+	if want := (store.Activity{Kind: "closed"}); len(hint.Activity) != 1 || hint.Activity[0] != want {
+		t.Errorf("hint.Activity = %+v, want [%+v]", hint.Activity, want)
+	}
+
+	labeled := payload(action("labeled"), closed, `"label": {"name": "bug"}`, repoJSON, installJSON, senderJSON)
+	got, err = tr.Translate(meta, labeled)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hint, ok := got.Events[0].Mutation.(*store.ThreadHinted); !ok || len(hint.Activity) != 1 || hint.Activity[0].Subject != "bug" {
+		t.Errorf("labeled hint = %+v, want the label named", got.Events[0].Mutation)
 	}
 }
 

@@ -7,6 +7,7 @@
 package wire
 
 import (
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -200,6 +201,77 @@ func (p *PullRequest) Hinted(repoID int64) *store.ThreadHinted {
 			reqs = append(reqs, store.ReviewRequest{Kind: store.ReviewerTeam, ID: t.ID, Name: t.Slug})
 		}
 		h.ReviewRequests = &reqs
+	}
+	return h
+}
+
+// Issue is an issue as a webhook carries it. In an issue_comment payload
+// the same object stands for a pull request's conversation, and then
+// PullRequest is set.
+type Issue struct {
+	ID          int64           `json:"id"`
+	NodeID      string          `json:"node_id"`
+	Number      int             `json:"number"`
+	Title       string          `json:"title"`
+	Body        *string         `json:"body"`
+	State       string          `json:"state"`
+	StateReason *string         `json:"state_reason"`
+	Locked      bool            `json:"locked"`
+	User        *User           `json:"user"`
+	CreatedAt   time.Time       `json:"created_at"`
+	UpdatedAt   time.Time       `json:"updated_at"`
+	ClosedAt    *time.Time      `json:"closed_at"`
+	Labels      *[]Label        `json:"labels"`
+	Assignees   *[]User         `json:"assignees"`
+	Comments    *int            `json:"comments"`
+	PullRequest json.RawMessage `json:"pull_request"`
+}
+
+// IsPull reports whether the object is a pull request's conversation.
+func (i *Issue) IsPull() bool { return len(i.PullRequest) > 0 && string(i.PullRequest) != "null" }
+
+// Hinted returns the issue as a hint: everything a payload says about
+// it, which for an issue is all the store keeps but its comments.
+func (i *Issue) Hinted(repoID int64) *store.ThreadHinted {
+	state := store.StateOpen
+	if i.State == "closed" {
+		state = store.StateClosed
+	}
+	h := &store.ThreadHinted{
+		Thread: store.Thread{
+			RepoID:     repoID,
+			Number:     i.Number,
+			ThreadKind: store.ThreadIssue,
+			NodeID:     i.NodeID,
+			Title:      i.Title,
+			Body:       deref(i.Body),
+			State:      state,
+			Author:     i.User.Store(),
+			Locked:     i.Locked,
+			CreatedAt:  i.CreatedAt,
+			UpdatedAt:  i.UpdatedAt,
+			ClosedAt:   i.ClosedAt,
+		},
+		CommentsCount: i.Comments,
+	}
+	if i.StateReason != nil {
+		h.StateReason = strings.ToLower(*i.StateReason)
+	}
+	if i.Labels != nil {
+		labels := make([]store.Label, 0, len(*i.Labels))
+		for j := range *i.Labels {
+			labels = append(labels, (*i.Labels)[j].Store())
+		}
+		h.Labels = &labels
+	}
+	if i.Assignees != nil {
+		users := make([]store.User, 0, len(*i.Assignees))
+		for j := range *i.Assignees {
+			if u := (*i.Assignees)[j].Store(); u != nil {
+				users = append(users, *u)
+			}
+		}
+		h.Assignees = &users
 	}
 	return h
 }

@@ -92,7 +92,7 @@ var handlers = map[string]func(*delivery) error{
 	eventReviewComment:           (*delivery).reviewComment,
 	"pull_request_review_thread": (*delivery).note,
 	eventIssueComment:            (*delivery).issueComment,
-	eventIssues:                  (*delivery).note,
+	eventIssues:                  (*delivery).issues,
 	eventLabel:                   (*delivery).label,
 	eventCheckSuite:              (*delivery).checkSuite,
 	eventCheckRun:                (*delivery).checkRun,
@@ -183,8 +183,13 @@ func (d *delivery) add(m store.Mutation) {
 	d.out.Events = append(d.out.Events, e)
 }
 
-// sync asks for a thread of the payload's repository to be synced.
-func (d *delivery) sync(number int) {
+// sync asks for a pull request of the payload's repository to be synced.
+func (d *delivery) sync(number int) { d.syncThread(number, "") }
+
+// syncIssue asks for an issue of the payload's repository to be synced.
+func (d *delivery) syncIssue(number int) { d.syncThread(number, store.ThreadIssue) }
+
+func (d *delivery) syncThread(number int, kind store.ThreadKind) {
 	r := d.env.Repository
 	d.out.Outbox = append(d.out.Outbox, store.SyncThreadItem(store.ThreadRef{
 		InstallationID: d.out.InstallationID,
@@ -192,6 +197,7 @@ func (d *delivery) sync(number int) {
 		Owner:          r.Owner.Login,
 		Repo:           r.Name,
 		Number:         number,
+		Kind:           kind,
 	}))
 }
 
@@ -199,16 +205,16 @@ func (d *delivery) sync(number int) {
 // An action that is not here changes the thread without a row of its own.
 var activities = map[string]string{
 	actionOpened:             actionOpened,
-	"reopened":               "reopened",
+	actionReopened:           actionReopened,
 	actionSynchronize:        "head_changed",
 	"ready_for_review":       "ready_for_review",
 	"converted_to_draft":     "converted_to_draft",
 	actionReviewRequested:    actionReviewRequested,
 	"review_request_removed": "review_request_removed",
 	actionLabeled:            actionLabeled,
-	"unlabeled":              "unlabeled",
-	"assigned":               "assigned",
-	"unassigned":             "unassigned",
+	actionUnlabeled:          actionUnlabeled,
+	actionAssigned:           actionAssigned,
+	actionUnassigned:         actionUnassigned,
 	actionEdited:             actionEdited,
 }
 
@@ -333,14 +339,11 @@ func (d *delivery) reviewComment() error {
 
 type issueCommentPayload struct {
 	Comment *wire.IssueComment `json:"comment"`
-	Issue   *struct {
-		Number      int              `json:"number"`
-		PullRequest *json.RawMessage `json:"pull_request"`
-	} `json:"issue"`
+	Issue   *wire.Issue        `json:"issue"`
 }
 
-// issueComment records a comment on a pull request's conversation. A
-// comment on an issue is noted: lore has no issues yet.
+// issueComment records a comment on a conversation: a pull request's,
+// or an issue's.
 func (d *delivery) issueComment() error {
 	var p issueCommentPayload
 	if err := d.decode(&p); err != nil {
@@ -349,21 +352,85 @@ func (d *delivery) issueComment() error {
 	if p.Comment == nil || p.Issue == nil {
 		return fmt.Errorf("no comment or issue object")
 	}
-	if p.Issue.PullRequest == nil {
-		d.noteThread(p.Issue.Number)
-		return nil
-	}
 
 	repoID, number := d.env.Repository.ID, p.Issue.Number
+	issue := !p.Issue.IsPull()
+	if issue {
+		// The issue object is the whole issue: its updated_at and its
+		// comment count move with the comment.
+		d.issueHint(p.Issue)
+	}
 	if d.env.Action == actionDeleted {
 		d.add(&store.EntryDeleted{EntryKind: store.EntryComment, ID: p.Comment.ID, RepoID: repoID, Number: number})
 	} else {
 		d.add(&store.EntryUpserted{Entry: p.Comment.Entry(repoID, number)})
 	}
-	// The payload has no pull request object: only a sync can move the
-	// thread's updated_at and its comment count.
-	d.sync(number)
+	if !issue {
+		// The payload has no pull request object: only a sync can move
+		// the thread's updated_at and its comment count.
+		d.sync(number)
+	}
 	return nil
+}
+
+// issueActivities maps an issues action to the timeline row it leaves.
+var issueActivities = map[string]string{
+	actionOpened:     actionOpened,
+	actionReopened:   actionReopened,
+	actionClosed:     actionClosed,
+	actionLabeled:    actionLabeled,
+	actionUnlabeled:  actionUnlabeled,
+	actionAssigned:   actionAssigned,
+	actionUnassigned: actionUnassigned,
+	actionEdited:     actionEdited,
+}
+
+type issuesPayload struct {
+	Issue    *wire.Issue `json:"issue"`
+	Label    *wire.Label `json:"label"`
+	Assignee *wire.User  `json:"assignee"`
+}
+
+// issues records an issue as the payload shows it. The payload carries
+// everything the store keeps of an issue, so no sync is asked for.
+func (d *delivery) issues() error {
+	var p issuesPayload
+	if err := d.decode(&p); err != nil {
+		return err
+	}
+	if p.Issue == nil {
+		return fmt.Errorf("no issue object")
+	}
+	switch d.env.Action {
+	case actionDeleted, "transferred":
+		d.noteThread(p.Issue.Number)
+		return nil
+	}
+	h := d.issueHint(p.Issue)
+	if kind, ok := issueActivities[d.env.Action]; ok && h != nil {
+		subject := ""
+		switch {
+		case p.Label != nil:
+			subject = p.Label.Name
+		case p.Assignee != nil:
+			subject = p.Assignee.Login
+		}
+		h.Activity = []store.Activity{{Kind: kind, Subject: subject}}
+	}
+	return nil
+}
+
+// issueHint records the issue a payload carries, and returns the hint.
+// An issue object without its update time is not enough to apply: a
+// sync reads the issue instead.
+func (d *delivery) issueHint(is *wire.Issue) *store.ThreadHinted {
+	if is.UpdatedAt.IsZero() {
+		d.syncIssue(is.Number)
+		return nil
+	}
+	h := is.Hinted(d.env.Repository.ID)
+	d.add(h)
+	return h
 }
 
 // note keeps a delivery lore has no projection for, so a later build can
@@ -398,14 +465,18 @@ func (d *delivery) noteThread(number int) {
 // Actions lore tells apart. An action's name is also the kind of the
 // timeline row it leaves, where it leaves one.
 const (
+	actionAssigned        = "assigned"
 	actionClosed          = "closed"
 	actionCreated         = "created"
 	actionDeleted         = "deleted"
 	actionEdited          = "edited"
 	actionLabeled         = "labeled"
 	actionOpened          = "opened"
+	actionReopened        = "reopened"
 	actionReviewRequested = "review_requested"
 	actionSynchronize     = "synchronize"
+	actionUnassigned      = "unassigned"
+	actionUnlabeled       = "unlabeled"
 )
 
 type labelPayload struct {
