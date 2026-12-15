@@ -597,7 +597,7 @@ for it. Nothing is indexed yet.
       `paths` and `dirs` (INV-0002),
       and `maxValuesPerFacet` above the number of repositories a person can
       see (the default of 100 is less than the homelab has)
-- [ ] Give the settings and the two documents one version number in the
+- [x] Give the settings and the two documents one version number in the
       code, for Phase 8
 - [ ] Chart: `search.mode` of `disabled` (the default), `bundled` or
       `external` ([question 7](#7-how-is-meilisearch-deployed)). Bundled is

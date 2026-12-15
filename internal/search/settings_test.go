@@ -1,6 +1,8 @@
 package search
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"reflect"
 	"slices"
@@ -57,5 +59,26 @@ func TestSettings(t *testing.T) {
 	}
 	if _, err := json.Marshal(Indexes()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestVersion fails when the settings or a document's fields change, to
+// say that Version must be raised with them. Raise Version, then update
+// the fingerprint below.
+func TestVersion(t *testing.T) {
+	raw, err := json.Marshal(struct {
+		Indexes       []Index
+		Thread, Entry []string
+		MaxEntryPaths int
+	}{Indexes(), fields(ThreadDocument{}), fields(EntryDocument{}), MaxEntryPaths})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(raw)
+	got := hex.EncodeToString(sum[:8])
+	const version, fingerprint = 1, "a435234ad955f7fc"
+	if Version != version || got != fingerprint {
+		t.Errorf("Version %d, fingerprint %s; the settings or documents changed: raise Version past %d, then set version and fingerprint here",
+			Version, got, version)
 	}
 }

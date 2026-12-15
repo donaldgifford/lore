@@ -2,6 +2,13 @@ package search
 
 import "github.com/meilisearch/meilisearch-go"
 
+// Version is the version of the two indexes' settings and of the
+// documents written to them, as one number. Change any of them, a field,
+// a setting or how a document is built, and raise it: Phase 8 rebuilds
+// an index whose version is older than this one, since a document
+// written by an older build may lack what a newer search filters on.
+const Version = 1
+
 // The two indexes.
 const (
 	ThreadsIndex = "threads"
