@@ -569,7 +569,7 @@ for it. Nothing is indexed yet.
 - [x] Local stack: Meilisearch in `dev/compose.yaml` at a pinned version
       with a Renovate annotation, and the same pin used by the tests and the
       chart
-- [ ] Config: an optional `search` block in `lore.hcl` with `url`,
+- [x] Config: an optional `search` block in `lore.hcl` with `url`,
       `search_key_file` and `index_key_file`. `api` reads the first key and
       `worker` the second ([question 9](#9-which-keys-do-the-roles-hold))
 - [ ] `internal/search`: the client, copied from docz `internal/search` with

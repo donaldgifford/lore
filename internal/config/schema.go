@@ -18,6 +18,16 @@ type fileSchema struct {
 	SignIn     *signInBlock     `hcl:"signin,block"`
 	Tokens     *tokensBlock     `hcl:"tokens,block"`
 	Actions    *actionsBlock    `hcl:"actions,block"`
+	Search     *searchBlock     `hcl:"search,block"`
+}
+
+type searchBlock struct {
+	URL                string    `hcl:"url"`
+	URLRange           hcl.Range `hcl:"url,attr_value_range"`
+	SearchKeyFile      *string   `hcl:"search_key_file,optional"`
+	SearchKeyFileRange hcl.Range `hcl:"search_key_file,attr_value_range"`
+	IndexKeyFile       *string   `hcl:"index_key_file,optional"`
+	IndexKeyFileRange  hcl.Range `hcl:"index_key_file,attr_value_range"`
 }
 
 type actionsBlock struct {

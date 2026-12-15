@@ -39,8 +39,9 @@ which is not committed:
 | `dev/secrets/store/*-dsn` | One Postgres DSN per database role |
 | `dev/secrets/tokens/key` | The key that seals people's GitHub tokens locally |
 | `dev/secrets/ui/session-key` | The secret the BFF seals its cookies with |
+| `dev/secrets/search/master-key` | The local Meilisearch's master key, from `compose.yaml` |
 
-`just dev-migrate` writes the last three kinds; the App's files are
+`just dev-migrate` writes the last four kinds; the App's files are
 yours to put there.
 
 A role reads only the files it needs, when it starts, so a role that does

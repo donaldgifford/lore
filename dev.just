@@ -62,7 +62,8 @@ dev-ui: dev-store-secrets
 
 # Write the local Postgres DSN files the config names (not secret: each
 # role's password is its name, see dev/postgres/roles.sql), and make the
-# keys that seal tokens and the UI's cookies locally if there are none
+# keys that seal tokens and the UI's cookies locally if there are none, and
+# the local Meilisearch's master key (not secret either: compose sets it)
 [group('dev')]
 dev-store-secrets:
     @mkdir -p dev/secrets/store
@@ -72,6 +73,8 @@ dev-store-secrets:
     @mkdir -p dev/secrets/tokens dev/secrets/ui
     @test -s dev/secrets/tokens/key || (umask 077 && openssl rand -base64 32 > dev/secrets/tokens/key)
     @test -s dev/secrets/ui/session-key || (umask 077 && openssl rand -base64 48 > dev/secrets/ui/session-key)
+    @mkdir -p dev/secrets/search
+    @printf 'lore-dev-master-key-0123456789' > dev/secrets/search/master-key
 
 # Apply the store schema to the local Postgres
 [group('dev')]

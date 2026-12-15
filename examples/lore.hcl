@@ -100,3 +100,13 @@ actions {
   enabled       = true               # false makes lore read only
   review_footer = "Reviewed in lore" # the last line of a review; "" adds none
 }
+
+# Where the search index lives: Meilisearch. Optional; without it lore runs
+# without search. The index is derived from the store and can be rebuilt
+# at any time. The api role reads only search_key_file and the worker only
+# index_key_file, so the api role can hold a key that cannot write.
+search {
+  url             = "http://lore-meilisearch:7700"
+  search_key_file = "/etc/lore/secrets/search/search-key"
+  index_key_file  = "/etc/lore/secrets/search/index-key"
+}

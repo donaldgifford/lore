@@ -35,3 +35,11 @@ admins {
 tokens {
   key_file = "dev/secrets/tokens/key"
 }
+
+# The Meilisearch of `just dev-up`. Both roles hold its master key here;
+# `just dev-migrate` writes it.
+search {
+  url             = "http://127.0.0.1:7700"
+  search_key_file = "dev/secrets/search/master-key"
+  index_key_file  = "dev/secrets/search/master-key"
+}

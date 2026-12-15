@@ -52,6 +52,7 @@ func (b *builder) build(raw *fileSchema) *Config {
 		Store:      b.store(raw.Store),
 		Retention:  b.retention(raw.Retention),
 		Actions:    b.actions(raw.Actions),
+		Search:     b.search(raw.Search),
 	}
 	if len(raw.Apps) == 0 {
 		b.diags = append(b.diags, &hcl.Diagnostic{
@@ -137,7 +138,7 @@ func (b *builder) tokens(raw *tokensBlock) Tokens {
 		Address: strings.TrimRight(t.Address, "/"), Mount: DefaultTransitMount, Key: t.Key,
 		TokenFile: deref(t.TokenFile), CAFile: deref(t.CAFile),
 	}
-	if u, err := url.Parse(t.Address); err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+	if !httpURL(t.Address) {
 		b.errorf(t.AddressRange, "Invalid address", "%q is not an http or https URL.", t.Address)
 	}
 	if t.Mount != nil {
@@ -208,7 +209,7 @@ func (b *builder) app(raw *appBlock) *App {
 	}
 	if raw.Endpoint != nil {
 		app.Endpoint = strings.TrimRight(*raw.Endpoint, "/")
-		if u, err := url.Parse(app.Endpoint); err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+		if !httpURL(app.Endpoint) {
 			b.errorf(raw.EndpointRange, "Invalid endpoint", "%q is not an http or https URL.", *raw.Endpoint)
 		}
 	}
@@ -285,6 +286,23 @@ func (b *builder) actions(raw *actionsBlock) Actions {
 		}
 	}
 	return actions
+}
+
+func (b *builder) search(raw *searchBlock) Search {
+	if raw == nil {
+		return Search{}
+	}
+	s := Search{URL: strings.TrimRight(raw.URL, "/"), SearchKeyFile: deref(raw.SearchKeyFile), IndexKeyFile: deref(raw.IndexKeyFile)}
+	if !httpURL(raw.URL) {
+		b.errorf(raw.URLRange, "Invalid url", "%q is not an http or https URL.", raw.URL)
+	}
+	if raw.SearchKeyFile != nil {
+		b.file(*raw.SearchKeyFile, raw.SearchKeyFileRange, "search_key_file")
+	}
+	if raw.IndexKeyFile != nil {
+		b.file(*raw.IndexKeyFile, raw.IndexKeyFileRange, "index_key_file")
+	}
+	return s
 }
 
 func (b *builder) visibility(raw *visibilityBlock) Visibility {
@@ -406,4 +424,10 @@ func deref[T any](p *T) T {
 		return zero
 	}
 	return *p
+}
+
+// httpURL reports whether s is an absolute http or https URL with a host.
+func httpURL(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && u.Host != "" && (u.Scheme == "https" || u.Scheme == "http")
 }

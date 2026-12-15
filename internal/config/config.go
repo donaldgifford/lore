@@ -77,7 +77,26 @@ type Config struct {
 	Tokens Tokens
 	// Actions is what lore may do on GitHub as the person asking.
 	Actions Actions
+	// Search is where Meilisearch is. Without a search block lore runs
+	// without search.
+	Search Search
 }
+
+// Search is the search block: the Meilisearch the index lives in, and
+// the key each role reads (IMPL-0002 question 9).
+type Search struct {
+	// URL is Meilisearch's base URL, empty when search is off.
+	URL string
+	// SearchKeyFile holds the key the api role searches with, and
+	// IndexKeyFile the one the worker writes the index with. Either may
+	// be empty for a Meilisearch with no master key, which is for local
+	// development only.
+	SearchKeyFile string
+	IndexKeyFile  string
+}
+
+// Enabled reports whether the file has a search block.
+func (s *Search) Enabled() bool { return s.URL != "" }
 
 // Actions is the actions block.
 type Actions struct {
