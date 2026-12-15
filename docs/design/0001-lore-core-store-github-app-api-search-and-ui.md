@@ -933,14 +933,24 @@ OpenTelemetry traces and Prometheus metrics, set up as in boop's
 - outbox depth (`lore_outbox_depth`) and index lag;
 - installation budget remaining (`lore_budget_limit`,
   `lore_budget_remaining`, `lore_budget_open_leases`);
-- visibility cache hits, refreshes and refresh failures;
-- actions and sweep items by result, and secondary-limit pauses;
-- token refreshes and failures.
+- visibility cache lookups (`lore_visibility_lookups_total{result}`:
+  fresh, background or blocking), refreshes and their failures
+  (`lore_visibility_refreshes_total{mode,outcome}`) and refresh time
+  (`lore_visibility_refresh_seconds{mode}`);
+- actions by result (`lore_actions_total{action,outcome}`, the outcomes
+  `audit_log` records) and secondary-limit pauses
+  (`lore_secondary_rate_limit_pauses_total`);
+- token refreshes by result, failures included
+  (`lore_token_refreshes_total{result}`: refreshed, raced, spent or
+  failed).
 
-The last three are not exported by the first version: what it has for
-them is the `audit_log` row for every action and the api role's log.
-The chart's alerts and dashboard are over the metrics above them, which
-`ingest` and `worker` do export.
+No label names a repository, an owner, an account or a login: a test
+over the registry holds every series to a list of labels, and fails when
+the dashboard or an alert uses a metric nothing exports. Two are not
+exported yet: index lag comes with the indexer (IMPL-0002 Phase 8), and
+sweep items with sweeps, which are not built. The chart's dashboard and
+alerts cover the rest; the last three groups are the `api` role's, the
+others `ingest`'s and `worker`'s.
 
 ### As built by IMPL-0001
 

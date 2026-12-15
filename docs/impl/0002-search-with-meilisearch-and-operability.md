@@ -360,7 +360,7 @@ let the chart ship its dashboard to grafana-operator.
       ConfigMap, so there is one copy of the JSON
 - [x] Fail the render when the option is on with no instance selector, and
       when `dashboards.enabled` is off
-- [ ] helm-unittest cases, `values.schema.json` and the regenerated chart
+- [x] helm-unittest cases, `values.schema.json` and the regenerated chart
       README
 
 <!--docz:tasks:end-->
@@ -369,11 +369,15 @@ let the chart ship its dashboard to grafana-operator.
 #### Success Criteria
 
 - Every metric named in DESIGN-0001 § Observability is exported, or the
-  design says why it is not
+  design says why it is not (met: index lag waits for Phase 8, sweep items
+  for sweeps)
 - Each new panel and alert uses a metric that a test shows is exported
+  (met: `TestNoLabelNamesAPersonOrRepository` reads the dashboard and the
+  PrometheusRule)
 - `helm template` with the option on renders a `GrafanaDashboard` that needs
-  no hand-written resource beside it
-- Issue #11 can be closed
+  no hand-written resource beside it (met: it reads the ConfigMap by
+  `configMapRef`)
+- Issue #11 can be closed (deferred - human required)
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->

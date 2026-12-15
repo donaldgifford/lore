@@ -27,6 +27,18 @@
 // repository and owner names and query text are never logged or traced.
 // A repository is its id, and a person is their GitHub id.
 //
+// # Metrics
+//
+// Metrics holds every instrument the roles export, named by the Metric
+// constants. The api role records people's visibility lookups and
+// refreshes, actions, secondary-limit pauses and token refreshes; ingest
+// and worker record webhooks, syncs, GraphQL cost and the outbox depth.
+// The packages that record them see only a small interface of their own
+// (visibility.Metrics, tokens.Metrics, service.ActionMetrics), so none
+// imports this one to count. No label names a repository, an owner, an
+// account or a login: TestNoLabelNamesAPersonOrRepository holds every
+// series to a list of labels.
+//
 // Copied from github.com/donaldgifford/boop/internal/observability (health,
 // log, logsafe and provider), since the shared module boop ADR-0007 plans
 // is not published. The metric set and the field names are lore's own.
