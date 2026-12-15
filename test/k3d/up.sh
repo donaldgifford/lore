@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # Bring up what the k3d suite runs against: Postgres, a Temporal dev
-# server and the fake GitHub in one namespace, then the chart with the
-# images built from this tree.
+# server, an OpenBao dev server and the fake GitHub in one namespace,
+# then the chart with the images built from this tree.
 #
 # The images must be in the local Docker daemon already (just
 # k3d-e2e-images). Safe to run again: everything is applied, not created.
@@ -48,7 +48,6 @@ make_secret() {
 
   openssl genrsa -out "${dir}/private-key.pem" 2048 2>/dev/null
   openssl rand -hex 24 > "${dir}/webhook-secret"
-  openssl rand -base64 32 > "${dir}/tokens-key"
   openssl rand -hex 32 > "${dir}/session-keys"
   printf 'fake-client-secret' > "${dir}/client-secret"
 
@@ -60,6 +59,34 @@ make_secret() {
 
   kube create secret generic "${SECRET}" --from-file="${dir}" \
     --dry-run=client --output=yaml | kube apply --filename=- >/dev/null
+}
+
+#######################################
+# Give the dev OpenBao what the api role needs: the transit key, a
+# policy over it, and a Kubernetes auth role bound to the api role's
+# ServiceAccount and the audience the chart projects. Safe to run again.
+#######################################
+setup_openbao() {
+  # OpenBao reviews the api role's token with its own: it may ask the
+  # API server whether a token is genuine, and nothing more.
+  kubectl --context "k3d-${CLUSTER}" create clusterrolebinding "openbao-${NAMESPACE}-tokenreview" \
+    --clusterrole=system:auth-delegator --serviceaccount="${NAMESPACE}:openbao" \
+    --dry-run=client --output=yaml | kubectl --context "k3d-${CLUSTER}" apply --filename=- >/dev/null
+
+  # shellcheck disable=SC2016 # expanded by the shell in the pod
+  kube exec -i deployment/openbao -- env BAO_ADDR=http://127.0.0.1:8200 BAO_TOKEN=root sh -euc '
+    bao secrets list | grep -q "^transit/" || bao secrets enable transit >/dev/null
+    bao read transit/keys/lore-tokens >/dev/null 2>&1 || bao write -f transit/keys/lore-tokens >/dev/null
+    printf "%s\n" \
+      "path \"transit/encrypt/lore-tokens\" { capabilities = [\"update\"] }" \
+      "path \"transit/decrypt/lore-tokens\" { capabilities = [\"update\"] }" |
+      bao policy write lore-api - >/dev/null
+    bao auth list | grep -q "^kubernetes/" || bao auth enable kubernetes >/dev/null
+    bao write auth/kubernetes/config kubernetes_host=https://kubernetes.default.svc >/dev/null
+    bao write auth/kubernetes/role/lore-api \
+      bound_service_account_names=lore-api bound_service_account_namespaces="$0" \
+      audience=openbao token_policies=lore-api token_ttl=1h >/dev/null
+  ' "${NAMESPACE}"
 }
 
 main() {
@@ -94,11 +121,12 @@ main() {
   kube apply --filename="${MANIFESTS}" >/dev/null
 
   if ! kube wait --for=condition=Available --timeout=180s \
-    deployment/postgres deployment/temporal deployment/fakegithub; then
-    err "Postgres, Temporal or the fake GitHub did not become ready"
+    deployment/postgres deployment/temporal deployment/fakegithub deployment/openbao; then
+    err "Postgres, Temporal, the fake GitHub or OpenBao did not become ready"
     kube get pods >&2
     exit 1
   fi
+  setup_openbao
 
   # --wait holds until the migrate hook has run and every role is ready.
   if ! helm upgrade --install "${RELEASE}" "${ROOT}/charts/lore" \

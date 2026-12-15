@@ -107,7 +107,9 @@ The chart manages the container environment — the service must honor:
 - Probes hit `/healthz` and `/readyz` on the listen port.
 - The `api` role needs a `tokens` block (OpenBao transit; `key_file` is
   for local development only) and the App's client secret: it will not
-  start without them.
+  start without them. Transit gets its token from `token_file`, or by
+  logging in as the `api` role's own ServiceAccount (a `kubernetes`
+  block; the chart projects the token into the `api` pods only).
 - `actions { enabled = false }` in `lore.hcl` makes the service read
   only: nothing is written to GitHub from any path. `review_footer` is
   the last line of a review sent through lore. The `api` role reads the

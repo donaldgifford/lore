@@ -1,0 +1,64 @@
+---
+# An OpenBao dev server for the k3d suite: in memory, root token `root`.
+# up.sh gives it the transit key and a Kubernetes auth role bound to the
+# api role's ServiceAccount, which is how the api role gets its token:
+# no OpenBao token is kept in the cluster.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: openbao
+  labels:
+    app.kubernetes.io/name: openbao
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: openbao
+  labels:
+    app.kubernetes.io/name: openbao
+spec:
+  ports:
+    - port: 8200
+      targetPort: http
+      name: http
+  selector:
+    app.kubernetes.io/name: openbao
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: openbao
+  labels:
+    app.kubernetes.io/name: openbao
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: openbao
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: openbao
+    spec:
+      # Its own token is the one it reviews the api role's with.
+      serviceAccountName: openbao
+      containers:
+        - name: openbao
+          # renovate: datasource=docker depName=openbao/openbao
+          image: openbao/openbao:2.7.2
+          args:
+            - server
+            - -dev
+            - -dev-root-token-id=root
+            - -dev-listen-address=0.0.0.0:8200
+          env:
+            - name: SKIP_SETCAP
+              value: "true"
+          ports:
+            - containerPort: 8200
+              name: http
+          readinessProbe:
+            httpGet:
+              path: /v1/sys/health
+              port: http
+            periodSeconds: 2

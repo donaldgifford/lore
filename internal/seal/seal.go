@@ -10,6 +10,12 @@
 //
 // Both bind a sealed value to its context, the row it belongs to, so a
 // ciphertext copied into another person's row does not open there.
+//
+// Transit gets its OpenBao token from a TokenSource. TokenFunc reads a
+// file kept current by something else; KubernetesLogin logs in to
+// OpenBao's Kubernetes auth method as the pod's ServiceAccount, so no
+// OpenBao token is kept in the cluster. A request OpenBao refuses with
+// 403 renews the token and is sent once more.
 package seal
 
 import (

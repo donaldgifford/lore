@@ -24,10 +24,15 @@ lore:
     logins: [alice]
   signin:
     logins: [bob]
+  # Sealed by the dev OpenBao (manifests/openbao.yaml), which the api
+  # role logs in to as its own ServiceAccount: there is no token Secret.
   tokens:
-    keySecret:
-      name: lore-e2e
-      key: tokens-key
+    transit:
+      address: http://openbao:8200
+      key: lore-tokens
+      kubernetes:
+        enabled: true
+        role: lore-api
 
 store:
   existingSecret: lore-e2e
