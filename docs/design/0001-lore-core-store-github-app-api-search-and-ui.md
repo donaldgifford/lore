@@ -663,6 +663,14 @@ does a close or merge, without an actor. A page of entries can start at one
 entry, so a `#comment-…` link opens there in a thread of any length. A line
 comment links into the review screen at its file and line.
 
+As built (IMPL-0002 Phase 10): the search page is `/search?q=…&in=…&sort=…`,
+and its URL is its only state. The top bar's search trigger, `⌘K`, `Ctrl+K`
+and `/` open it, and none is there when `getMeta` says search is off. Facets
+and the People / Bots control edit the query's text, so the box says what is
+searched for. A thread hit is drawn with the inbox's row, a comment hit opens
+its thread page at that entry, and "Review these" walks the open pull
+requests found as a review queue whose way back is the search.
+
 **Search** uses Meilisearch with two indexes
 ([ADR-0009](../adr/0009-meilisearch-as-a-derived-index-of-threads-and-entries.md)).
 

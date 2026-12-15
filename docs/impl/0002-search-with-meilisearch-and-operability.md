@@ -871,12 +871,16 @@ found.
 #### Success Criteria
 
 - From any page, finding a thread by a word in one of its comments and
-  opening it at that comment takes no mouse
+  opening it at that comment takes no mouse (met: "from the inbox to a
+  comment, with no mouse" in `ui/web/src/views/search.test.tsx`: Ctrl+K,
+  the word, Enter, `]`, Enter)
 - Every search can be shared as a link that gives the same query, tab and
-  order
-- A comment containing `<img onerror>` shows as that text
+  order (met: "the link is the search")
+- A comment containing `<img onerror>` shows as that text (met: "a snippet
+  holding markup shows it as text")
 - `just ui-check` passes, and the page was looked at in a browser in light
-  and dark
+  and dark (`just ui-check` passes; the look in a browser, light and dark,
+  is deferred - human required)
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
