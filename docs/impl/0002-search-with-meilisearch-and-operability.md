@@ -348,7 +348,7 @@ let the chart ship its dashboard to grafana-operator.
       already records, and count secondary rate limit pauses
 - [x] Token refreshes: count by result, including the loser of a refresh
       race
-- [ ] Keep repository, account and login out of every label, and hold it
+- [x] Keep repository, account and login out of every label, and hold it
       with a test over the registry
 - [ ] Dashboard: add a row for people (visibility, actions, tokens) to
       `charts/lore/dashboards/lore.json`
