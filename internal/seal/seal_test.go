@@ -137,7 +137,7 @@ func TestTransit(t *testing.T) {
 	token := "s.token"
 	tr, err := NewTransit(&TransitOptions{
 		Address: srv.URL + "/", Mount: "transit", Key: "lore-tokens",
-		Token: func() (string, error) { return token, nil },
+		Token: TokenFunc(func() (string, error) { return token, nil }),
 	})
 	if err != nil {
 		t.Fatalf("NewTransit() error = %v", err)
@@ -173,7 +173,7 @@ func TestTransit(t *testing.T) {
 }
 
 func TestNewTransitRefuses(t *testing.T) {
-	token := func() (string, error) { return "t", nil }
+	token := TokenFunc(func() (string, error) { return "t", nil })
 	for name, opts := range map[string]*TransitOptions{
 		"no address": {Mount: "transit", Key: "k", Token: token},
 		"no key":     {Address: "https://bao:8200", Mount: "transit", Token: token},

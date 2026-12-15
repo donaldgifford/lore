@@ -37,9 +37,9 @@ type TransitOptions struct {
 	// Mount is the transit engine's mount path, and Key the key's name.
 	Mount string
 	Key   string
-	// Token returns the OpenBao token. It is called for every request,
-	// so a token renewed in place is picked up.
-	Token func() (string, error)
+	// Token gives the OpenBao token. It is asked for every request, so
+	// a token renewed in place is picked up.
+	Token TokenSource
 	// CAFile, when set, is the PEM bundle OpenBao's certificate is
 	// checked against.
 	CAFile string
@@ -55,7 +55,7 @@ type Transit struct {
 	// the key's name: an operation is at <base>/<operation>/<key>.
 	base  string
 	key   string
-	token func() (string, error)
+	token TokenSource
 	http  *http.Client
 }
 
@@ -63,18 +63,23 @@ var _ Sealer = (*Transit)(nil)
 
 // NewTransit returns a Transit. It does not call OpenBao: see Check.
 func NewTransit(opts *TransitOptions) (*Transit, error) {
+	client := opts.HTTPClient
+	if client == nil {
+		var err error
+		if client, err = TransitClient(opts.CAFile); err != nil {
+			return nil, err
+		}
+	}
+	return newTransit(opts, client)
+}
+
+func newTransit(opts *TransitOptions, client *http.Client) (*Transit, error) {
 	u, err := url.Parse(opts.Address)
 	if err != nil || u.Host == "" {
 		return nil, fmt.Errorf("transit address %q is not a URL", opts.Address)
 	}
 	if opts.Token == nil || opts.Key == "" || opts.Mount == "" {
 		return nil, errors.New("transit needs a mount, a key and a token")
-	}
-	client := opts.HTTPClient
-	if client == nil {
-		if client, err = transitClient(opts.CAFile); err != nil {
-			return nil, err
-		}
 	}
 	return &Transit{
 		base:  strings.TrimRight(opts.Address, "/") + "/v1/" + strings.Trim(opts.Mount, "/"),
@@ -84,9 +89,10 @@ func NewTransit(opts *TransitOptions) (*Transit, error) {
 	}, nil
 }
 
-// transitClient is the client NewTransit makes when it is given none: the
-// default transport, trusting caFile when there is one.
-func transitClient(caFile string) (*http.Client, error) {
+// TransitClient is the client NewTransit makes when it is given none:
+// the default transport, trusting caFile when there is one. A
+// KubernetesLogin is given the same one.
+func TransitClient(caFile string) (*http.Client, error) {
 	transport, ok := http.DefaultTransport.(*http.Transport)
 	if !ok {
 		return nil, errors.New("transit: the default transport was replaced")
@@ -105,12 +111,15 @@ func transitClient(caFile string) (*http.Client, error) {
 	}, nil
 }
 
-// transitRoute is a transit request's template, "/v1/{mount}/encrypt/{key}":
-// the operation, without the mount or key names.
+// transitRoute is an OpenBao request's template, "/v1/{}/encrypt/{}" or
+// "/v1/auth/{}/login": the operation, without the mount, key or role
+// names.
 func transitRoute(req *http.Request) string {
 	segs := strings.Split(strings.Trim(req.URL.Path, "/"), "/")
+	login := len(segs) > 1 && segs[1] == "auth"
 	for i := range segs {
-		if i != 0 && i != 2 {
+		keep := i == 0 || (login && (i == 1 || i == 3)) || (!login && i == 2)
+		if !keep {
 			segs[i] = "{}"
 		}
 	}
@@ -158,7 +167,7 @@ func (e *StatusError) Error() string {
 }
 
 func (t *Transit) call(ctx context.Context, op string, in *transitRequest) (*transitResponse, error) {
-	token, err := t.token()
+	token, err := t.token.Token(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("transit %s: read token: %w", op, err)
 	}

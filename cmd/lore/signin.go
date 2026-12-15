@@ -31,10 +31,10 @@ func sealer(ctx context.Context, cfg *config.Tokens) (seal.Sealer, error) {
 	t := cfg.Transit
 	tr, err := seal.NewTransit(&seal.TransitOptions{
 		Address: t.Address, Mount: t.Mount, Key: t.Key, CAFile: t.CAFile,
-		Token: func() (string, error) {
+		Token: seal.TokenFunc(func() (string, error) {
 			tok, err := t.Token()
 			return tok.Reveal(), err
-		},
+		}),
 	})
 	if err != nil {
 		return nil, err

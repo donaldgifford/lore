@@ -394,7 +394,7 @@ ship on its own.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] `internal/seal`: log in at `auth/<mount>/login` with a ServiceAccount
+- [x] `internal/seal`: log in at `auth/<mount>/login` with a ServiceAccount
       token read from a file, cache the OpenBao token, and log in again when
       two thirds of its life has passed. One login at a time
 - [ ] On a 403, get the token again (log in, or re-read the file) and retry
