@@ -5,7 +5,9 @@ package activities
 import (
 	"context"
 	"fmt"
+	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -330,5 +332,57 @@ func stored(t *testing.T, e *indexEnv, pair search.Pair) []string {
 		}
 	}
 	slices.Sort(out)
+	return out
+}
+
+// TestRebuildAtScale times a rebuild of 4,000 threads with 20 entries
+// each, more than the backlog INV-0001 measured, against the five
+// minutes IMPL-0002 allows. It takes minutes to load, so it runs only
+// with LORE_INDEX_SCALE set.
+func TestRebuildAtScale(t *testing.T) {
+	if os.Getenv("LORE_INDEX_SCALE") == "" {
+		t.Skip("set LORE_INDEX_SCALE to time a rebuild of 4,000 threads")
+	}
+	const threads, perThread = 4000, 20
+	e := newIndexEnv(t)
+	e.apply(
+		&store.InstallationUpserted{Installation: store.Installation{ID: 9001, App: "lore", Account: indexOrg, RepositorySelection: "all"}},
+		indexRepo(1, true),
+	)
+	body := strings.Repeat("A paragraph of a review comment, as long as most are. ", 8)
+	batch := make([]store.Event, 0, perThread+1)
+	for n := 1; n <= threads; n++ {
+		batch = batch[:0]
+		for _, m := range append([]store.Mutation{indexSync(1, n, 1, fmt.Sprintf("Thread %d", n), store.StateOpen, "bug")},
+			entryRun(n, perThread, body)...) {
+			e.events++
+			batch = append(batch, store.Event{
+				Key: fmt.Sprintf("e%d", e.events), Source: store.SourceSync, InstallationID: 9001,
+				ObservedAt: indexT0, Mutation: m,
+			})
+		}
+		if _, err := e.writer.AppendAndApply(t.Context(), batch...); err != nil {
+			t.Fatalf("AppendAndApply(thread %d) = %v", n, err)
+		}
+	}
+
+	began := time.Now()
+	e.rebuild("scale", nil)
+	took := time.Since(began)
+	t.Logf("rebuilt %d threads and %d entries in %v", threads, threads*perThread, took)
+	if took > 5*time.Minute {
+		t.Errorf("the rebuild took %v, want under five minutes", took)
+	}
+	if doc, ok := e.thread(1, threads); !ok || doc.Title != fmt.Sprintf("Thread %d", threads) {
+		t.Errorf("the last thread in the new pair = %+v (%v)", doc, ok)
+	}
+}
+
+// entryRun is n comments on thread number.
+func entryRun(number, n int, body string) []store.Mutation {
+	out := make([]store.Mutation, n)
+	for i := range out {
+		out[i] = indexComment(int64(number*100+i), 1, number, 1, body)
+	}
 	return out
 }
