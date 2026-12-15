@@ -322,6 +322,17 @@ mounted: the default jwt_file of lore.hcl's kubernetes block.
         path: ca.crt
 {{- end }}
 {{- end }}
+{{- with include "lore.role.searchKey" $role }}
+{{- if include "lore.search.enabled" $ }}
+- name: search-key
+  secret:
+    secretName: {{ $.Values.search.existingSecret }}
+    defaultMode: 0440
+    items:
+      - key: {{ include "lore.search.key" (list $ .) }}
+        path: {{ . }}-key
+{{- end }}
+{{- end }}
 {{- if ne $role "migrate" }}
 {{- $tls := $.Values.temporal.tls }}
 {{- if $tls.existingSecret }}
@@ -393,6 +404,11 @@ The mounts for lore.role.secretVolumes: (list <root> <role>).
   mountPath: {{ $dir }}/openbao-ca
   readOnly: true
 {{- end }}
+{{- end }}
+{{- if and (include "lore.role.searchKey" $role) (include "lore.search.enabled" $) }}
+- name: search-key
+  mountPath: {{ $dir }}/search
+  readOnly: true
 {{- end }}
 {{- if ne $role "migrate" }}
 {{- if $.Values.temporal.tls.existingSecret }}
@@ -558,6 +574,19 @@ pod stuck in ContainerCreating, and a missing App is a crash loop.
 {{- fail "lore.tokens.transit needs kubernetes.enabled, tokenSecret.name or tokenFile: how the api role gets its OpenBao token" -}}
 {{- end -}}
 {{- end -}}
+{{- $s := .Values.search -}}
+{{- if not (has $s.mode (list "disabled" "bundled" "external")) -}}
+{{- fail (printf "search.mode is %q: it is disabled, bundled or external" $s.mode) -}}
+{{- end -}}
+{{- if and (include "lore.search.enabled" .) (not $s.existingSecret) -}}
+{{- fail "search.existingSecret is required unless search.mode is disabled: the Secret with the Meilisearch keys" -}}
+{{- end -}}
+{{- if and (eq $s.mode "external") (not $s.url) -}}
+{{- fail "search.url is required with search.mode external: Meilisearch's base URL" -}}
+{{- end -}}
+{{- if and (eq $s.mode "bundled") (not (regexMatch "^v?[0-9]+\\.[0-9]+" $s.bundled.image.tag)) -}}
+{{- fail (printf "search.bundled.image.tag is %q: the volume is named after its minor version, so it starts with one (v1.60.1)" $s.bundled.image.tag) -}}
+{{- end -}}
 {{- range $role := list "ingest" "ui" -}}
 {{- $r := index $.Values $role -}}
 {{- if and $r.ingress.enabled (not $r.ingress.hosts) -}}
@@ -586,4 +615,59 @@ routed from outside. internal/ingest serves it.
 */}}
 {{- define "lore.ingest.path" -}}
 /webhooks/github
+{{- end }}
+
+{{/*
+Search (Meilisearch). The bundled one is named like a role, component
+meilisearch.
+*/}}
+{{- define "lore.search.enabled" -}}
+{{- if ne .Values.search.mode "disabled" }}true{{ end -}}
+{{- end }}
+
+{{- define "lore.search.bundled" -}}
+{{- if eq .Values.search.mode "bundled" }}true{{ end -}}
+{{- end }}
+
+{{- define "lore.search.fullname" -}}
+{{- include "lore.role.fullname" (list . "meilisearch") -}}
+{{- end }}
+
+{{/*
+Meilisearch's URL: the bundled Service, or search.url.
+*/}}
+{{- define "lore.search.url" -}}
+{{- if include "lore.search.bundled" . -}}
+{{- printf "http://%s:7700" (include "lore.search.fullname" .) -}}
+{{- else -}}
+{{- .Values.search.url | trimSuffix "/" -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+The Secret key a role's search key is read from: (list <root> <search|index>).
+Bundled, both default to the master key (IMPL-0002 question 9).
+*/}}
+{{- define "lore.search.key" -}}
+{{- $ := index . 0 -}}
+{{- $which := index . 1 -}}
+{{- $k := $.Values.search.keys -}}
+{{- get $k $which | default (ternary $k.master (printf "%s-key" $which) (eq $.Values.search.mode "bundled")) -}}
+{{- end }}
+
+{{/*
+The bundled index's volume claim, named after Meilisearch's minor
+version: a new minor starts on an empty volume and lore rebuilds the
+index, so there is no upgrade step to fail (IMPL-0002 question 8).
+*/}}
+{{- define "lore.search.claim" -}}
+{{- $minor := regexFind "^v?[0-9]+\\.[0-9]+" .Values.search.bundled.image.tag | trimPrefix "v" | replace "." "-" -}}
+{{- printf "%s-v%s" (include "lore.search.fullname" .) $minor -}}
+{{- end }}
+
+{{/*
+Which search key a role reads: index for the worker, search for api.
+*/}}
+{{- define "lore.role.searchKey" -}}
+{{- get (dict "api" "search" "worker" "index") . -}}
 {{- end }}

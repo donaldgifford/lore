@@ -212,6 +212,18 @@ dashboard select on.
 | readinessProbe.initialDelaySeconds | int | `5` |  |
 | readinessProbe.periodSeconds | int | `10` |  |
 | revisionHistoryLimit | int | `3` | Number of old ReplicaSets each Deployment keeps for rollback |
+| search.bundled.image.pullPolicy | string | `"IfNotPresent"` | Pull policy |
+| search.bundled.image.repository | string | `"getmeili/meilisearch"` | The bundled Meilisearch's image |
+| search.bundled.image.tag | string | `"v1.60.1"` | Its tag. The volume is named after its minor version, so a new minor starts on an empty index, which lore rebuilds. renovate: datasource=docker depName=getmeili/meilisearch |
+| search.bundled.persistence.size | string | `"10Gi"` | Size of the index's volume claim |
+| search.bundled.persistence.storageClassName | string | `""` | Its StorageClass; empty takes the cluster's default |
+| search.bundled.resources | object | `{"limits":{"memory":"1Gi"},"requests":{"cpu":"100m","memory":"512Mi"}}` | Resources of the bundled Meilisearch |
+| search.existingSecret | string | `""` | The Secret with the keys below. Required unless disabled. |
+| search.keys.index | string | `master` when bundled, else `index-key` | Key of the key the worker writes the index with |
+| search.keys.master | string | `"master-key"` | Key of the bundled Meilisearch's master key |
+| search.keys.search | string | `master` when bundled, else `search-key` | Key of the key the api role searches with |
+| search.mode | string | `"disabled"` | Where search runs: `disabled` (no search), `bundled` (the chart runs one Meilisearch) or `external` (`url` names one). The index is derived from the store, so the chart can own it. |
+| search.url | string | `""` | Meilisearch's base URL, for `external`. Bundled mode sets its own. |
 | secrets.create | bool | `true` | Create the Secret resource (false = use existingSecret) |
 | secrets.existingSecret | string | `""` | Name of an existing Secret for envFrom (when create=false) |
 | secrets.stringData | object | `{}` | Key/value pairs projected into the chart-managed Secret and injected via envFrom. Not for lore's own secrets, which are files. Same collision guard as configMap.data. |

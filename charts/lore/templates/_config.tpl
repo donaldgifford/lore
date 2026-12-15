@@ -117,4 +117,12 @@ actions {
   review_footer = {{ include "lore.hclValue" $c.actions.reviewFooter }}
 {{- end }}
 }
+{{- if include "lore.search.enabled" . }}
+
+search {
+  url             = {{ include "lore.hclValue" (include "lore.search.url" .) }}
+  search_key_file = {{ include "lore.hclValue" (printf "%s/search/search-key" $dir) }}
+  index_key_file  = {{ include "lore.hclValue" (printf "%s/search/index-key" $dir) }}
+}
+{{- end }}
 {{ end }}

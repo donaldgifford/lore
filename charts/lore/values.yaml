@@ -186,6 +186,47 @@ temporal:
     # -- The `audience` parameter, for IdPs that take one
     audience: ""
 
+search:
+  # -- Where search runs: `disabled` (no search), `bundled` (the chart
+  # runs one Meilisearch) or `external` (`url` names one). The index is
+  # derived from the store, so the chart can own it.
+  mode: disabled
+  # -- Meilisearch's base URL, for `external`. Bundled mode sets its own.
+  url: ""
+  # -- The Secret with the keys below. Required unless disabled.
+  existingSecret: ""
+  keys:
+    # -- Key of the key the api role searches with
+    # @default -- `master` when bundled, else `search-key`
+    search: ""
+    # -- Key of the key the worker writes the index with
+    # @default -- `master` when bundled, else `index-key`
+    index: ""
+    # -- Key of the bundled Meilisearch's master key
+    master: master-key
+  bundled:
+    image:
+      # -- The bundled Meilisearch's image
+      repository: getmeili/meilisearch
+      # -- Its tag. The volume is named after its minor version, so a new
+      # minor starts on an empty index, which lore rebuilds.
+      # renovate: datasource=docker depName=getmeili/meilisearch
+      tag: v1.60.1
+      # -- Pull policy
+      pullPolicy: IfNotPresent
+    persistence:
+      # -- Size of the index's volume claim
+      size: 10Gi
+      # -- Its StorageClass; empty takes the cluster's default
+      storageClassName: ""
+    # -- Resources of the bundled Meilisearch
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        memory: 1Gi
+
 api:
   # -- Replicas of the api role
   replicaCount: 1

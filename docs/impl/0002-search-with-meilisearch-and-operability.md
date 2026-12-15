@@ -599,7 +599,7 @@ for it. Nothing is indexed yet.
       see (the default of 100 is less than the homelab has)
 - [x] Give the settings and the two documents one version number in the
       code, for Phase 8
-- [ ] Chart: `search.mode` of `disabled` (the default), `bundled` or
+- [x] Chart: `search.mode` of `disabled` (the default), `bundled` or
       `external` ([question 7](#7-how-is-meilisearch-deployed)). Bundled is
       one Deployment that is recreated and not rolled, a Service, and a
       volume claim named after Meilisearch's minor version ([question

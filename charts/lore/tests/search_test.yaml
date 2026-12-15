@@ -1,0 +1,203 @@
+---
+suite: search
+templates:
+  - templates/meilisearch.yaml
+  - templates/config.yaml
+  - templates/api.yaml
+  - templates/worker.yaml
+  - templates/ingest.yaml
+values:
+  - values/minimal.yaml
+tests:
+  - it: runs no Meilisearch by default
+    template: templates/meilisearch.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: writes no search block by default
+    template: templates/config.yaml
+    asserts:
+      - notMatchRegex:
+          path: data["lore.hcl"]
+          pattern: "search \\{"
+
+  - it: runs one Meilisearch when bundled, recreated and not rolled
+    template: templates/meilisearch.yaml
+    set:
+      search.mode: bundled
+      search.existingSecret: lore-search
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.replicas
+          value: 1
+      - equal:
+          path: spec.strategy.type
+          value: Recreate
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: getmeili/meilisearch:v1.60.1
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MEILI_MASTER_KEY
+            valueFrom:
+              secretKeyRef:
+                name: lore-search
+                key: master-key
+      - equal:
+          path: spec.template.spec.volumes[0].persistentVolumeClaim.claimName
+          value: RELEASE-NAME-lore-meilisearch-v1-60
+
+  - it: names the volume claim after the minor version
+    template: templates/meilisearch.yaml
+    set:
+      search.mode: bundled
+      search.existingSecret: lore-search
+      search.bundled.image.tag: v1.61.0
+      search.bundled.persistence.storageClassName: fast
+    documentSelector:
+      path: kind
+      value: PersistentVolumeClaim
+    asserts:
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-lore-meilisearch-v1-61
+      - equal:
+          path: spec.storageClassName
+          value: fast
+      - equal:
+          path: spec.resources.requests.storage
+          value: 10Gi
+
+  - it: serves the bundled Meilisearch on a Service
+    template: templates/meilisearch.yaml
+    set:
+      search.mode: bundled
+      search.existingSecret: lore-search
+    documentSelector:
+      path: kind
+      value: Service
+    asserts:
+      - equal:
+          path: metadata.name
+          value: RELEASE-NAME-lore-meilisearch
+      - equal:
+          path: spec.selector["app.kubernetes.io/component"]
+          value: meilisearch
+
+  - it: points lore at the bundled Service
+    template: templates/config.yaml
+    set:
+      search.mode: bundled
+      search.existingSecret: lore-search
+    asserts:
+      - matchRegex:
+          path: data["lore.hcl"]
+          pattern: 'url += "http://RELEASE-NAME-lore-meilisearch:7700"'
+      - matchRegex:
+          path: data["lore.hcl"]
+          pattern: 'search_key_file = "/etc/lore/secrets/search/search-key"'
+
+  - it: points lore at an external Meilisearch
+    template: templates/config.yaml
+    set:
+      search.mode: external
+      search.url: https://meili.example.com/
+      search.existingSecret: lore-search
+    asserts:
+      - matchRegex:
+          path: data["lore.hcl"]
+          pattern: 'url += "https://meili.example.com"'
+
+  - it: gives the api role the search key, the master key when bundled
+    template: templates/api.yaml
+    set:
+      search.mode: bundled
+      search.existingSecret: lore-search
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: search-key
+            secret:
+              secretName: lore-search
+              defaultMode: 0440
+              items:
+                - key: master-key
+                  path: search-key
+
+  - it: gives the worker the index key, its own when external
+    template: templates/worker.yaml
+    set:
+      search.mode: external
+      search.url: https://meili.example.com
+      search.existingSecret: lore-search
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: search-key
+            secret:
+              secretName: lore-search
+              defaultMode: 0440
+              items:
+                - key: index-key
+                  path: index-key
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: search-key
+            mountPath: /etc/lore/secrets/search
+            readOnly: true
+
+  - it: gives ingest no search key
+    template: templates/ingest.yaml
+    set:
+      search.mode: bundled
+      search.existingSecret: lore-search
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: search-key
+          any: true
+
+  - it: needs the keys' Secret
+    template: templates/config.yaml
+    set:
+      search.mode: bundled
+    asserts:
+      - failedTemplate:
+          errorPattern: search.existingSecret is required
+
+  - it: needs a url when external
+    template: templates/config.yaml
+    set:
+      search.mode: external
+      search.existingSecret: lore-search
+    asserts:
+      - failedTemplate:
+          errorPattern: search.url is required
+
+  - it: needs a tag with a minor version when bundled
+    template: templates/config.yaml
+    set:
+      search.mode: bundled
+      search.existingSecret: lore-search
+      search.bundled.image.tag: latest
+    asserts:
+      - failedTemplate:
+          errorPattern: starts with one

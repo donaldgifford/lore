@@ -12,7 +12,8 @@ import (
 func TestOnePin(t *testing.T) {
 	tag := Image[strings.LastIndex(Image, ":")+1:]
 	for file, want := range map[string]string{
-		"dev/compose.yaml": "image: " + Image,
+		"dev/compose.yaml":        "image: " + Image,
+		"charts/lore/values.yaml": "depName=getmeili/meilisearch\n      tag: " + tag,
 	} {
 		raw, err := os.ReadFile(filepath.Join("..", "..", "..", file))
 		if err != nil {
