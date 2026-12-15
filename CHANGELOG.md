@@ -9,6 +9,10 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 
 - *(inbox)* Filter by people or bots, and by repository
 
+### Testing
+
+- *(api)* Wrap a long line
+
 ## [0.2.0] - 2026-12-15
 
 ### Features
