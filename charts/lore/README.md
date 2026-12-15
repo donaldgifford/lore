@@ -193,7 +193,7 @@ dashboard select on.
 | podAnnotations | object | `{}` | Pod annotations |
 | podLabels | object | `{}` | Pod labels |
 | podSecurityContext | object | `{"fsGroup":65532,"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}` | Pod security context. The group lets the nonroot user read the mounted secret files. |
-| prometheusRule.alerts | object | `{}` | Per-alert overrides, each accepting `enabled`, `for`, `severity` and `threshold`: `replicasUnavailable`, `containerRestarting`, `webhookUnverified`, `webhookFailed`, `webhookDelay` (seconds), `syncLag` (seconds), `outboxBacklog` (rows) and `budgetLow` (the fraction of the rate limit left). |
+| prometheusRule.alerts | object | `{}` | Per-alert overrides, each accepting `enabled`, `for`, `severity` and `threshold`: `replicasUnavailable`, `containerRestarting`, `webhookUnverified`, `webhookFailed`, `webhookDelay` (seconds), `syncLag` (seconds), `outboxBacklog` (rows), `budgetLow` (the fraction of the rate limit left), `tokenRefreshFailed` and `visibilityRefreshFailed` (failures a second). |
 | prometheusRule.enabled | bool | `false` | Create a PrometheusRule: two generic alerts (DeploymentReplicasUnavailable, ContainerRestarting) and lore's own, on the metrics its roles serve |
 | prometheusRule.labels | object | `{}` | Additional labels (e.g., to match Prometheus operator `ruleSelector`). |
 | readinessProbe.httpGet.path | string | `"/readyz"` |  |

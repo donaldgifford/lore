@@ -47,8 +47,12 @@ created: 2026-12-13
     - [Steps](#steps-7)
   - [Scenario: work is piling up in the outbox](#scenario-work-is-piling-up-in-the-outbox)
     - [Steps](#steps-8)
-  - [Scenario: a release will not roll out](#scenario-a-release-will-not-roll-out)
+  - [Scenario: token refreshes are failing](#scenario-token-refreshes-are-failing)
     - [Steps](#steps-9)
+  - [Scenario: visibility refreshes are failing](#scenario-visibility-refreshes-are-failing)
+    - [Steps](#steps-10)
+  - [Scenario: a release will not roll out](#scenario-a-release-will-not-roll-out)
+    - [Steps](#steps-11)
 - [Escalation](#escalation)
 - [References](#references)
 <!-- markdownlint-restore -->
@@ -510,6 +514,56 @@ still recorded, and nothing is lost.
    unready while Temporal does not answer.
 2. Resolve: restore Temporal, or correct `temporal.address` and its TLS
    or OIDC values. The outbox drains by itself.
+
+<!--docz:steps:end-->
+<!--docz:scenario:end-->
+
+<!--docz:scenario:start-->
+### Scenario: token refreshes are failing
+
+**Alert:** `LoreTokenRefreshFailures`
+
+**Likely cause:** `lore-api` cannot reach GitHub's OAuth endpoint, or
+OpenBao, which seals the new pair. Refresh tokens are not spent by a
+failure: nobody is signed out.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Diagnose: the dashboard's **Token refreshes** panel. `failed` alone
+   is GitHub or OpenBao; `spent` rising is people whose authorisation
+   is gone, which signs them out and is not a fault.
+2. Diagnose: `lore-api`'s logs for `refresh tokens of user`, and its
+   `/readyz`. A transit error names OpenBao; a timeout or a 5xx names
+   GitHub (githubstatus.com).
+3. Resolve: OpenBao sealed or its token expired: unseal it, or renew the
+   token `lore-api` reads (procedure 2 has the file). GitHub down: wait;
+   refreshes are tried again on the next request.
+
+<!--docz:steps:end-->
+<!--docz:scenario:end-->
+
+<!--docz:scenario:start-->
+### Scenario: visibility refreshes are failing
+
+**Alert:** `LoreVisibilityRefreshFailures`
+
+**Likely cause:** reading people's installations and repositories from
+GitHub is failing: GitHub is down or rate limiting the person's token,
+or token refreshes are failing first.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Diagnose: the dashboard's **Visibility refreshes** panel. `blocking
+   failed` is people whose requests fail now; `background failed` is
+   people still served from a listing that is getting old.
+2. Diagnose: if `LoreTokenRefreshFailures` is firing too, resolve that
+   first.
+3. Diagnose: `lore-api`'s logs for `background visibility refresh
+   failed` and `list repositories of user`, by `user_id`.
+4. Resolve: nothing to do for a GitHub outage: the next request tries
+   again. A person who keeps failing alone can sign out and in again.
 
 <!--docz:steps:end-->
 <!--docz:scenario:end-->

@@ -352,7 +352,7 @@ let the chart ship its dashboard to grafana-operator.
       with a test over the registry
 - [x] Dashboard: add a row for people (visibility, actions, tokens) to
       `charts/lore/dashboards/lore.json`
-- [ ] Alerts: token refresh failures, and visibility refresh failures, each
+- [x] Alerts: token refresh failures, and visibility refresh failures, each
       with a runbook entry in RUNBOOK-0001
 - [ ] Chart: add `dashboards.grafanaOperator` (`enabled`,
       `instanceSelector`, `folder`, `allowCrossNamespaceImport`), off by

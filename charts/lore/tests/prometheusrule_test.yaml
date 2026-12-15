@@ -101,7 +101,7 @@ tests:
           value: RELEASE-NAME-lore.lore
       - lengthEqual:
           path: spec.groups[1].rules
-          count: 6
+          count: 8
       - equal:
           path: spec.groups[1].rules[0].alert
           value: LoreWebhookSignatureFailures
@@ -141,10 +141,42 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.groups[1].rules
-          count: 5
+          count: 7
       - equal:
           path: spec.groups[1].rules[0].alert
           value: LoreWebhooksNotStored
       - matchRegex:
           path: spec.groups[1].rules[3].expr
           pattern: 'lore_outbox_depth\{namespace="NAMESPACE"\}\) > 0$'
+
+  - it: alerts on failing token and visibility refreshes
+    set:
+      prometheusRule.enabled: true
+    asserts:
+      - contains:
+          path: spec.groups[1].rules
+          content:
+            alert: LoreTokenRefreshFailures
+          any: true
+      - contains:
+          path: spec.groups[1].rules
+          content:
+            alert: LoreVisibilityRefreshFailures
+          any: true
+
+  - it: lets the refresh alerts be turned off
+    set:
+      prometheusRule.enabled: true
+      prometheusRule.alerts.tokenRefreshFailed.enabled: false
+      prometheusRule.alerts.visibilityRefreshFailed.enabled: false
+    asserts:
+      - notContains:
+          path: spec.groups[1].rules
+          content:
+            alert: LoreTokenRefreshFailures
+          any: true
+      - notContains:
+          path: spec.groups[1].rules
+          content:
+            alert: LoreVisibilityRefreshFailures
+          any: true

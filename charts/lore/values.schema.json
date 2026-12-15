@@ -812,6 +812,12 @@
             },
             "budgetLow": {
               "$ref": "#/$defs/alertOverride"
+            },
+            "tokenRefreshFailed": {
+              "$ref": "#/$defs/alertOverride"
+            },
+            "visibilityRefreshFailed": {
+              "$ref": "#/$defs/alertOverride"
             }
           }
         }

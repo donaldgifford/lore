@@ -432,8 +432,9 @@ prometheusRule:
   # -- Per-alert overrides, each accepting `enabled`, `for`, `severity`
   # and `threshold`: `replicasUnavailable`, `containerRestarting`,
   # `webhookUnverified`, `webhookFailed`, `webhookDelay` (seconds),
-  # `syncLag` (seconds), `outboxBacklog` (rows) and `budgetLow` (the
-  # fraction of the rate limit left).
+  # `syncLag` (seconds), `outboxBacklog` (rows), `budgetLow` (the
+  # fraction of the rate limit left), `tokenRefreshFailed` and
+  # `visibilityRefreshFailed` (failures a second).
   alerts: {}
 
 dashboards:

@@ -175,4 +175,36 @@ spec:
               {{ "{{ $labels.resource }}" }} rate limit left. Backfill
               gives way first, and live sync slows when it is gone.
         {{- end }}
+        {{- $a = include "lore.alert" (list $alerts "tokenRefreshFailed" (dict "for" "15m" "severity" "warning" "threshold" 0)) | fromJson }}
+        {{- if $a.enabled }}
+        - alert: LoreTokenRefreshFailures
+          expr: >-
+            sum(rate(lore_token_refreshes_total{ {{- $ns }},result="failed"}[15m])) > {{ $a.threshold }}
+          for: {{ $a.for }}
+          labels:
+            severity: {{ $a.severity }}
+          annotations:
+            summary: People's GitHub tokens cannot be refreshed
+            description: >-
+              Refreshing a person's GitHub token is failing: GitHub's
+              OAuth endpoint or OpenBao is not answering. People whose
+              token expires meanwhile cannot load the inbox or act. See
+              RUNBOOK-0001, "token refreshes are failing".
+        {{- end }}
+        {{- $a = include "lore.alert" (list $alerts "visibilityRefreshFailed" (dict "for" "15m" "severity" "warning" "threshold" 0)) | fromJson }}
+        {{- if $a.enabled }}
+        - alert: LoreVisibilityRefreshFailures
+          expr: >-
+            sum(rate(lore_visibility_refreshes_total{ {{- $ns }},outcome="failed"}[15m])) > {{ $a.threshold }}
+          for: {{ $a.for }}
+          labels:
+            severity: {{ $a.severity }}
+          annotations:
+            summary: People's repository listings cannot be read from GitHub
+            description: >-
+              Reading which repositories a person may see is failing.
+              Requests that need a fresh listing fail, and the others
+              use one that is getting old. See RUNBOOK-0001, "visibility
+              refreshes are failing".
+        {{- end }}
 {{- end }}
