@@ -210,8 +210,8 @@ and can move.
 ### Phase 1: Decisions and spikes
 
 Settle the questions and measure the things the index design rests on,
-against real Meilisearch. Spikes are throwaway; their results go into a
-new INV document.
+against real Meilisearch. Spikes are throwaway; their results are in
+[INV-0002](../investigation/0002-search-index-spikes-filter-size-tokens-copying-and-trace-context.md).
 
 <!--docz:tasks:start-->
 #### Tasks
@@ -226,18 +226,18 @@ new INV document.
 - [x] Amend DESIGN-0001 § Threads and search (the fields an entry copies from
       its thread, and the two result lists), the `search` row of the
       operation table, and the statement that Meilisearch is always external
-- [ ] Spike: filter size (DESIGN-0001 OQ4). Time a search with `repo_id IN
+- [x] Spike: filter size (DESIGN-0001 OQ4). Time a search with `repo_id IN
       [...]` of 200, 1,000, 5,000 and 20,000 ids, and record the size at
       which the fallback by owner would be needed
-- [ ] Spike: tokens. Search real titles and paths for `go-jose/v4`,
+- [x] Spike: tokens. Search real titles and paths for `go-jose/v4`,
       `v1.2.3`, `charts/lore/values.yaml`, `OIDC` and `internal/store`, and
       choose the separator, dictionary and typo settings from what is found
-- [ ] Spike: the cost of copying. Every change to a thread rewrites all its
+- [x] Spike: the cost of copying. Every change to a thread rewrites all its
       entries with its list of paths. Take the pull requests with the most
       comments and the most files in the store, and measure the size and
       time of indexing one. Set a limit on copied paths if it is needed,
       and record what it leaves out
-- [ ] Spike: confirm that a trace context survives an outbox row,
+- [x] Spike: confirm that a trace context survives an outbox row,
       `SignalWithStart` and a debounced `SyncThread` with
       `go.temporal.io/sdk/contrib/opentelemetry`, and that workflow replay
       stays deterministic
@@ -290,8 +290,9 @@ traces share field names, so they land together.
 - [ ] Instrument the API and `ingest` servers, Postgres, the GitHub clients,
       OpenBao and the Temporal client and worker
 - [ ] Add a nullable `traceparent` column to `outbox` so a trace spans
-      `ingest` and `worker`. A sync that answers several hints links to the
-      others' traces
+      `ingest` and `worker`, and carry it in `workflows.Hint`: the
+      Temporal interceptor carries only the first hint's trace (INV-0002).
+      A sync that answers several hints links to the others' traces
 - [ ] BFF: continue an incoming `traceparent` or start one, and forward it
       to the API ([question 13](#13-how-far-does-tracing-reach))
 - [ ] Keep names out of spans: route templates instead of URLs on both the
@@ -554,7 +555,9 @@ for it. Nothing is indexed yet.
       thread's** title, kind, state, labels, author, assignees, paths,
       review decision and checks. The copy is what lets `is:open label:bug
       timeout` find a comment ([question 2](#2-one-index-or-two)). Its id is
-      `<kind>-<id>`, and the entry's GitHub id is unique within its kind
+      `<kind>-<id>`, and the entry's GitHub id is unique within its kind.
+      The copy holds the first 300 paths and all their directories
+      (INV-0002)
 - [ ] Every document carries a digest of its own content, for the check in
       Phase 8
 - [ ] In both indexes, the directories above each changed file as a
@@ -562,7 +565,8 @@ for it. Nothing is indexed yet.
       10](#10-how-does-path-match))
 - [ ] The settings for both: `threads` searches title, labels, paths and
       body in that order, and `entries` searches the body. Both have `sort`
-      as the first ranking rule, the token and typo settings from Phase 1,
+      as the first ranking rule, the default tokenizer with typos off on
+      `paths` and `dirs` (INV-0002),
       and `maxValuesPerFacet` above the number of repositories a person can
       see (the default of 100 is less than the homelab has)
 - [ ] Give the settings and the two documents one version number in the

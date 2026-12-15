@@ -1116,7 +1116,7 @@ switch, and with both off lore is a read-only archive.
 | OQ1 | ConnectRPC, or OpenAPI as in boop, repo-guardian and docz-api? | **Decided: OpenAPI.** [ADR-0001](../adr/0001-openapi-31-for-the-lore-api.md) |
 | OQ2 | Use `donaldgifford/x`, or copy from boop? | **Decided: copy from boop.** `x` was not published when work started |
 | OQ3 | SAML SSO at work: does a user access token reach organisation resources without a fresh SSO session, and what does the person see when it does not? | Needs a test in a scratch organisation with SSO enforced |
-| OQ4 | How large can the Meilisearch `repo_id IN [...]` filter get before it hurts? A person at work may have thousands of repositories | Measure at 1k, 5k and 20k ids. Fallback: filter by `owner` for organisations where the person can see everything, and by `repo_id` only for the rest |
+| OQ4 | How large can the Meilisearch `repo_id IN [...]` filter get before it hurts? A person at work may have thousands of repositories | Answered by [INV-0002](../investigation/0002-search-index-spikes-filter-size-tokens-copying-and-trace-context.md): 53 ms at 20,000 ids over 200,000 documents, so the `repo_id` filter alone. The fallback by `owner` is not built |
 | OQ5 | Is a 10 minute visibility cache acceptable, given the invalidating events? | Yes for home. Revisit for work, where a shorter age or a check on thread open may be wanted |
 | OQ6 | Should lore merge pull requests? It needs Contents write on the App | Not in the first version. GitHub auto-merge and Renovate automerge cover the bot case once approved |
 | OQ7 | Transit encryption through OpenBao, or a key from a mounted Secret for the first version? | **Decided: OpenBao transit** in every deployment, with a mounted key for local development only |
