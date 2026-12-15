@@ -314,15 +314,19 @@ traces share field names, so they land together.
 
 - With a collector in the integration suite, one webhook delivery produces
   one trace from `ingest` through the outbox and Temporal to the projection
-  write
+  write (met: `TestDeliveryIsOneTrace`, with an in-process recorder)
 - One review submitted through the UI's BFF produces one trace covering the
-  BFF, the API, Postgres, OpenBao and GitHub
+  BFF, the API, Postgres, OpenBao and GitHub (each hop is tested on its
+  own; deferred - human required: read one whole trace back from the
+  homelab's backend, Phase 12)
 - Given a delivery id, searching the logs finds both the `ingest` line and
-  the sync it caused, with the same trace id
+  the sync it caused, with the same trace id (met: both lines carry
+  `delivery_id`, and `trace_id` from the shared trace)
 - No token and no private repository name appears in any log line or span at
-  debug level
+  debug level (met: `TestNoSecretInLogs`)
 - With no endpoint configured, the roles start, behave and log as before
-- Issues #10 and #12 can be closed
+  (met: a no-op provider, and the chart renders as before)
+- Issues #10 and #12 can be closed (deferred - human required)
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
