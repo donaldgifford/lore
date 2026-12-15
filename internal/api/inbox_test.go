@@ -93,7 +93,8 @@ func TestListView(t *testing.T) {
 			{InboxRecord: store.InboxRecord{RepoID: 5, Number: 43, State: "open", ChecksState: "SOMETHING_NEW"}},
 		},
 	}}
-	rec := do(t, inboxServer(inbox), http.MethodGet, BasePath+"/inbox/needs-review?page_token=tok&limit=25&owner=acme&author=bots", goodSession, "")
+	path := BasePath + "/inbox/needs-review?page_token=tok&limit=25&owner=acme&author=bots"
+	rec := do(t, inboxServer(inbox), http.MethodGet, path, goodSession, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /inbox/needs-review = %d %s, want 200", rec.Code, rec.Body)
 	}
