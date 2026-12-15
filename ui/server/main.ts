@@ -1,6 +1,7 @@
 import { createApp } from "./app";
 import { ConfigError, loadConfig } from "./config";
 import { jsonLogger } from "./log";
+import { initTracing } from "./tracing";
 
 function main(): void {
   let config;
@@ -13,6 +14,7 @@ function main(): void {
     }
     throw e;
   }
+  initTracing(process.env, jsonLogger, process.env.VERSION);
   Bun.serve({ port: config.port, fetch: createApp({ config }).fetch });
   jsonLogger("info", "lore-ui listening", { port: config.port });
 }

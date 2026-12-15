@@ -4,6 +4,7 @@ import type { StatusCode } from "hono/utils/http-status";
 import type { Config } from "./config";
 import { Field, type Logger } from "./log";
 import type { SealedCookie, Session } from "./session";
+import { clientSpan, endClientSpan, traceContextOf } from "./tracing";
 import { apiBase, sessionPath, type UpstreamFetch } from "./upstream";
 
 // publicApiPaths are the operations api/openapi.yaml declares with
@@ -107,14 +108,19 @@ export function mountProxy(app: Hono, deps: ProxyDeps): void {
       headers.set("authorization", `Bearer ${s.sid}`);
     }
 
+    // The API is told the BFF's own span as the parent, never a
+    // traceparent from the browser as it stands.
+    const span = clientSpan(traceContextOf(c.req.raw), method, "/api/*", headers);
     let upstream: Response;
     try {
       const body = safeMethods.has(method) ? undefined : await c.req.arrayBuffer();
       upstream = await deps.fetch(target, { method, headers, redirect: "manual", ...(body ? { body } : {}) });
     } catch (err) {
+      endClientSpan(span, undefined);
       deps.log("error", "api upstream unreachable", { [Field.requestId]: requestId, [Field.error]: String(err) });
       return problem(502, "Bad Gateway", "the API is unreachable");
     }
+    endClientSpan(span, upstream.status);
 
     // The API no longer knows the session (signed out elsewhere, revoked
     // on GitHub, expired): the cookie is of no more use.

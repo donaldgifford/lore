@@ -294,7 +294,7 @@ traces share field names, so they land together.
       `ingest` and `worker`, and carry it in `workflows.Hint`: the
       Temporal interceptor carries only the first hint's trace (INV-0002).
       A sync that answers several hints links to the others' traces
-- [ ] BFF: continue an incoming `traceparent` or start one, and forward it
+- [x] BFF: continue an incoming `traceparent` or start one, and forward it
       to the API ([question 13](#13-how-far-does-tracing-reach))
 - [x] Keep names out of spans: route templates instead of URLs on both the
       server and the GitHub client, SQL without arguments, and no query
