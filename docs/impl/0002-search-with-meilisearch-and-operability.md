@@ -578,7 +578,7 @@ for it. Nothing is indexed yet.
       `number`, title, body, paths, labels, kind, state, draft, author and
       whether it is a bot, assignees, review decision, checks, and created,
       updated and closed times. Its id is `<repo_id>-<number>`
-- [ ] The `entries` document, one per comment, review or review comment that
+- [x] The `entries` document, one per comment, review or review comment that
       has a body: its own kind, author, body and time, and **a copy of its
       thread's** title, kind, state, labels, author, assignees, paths,
       review decision and checks. The copy is what lets `is:open label:bug

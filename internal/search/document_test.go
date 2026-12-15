@@ -2,6 +2,7 @@ package search
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -67,5 +68,35 @@ func TestThreadDoc(t *testing.T) {
 				t.Errorf("document does not survive JSON: %v", err)
 			}
 		})
+	}
+}
+
+func TestEntryDoc(t *testing.T) {
+	e := &Entry{Kind: "review_comment", ID: 9001, Author: "al", Body: "Why retry here?", CreatedAt: closed}
+	want := EntryDocument{
+		ID: "review_comment-9001", RepoID: 7, Number: 42, EntryKind: "review_comment", Commenter: "al",
+		Body: "Why retry here?", CreatedAt: closed.Unix(),
+		Title: "Retry the webhook", Kind: "pull", State: "merged", Labels: []string{"bug", "deps"},
+		Author: "renovate[bot]", Assignees: []string{"al", "bo"},
+		Paths:          []string{"go.mod", "internal/ingest/doc.go", "internal/ingest/handler.go"},
+		ReviewDecision: "APPROVED", Checks: "success",
+	}
+	if diff := cmp.Diff(want, EntryDoc(pull(), e)); diff != "" {
+		t.Errorf("EntryDoc() mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestEntryDocCopiesTheFirstPaths(t *testing.T) {
+	th := pull()
+	th.Paths = nil
+	for i := range MaxEntryPaths + 50 {
+		th.Paths = append(th.Paths, fmt.Sprintf("f/%04d.go", MaxEntryPaths+50-i))
+	}
+	got := EntryDoc(th, &Entry{Kind: "comment", ID: 1}).Paths
+	if len(got) != MaxEntryPaths || got[0] != "f/0001.go" || got[MaxEntryPaths-1] != fmt.Sprintf("f/%04d.go", MaxEntryPaths) {
+		t.Errorf("copy has %d paths, %s to %s; want the first %d in path order", len(got), got[0], got[len(got)-1], MaxEntryPaths)
+	}
+	if n := len(ThreadDoc(th).Paths); n != MaxEntryPaths+50 {
+		t.Errorf("thread document has %d paths, want all %d", n, MaxEntryPaths+50)
 	}
 }

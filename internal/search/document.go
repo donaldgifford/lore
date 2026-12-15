@@ -108,3 +108,75 @@ func unix(t *time.Time) int64 {
 	}
 	return t.Unix()
 }
+
+// MaxEntryPaths is how many of its thread's paths an entry's copy holds,
+// in path order. A pull request at GitHub's limit of 3,000 files with 500
+// comments would otherwise send 45 MB on every change (INV-0002). Text
+// search on the rest still finds the thread.
+const MaxEntryPaths = 300
+
+// Entry is what the index is built from for one comment, review or
+// review comment that has a body.
+type Entry struct {
+	// Kind is "comment", "review" or "review_comment". ID is GitHub's,
+	// unique within its kind.
+	Kind      string
+	ID        int64
+	Author    string
+	Body      string
+	CreatedAt time.Time
+}
+
+// EntryDocument is one document of the entries index: the entry, and a
+// copy of its thread's fields so that a filter on the thread narrows a
+// search of comments (IMPL-0002 question 2). A change to the thread
+// rewrites every entry of it.
+type EntryDocument struct {
+	ID        string `json:"id"`
+	RepoID    int64  `json:"repo_id"`
+	Number    int    `json:"number"`
+	EntryKind string `json:"entry_kind"`
+	Commenter string `json:"commenter"`
+	Body      string `json:"body"`
+	CreatedAt int64  `json:"created_at"`
+
+	// The copy of the thread.
+	Title          string   `json:"title"`
+	Kind           string   `json:"kind"`
+	State          string   `json:"state"`
+	Labels         []string `json:"labels"`
+	Author         string   `json:"author"`
+	Assignees      []string `json:"assignees"`
+	Paths          []string `json:"paths"`
+	ReviewDecision string   `json:"review_decision"`
+	Checks         string   `json:"checks"`
+}
+
+// EntryID is the id of an entry's document, <kind>-<id>.
+func EntryID(kind string, id int64) string { return kind + "-" + strconv.FormatInt(id, 10) }
+
+// EntryDoc builds the document of an entry of thread t.
+func EntryDoc(t *Thread, e *Entry) EntryDocument {
+	paths := sorted(t.Paths)
+	if len(paths) > MaxEntryPaths {
+		paths = paths[:MaxEntryPaths]
+	}
+	return EntryDocument{
+		ID:             EntryID(e.Kind, e.ID),
+		RepoID:         t.RepoID,
+		Number:         t.Number,
+		EntryKind:      e.Kind,
+		Commenter:      e.Author,
+		Body:           e.Body,
+		CreatedAt:      unix(&e.CreatedAt),
+		Title:          t.Title,
+		Kind:           t.Kind,
+		State:          t.State,
+		Labels:         sorted(t.Labels),
+		Author:         t.Author,
+		Assignees:      sorted(t.Assignees),
+		Paths:          paths,
+		ReviewDecision: t.ReviewDecision,
+		Checks:         t.Checks,
+	}
+}
