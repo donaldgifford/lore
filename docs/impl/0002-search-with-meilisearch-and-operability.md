@@ -591,7 +591,7 @@ for it. Nothing is indexed yet.
 - [x] In both indexes, the directories above each changed file as a
       filterable list, so that `path:` is an exact filter ([question
       10](#10-how-does-path-match))
-- [ ] The settings for both: `threads` searches title, labels, paths and
+- [x] The settings for both: `threads` searches title, labels, paths and
       body in that order, and `entries` searches the body. Both have `sort`
       as the first ranking rule, the default tokenizer with typos off on
       `paths` and `dirs` (INV-0002),

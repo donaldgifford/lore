@@ -1,4 +1,91 @@
 package search
 
+import "github.com/meilisearch/meilisearch-go"
+
+// The two indexes.
+const (
+	ThreadsIndex = "threads"
+	EntriesIndex = "entries"
+)
+
 // primaryKey names every document's id.
 const primaryKey = "id"
+
+// Attribute names that both indexes' settings use: the JSON names of the
+// documents' fields.
+const (
+	attrRepoID         = "repo_id"
+	attrTitle          = "title"
+	attrNumber         = "number"
+	attrKind           = "kind"
+	attrState          = "state"
+	attrAuthor         = "author"
+	attrLabels         = "labels"
+	attrAssignees      = "assignees"
+	attrPaths          = "paths"
+	attrDirs           = "dirs"
+	attrBody           = "body"
+	attrReviewDecision = "review_decision"
+	attrChecks         = "checks"
+	attrCreatedAt      = "created_at"
+)
+
+// maxValuesPerFacet is how many values of one facet Meilisearch counts.
+// Its default of 100 is fewer than the repositories one person can see in
+// the homelab, and a facet of repo_id that stops at 100 would hide the
+// rest from the counts.
+const maxValuesPerFacet = 1000
+
+// rankingRules put sort first, as docz-api's DESIGN-0005 does: a sort
+// that is asked for is then a total order over the hits, and not a
+// tie-break inside relevance. A search with no sort ranks as it would
+// with the default rules.
+var rankingRules = []string{"sort", "words", "typo", "proximity", "attribute", "exactness"}
+
+// typoTolerance is Meilisearch's default with typos off on paths and
+// dirs (INV-0002): values.yml is not values.yaml. The tokenizer is the
+// default, which INV-0002 found ranks the right document first.
+var typoTolerance = &meilisearch.TypoTolerance{
+	Enabled:             true,
+	MinWordSizeForTypos: meilisearch.MinWordSizeForTypos{OneTypo: 5, TwoTypos: 9},
+	DisableOnWords:      []string{},
+	DisableOnAttributes: []string{attrPaths, attrDirs},
+}
+
+// Indexes are the two indexes and their settings, as Ensure takes them.
+func Indexes() []Index {
+	return []Index{
+		{UID: ThreadsIndex, Settings: threadsSettings()},
+		{UID: EntriesIndex, Settings: entriesSettings()},
+	}
+}
+
+func threadsSettings() *meilisearch.Settings {
+	return &meilisearch.Settings{
+		// In this order: the order is the attribute ranking rule's.
+		SearchableAttributes: []string{attrTitle, attrLabels, attrPaths, attrBody},
+		FilterableAttributes: []string{
+			attrRepoID, attrNumber, attrKind, attrState, "is_draft", attrAuthor, "author_is_bot", attrLabels,
+			attrAssignees, attrReviewDecision, attrChecks, attrPaths, attrDirs, "jira_keys",
+			attrCreatedAt, "updated_at", "closed_at",
+		},
+		SortableAttributes: []string{attrCreatedAt, "updated_at", "closed_at"},
+		RankingRules:       rankingRules,
+		TypoTolerance:      typoTolerance,
+		Faceting:           &meilisearch.Faceting{MaxValuesPerFacet: maxValuesPerFacet},
+	}
+}
+
+func entriesSettings() *meilisearch.Settings {
+	return &meilisearch.Settings{
+		SearchableAttributes: []string{attrBody},
+		FilterableAttributes: []string{
+			attrRepoID, attrNumber, "entry_kind", "commenter", attrCreatedAt,
+			attrKind, attrState, attrLabels, attrAuthor, attrAssignees, attrPaths, attrDirs, attrReviewDecision, attrChecks,
+		},
+		SortableAttributes: []string{attrCreatedAt},
+		RankingRules:       rankingRules,
+		TypoTolerance:      typoTolerance,
+		Faceting:           &meilisearch.Faceting{MaxValuesPerFacet: maxValuesPerFacet},
+	}
+}
