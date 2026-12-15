@@ -15,8 +15,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/donaldgifford/lore/internal/observability"
-
 	"github.com/jackc/pgx/v5/pgxpool"
 	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/serviceerror"
@@ -25,6 +23,7 @@ import (
 	"github.com/donaldgifford/lore/internal/config"
 	"github.com/donaldgifford/lore/internal/dispatch"
 	"github.com/donaldgifford/lore/internal/ingest"
+	"github.com/donaldgifford/lore/internal/observability"
 	"github.com/donaldgifford/lore/internal/search"
 	"github.com/donaldgifford/lore/internal/search/searchtest"
 	"github.com/donaldgifford/lore/internal/store"

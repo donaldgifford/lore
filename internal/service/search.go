@@ -159,6 +159,11 @@ type SearchReader interface {
 	SearchEntries(ctx context.Context, set store.RepoSet, refs []store.EntryRef) (map[store.EntryRef]store.SearchEntry, error)
 	LookupThreads(ctx context.Context, set store.RepoSet, owner, name string, number int) ([]store.IndexRef, error)
 	RepoNames(ctx context.Context, set store.RepoSet) ([]store.RepoName, error)
+}
+
+// LiveIndex names the pair searches answer from. *store.Health
+// implements it.
+type LiveIndex interface {
 	LiveSearchIndex(ctx context.Context) (store.SearchIndex, bool, error)
 }
 
@@ -175,6 +180,7 @@ type SearchMetrics interface {
 // SearchOptions are what a Search needs.
 type SearchOptions struct {
 	Reader SearchReader
+	Index  LiveIndex
 	// Engine is nil without a search block: every search is then
 	// ErrSearchDisabled.
 	Engine SearchEngine
@@ -190,6 +196,7 @@ type SearchOptions struct {
 // Search answers searches of threads and comments for a principal.
 type Search struct {
 	reader    SearchReader
+	index     LiveIndex
 	engine    SearchEngine
 	timeout   time.Duration
 	perPerson int
@@ -202,7 +209,7 @@ type Search struct {
 // NewSearch returns a Search over opts.
 func NewSearch(opts *SearchOptions) *Search {
 	s := &Search{
-		reader: opts.Reader, engine: opts.Engine, timeout: opts.Timeout, perPerson: opts.PerPerson,
+		reader: opts.Reader, index: opts.Index, engine: opts.Engine, timeout: opts.Timeout, perPerson: opts.PerPerson,
 		metrics: opts.Metrics, running: map[string]int{},
 	}
 	if s.timeout <= 0 {
@@ -348,7 +355,7 @@ func newSearchRun(s *Search, req *SearchRequest, me string) (*searchRun, error) 
 
 // prepare reads the live pair and the names of the set's repositories.
 func (r *searchRun) prepare(ctx context.Context) (search.Pair, error) {
-	live, ok, err := r.s.reader.LiveSearchIndex(ctx)
+	live, ok, err := r.s.index.LiveSearchIndex(ctx)
 	if err != nil {
 		return search.Pair{}, err
 	}

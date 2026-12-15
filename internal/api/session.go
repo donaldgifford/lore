@@ -17,6 +17,7 @@ import (
 // document.
 var publicOperations = map[string]bool{
 	"GetMeta":       true,
+	"GetStatus":     true,
 	"CreateSession": true,
 	"DeleteSession": true,
 }

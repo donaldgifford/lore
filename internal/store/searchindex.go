@@ -60,8 +60,8 @@ func (w *Writer) LiveSearchIndex(ctx context.Context) (SearchIndex, bool, error)
 
 // LiveSearchIndex is the pair searches answer from; ok is false when
 // there is none yet.
-func (r *Reader) LiveSearchIndex(ctx context.Context) (SearchIndex, bool, error) {
-	return liveSearchIndex(ctx, db.New(r.pool))
+func (h *Health) LiveSearchIndex(ctx context.Context) (SearchIndex, bool, error) {
+	return liveSearchIndex(ctx, db.New(h.pool))
 }
 
 // BeginSearchIndex records a pair being built, noting the newest event

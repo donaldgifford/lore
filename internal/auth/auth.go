@@ -82,6 +82,12 @@ type Person struct {
 
 var _ Principal = (*Person)(nil)
 
+// NewAdmin is an admin who sees nothing through AllowedRepos, for a
+// caller that knows who is asking some other way than a session: a test.
+func NewAdmin(id int64, login string) *Person {
+	return &Person{ID: id, login: login, admin: true, allowed: func(context.Context) (store.RepoSet, error) { return store.RepoSet{}, nil }}
+}
+
 // Login implements Principal.
 func (p *Person) Login() string { return p.login }
 

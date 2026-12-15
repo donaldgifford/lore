@@ -119,7 +119,7 @@ func newSearchFixture() (*searchStore, *engine) {
 }
 
 func TestSearchDisabled(t *testing.T) {
-	s := NewSearch(&SearchOptions{Reader: &searchStore{}})
+	s := NewSearch(&SearchOptions{Reader: &searchStore{}, Index: &searchStore{}})
 	if _, err := s.Search(t.Context(), searcher{repos: []int64{1}}, &SearchRequest{Q: "x"}); !errors.Is(err, ErrSearchDisabled) {
 		t.Errorf("Search() with no engine = %v, want ErrSearchDisabled", err)
 	}
@@ -127,7 +127,7 @@ func TestSearchDisabled(t *testing.T) {
 
 func TestSearchWithNoRepositoriesAsksNothing(t *testing.T) {
 	st, eng := newSearchFixture()
-	s := NewSearch(&SearchOptions{Reader: st, Engine: eng})
+	s := NewSearch(&SearchOptions{Reader: st, Index: st, Engine: eng})
 	res, err := s.Search(t.Context(), searcher{}, &SearchRequest{Q: "flaky"})
 	if err != nil || res.ThreadsTotal != 0 || len(res.Threads) != 0 {
 		t.Fatalf("Search() = %+v, %v; want nothing", res, err)
@@ -140,7 +140,7 @@ func TestSearchWithNoRepositoriesAsksNothing(t *testing.T) {
 func TestSearchDropsWhatTheStoreDoesNotShow(t *testing.T) {
 	st, eng := newSearchFixture()
 	eng.results = []search.Result{{Hits: []json.RawMessage{hit(t, 3, 9, "canary"), hit(t, 2, 5, "\x02Flaky\x03 test")}, Total: 2}, {}}
-	s := NewSearch(&SearchOptions{Reader: st, Engine: eng})
+	s := NewSearch(&SearchOptions{Reader: st, Index: st, Engine: eng})
 	res, err := s.Search(t.Context(), searcher{repos: []int64{1, 2}}, &SearchRequest{Q: "flaky"})
 	if err != nil {
 		t.Fatal(err)
@@ -201,7 +201,7 @@ func TestSearchFilters(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.q, func(t *testing.T) {
 			st, eng := newSearchFixture()
-			s := NewSearch(&SearchOptions{Reader: st, Engine: eng})
+			s := NewSearch(&SearchOptions{Reader: st, Index: st, Engine: eng})
 			if _, err := s.Search(t.Context(), searcher{repos: []int64{1, 2}}, &SearchRequest{Q: tt.q}); err != nil {
 				t.Fatal(err)
 			}
@@ -216,7 +216,7 @@ func TestSearchFilters(t *testing.T) {
 func TestSearchNamedThreadsComeFirst(t *testing.T) {
 	st, eng := newSearchFixture()
 	eng.results = []search.Result{{Hits: []json.RawMessage{hit(t, 2, 5, "Flaky"), hit(t, 1, 418, "Retry")}, Total: 2}, {}}
-	s := NewSearch(&SearchOptions{Reader: st, Engine: eng})
+	s := NewSearch(&SearchOptions{Reader: st, Index: st, Engine: eng})
 	res, err := s.Search(t.Context(), searcher{repos: []int64{1, 2}}, &SearchRequest{Q: "acme/api#418 retry"})
 	if err != nil {
 		t.Fatal(err)
@@ -238,7 +238,7 @@ func TestSearchFacetsNameOnlyWhatTheSetHolds(t *testing.T) {
 	eng.results = []search.Result{{Facets: map[string]map[string]int{
 		"repo_id": {"1": 3, "3": 9, "x": 1}, "state": {"open": 2, "merged": 5},
 	}}, {}}
-	s := NewSearch(&SearchOptions{Reader: st, Engine: eng})
+	s := NewSearch(&SearchOptions{Reader: st, Index: st, Engine: eng})
 	res, err := s.Search(t.Context(), searcher{repos: []int64{1, 2}}, &SearchRequest{Q: "x"})
 	if err != nil {
 		t.Fatal(err)
@@ -254,7 +254,7 @@ func TestSearchFacetsNameOnlyWhatTheSetHolds(t *testing.T) {
 func TestSearchUnavailable(t *testing.T) {
 	st, eng := newSearchFixture()
 	eng.block = make(chan struct{})
-	s := NewSearch(&SearchOptions{Reader: st, Engine: eng, Timeout: 20 * time.Millisecond})
+	s := NewSearch(&SearchOptions{Reader: st, Index: st, Engine: eng, Timeout: 20 * time.Millisecond})
 	if _, err := s.Search(t.Context(), searcher{repos: []int64{1}}, &SearchRequest{Q: "x"}); !errors.Is(err, ErrSearchUnavailable) {
 		t.Errorf("Search() against a stalled engine = %v, want ErrSearchUnavailable", err)
 	}
@@ -268,7 +268,7 @@ func TestSearchUnavailable(t *testing.T) {
 func TestSearchesPerPerson(t *testing.T) {
 	st, eng := newSearchFixture()
 	eng.block = make(chan struct{})
-	s := NewSearch(&SearchOptions{Reader: st, Engine: eng, PerPerson: 1, Timeout: time.Minute})
+	s := NewSearch(&SearchOptions{Reader: st, Index: st, Engine: eng, PerPerson: 1, Timeout: time.Minute})
 	done := make(chan error, 1)
 	go func() {
 		_, err := s.Search(context.Background(), searcher{repos: []int64{1}}, &SearchRequest{Q: "x"})
@@ -298,7 +298,7 @@ func TestSearchesPerPerson(t *testing.T) {
 func TestSearchPaging(t *testing.T) {
 	st, eng := newSearchFixture()
 	eng.results = []search.Result{{Total: 45}, {Total: 3}}
-	s := NewSearch(&SearchOptions{Reader: st, Engine: eng})
+	s := NewSearch(&SearchOptions{Reader: st, Index: st, Engine: eng})
 	res, err := s.Search(t.Context(), searcher{repos: []int64{1}}, &SearchRequest{Q: "x", Sort: SortUpdated})
 	if err != nil || res.Next == "" || res.ThreadsTotal != 45 || res.CommentsTotal != 3 {
 		t.Fatalf("Search() = %+v, %v; want a next page and both totals", res, err)

@@ -156,7 +156,7 @@ func TestIndexSnapshot(t *testing.T) {
 func TestSearchIndexLifecycle(t *testing.T) {
 	e := newEnv(t)
 	ctx := t.Context()
-	if _, ok, err := e.reader.LiveSearchIndex(ctx); err != nil || ok {
+	if _, ok, err := store.NewHealth(e.pool).LiveSearchIndex(ctx); err != nil || ok {
 		t.Fatalf("LiveSearchIndex() on a new store = %v, %v; want none", ok, err)
 	}
 	e.appendAll(t, setup()...)
@@ -187,7 +187,7 @@ func TestSearchIndexLifecycle(t *testing.T) {
 	if again, err := e.writer.GoLive(ctx, "a"); err != nil || again != 0 {
 		t.Errorf("GoLive again = %d, %v; want nothing new queued", again, err)
 	}
-	live, ok, err := e.reader.LiveSearchIndex(ctx)
+	live, ok, err := store.NewHealth(e.pool).LiveSearchIndex(ctx)
 	if err != nil || !ok || live.Suffix != "a" || live.BuiltAt == nil {
 		t.Fatalf("live = %+v, %v, %v; want a, built", live, ok, err)
 	}

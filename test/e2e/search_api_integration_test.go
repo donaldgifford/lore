@@ -83,7 +83,15 @@ func (s *signInStack) seedSearch(n int) {
 }
 
 // all pages through a search and returns every hit's key, in order.
-func all(t *testing.T, svc *service.Search, p *asPerson, q string, in service.SearchIn, sort service.SearchSort, limit int) (keys []string, total int) {
+func all(
+	t *testing.T,
+	svc *service.Search,
+	p *asPerson,
+	q string,
+	in service.SearchIn,
+	sort service.SearchSort,
+	limit int,
+) (keys []string, total int) {
 	t.Helper()
 	req := &service.SearchRequest{Q: q, In: in, Sort: sort, Limit: limit}
 	for {
@@ -134,7 +142,7 @@ func TestSearchMatchesSQL(t *testing.T) {
 	s.seed(&vault)
 	s.seedSearch(90)
 	p := &asPerson{user: alice, set: store.NewRepoSet(api.ID, web.ID)}
-	svc := service.NewSearch(&service.SearchOptions{Reader: s.reader, Engine: s.search, Timeout: 10 * time.Second})
+	svc := service.NewSearch(&service.SearchOptions{Reader: s.reader, Index: s.health, Engine: s.search, Timeout: 10 * time.Second})
 
 	t.Run("path:charts/lore is:merged -is:bot is the SQL answer", func(t *testing.T) {
 		const where = `t.repo_id = ANY ($1) AND t.kind = 'pull' AND t.state = 'merged' AND t.author_login NOT LIKE '%[bot]'
@@ -207,7 +215,7 @@ func TestSearchMatchesSQL(t *testing.T) {
 	})
 
 	t.Run("the Postgres check drops a hit the index should not have given", func(t *testing.T) {
-		leaky := service.NewSearch(&service.SearchOptions{Reader: s.reader, Engine: &leakyEngine{s.search, vault.ID}})
+		leaky := service.NewSearch(&service.SearchOptions{Reader: s.reader, Index: s.health, Engine: &leakyEngine{s.search, vault.ID}})
 		res, err := leaky.Search(t.Context(), p, &service.SearchRequest{Q: "chart"})
 		if err != nil {
 			t.Fatal(err)

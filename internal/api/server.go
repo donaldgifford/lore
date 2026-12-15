@@ -47,6 +47,9 @@ type Options struct {
 	// Search answers search. Without it, or with it disabled, search is
 	// search_disabled and getMeta says search is off.
 	Search Searcher
+	// Status answers the status operations. Without it every component
+	// is unknown and getSyncStatus is unavailable.
+	Status StatusReporter
 	Logger *slog.Logger
 }
 
@@ -58,6 +61,7 @@ type Server struct {
 	review  Review
 	threads Threads
 	search  Searcher
+	status  StatusReporter
 	log     *slog.Logger
 }
 
@@ -71,7 +75,7 @@ func NewServer(opts *Options) *Server {
 	}
 	return &Server{
 		build: opts.Build, auth: opts.Auth, inbox: opts.Inbox, review: opts.Review, threads: opts.Threads,
-		search: opts.Search, log: log,
+		search: opts.Search, status: opts.Status, log: log,
 	}
 }
 

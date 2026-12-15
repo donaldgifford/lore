@@ -64,6 +64,8 @@ type signedIn struct {
 	tokens *tokens.Source
 	// webBase is the address of GitHub's web pages.
 	webBase string
+	// sealer seals the tokens: OpenBao's transit, or a key file.
+	sealer seal.Sealer
 }
 
 // signIn builds the api role's sign-in: the sealer, the App's OAuth
@@ -108,5 +110,6 @@ func (r *role) signIn(ctx context.Context, metrics *observability.Metrics) (*sig
 		}),
 		tokens:  source,
 		webBase: webBase,
+		sealer:  sl,
 	}, nil
 }

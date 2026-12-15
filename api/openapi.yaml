@@ -41,7 +41,43 @@ tags:
     description: Any issue or pull request and its conversation, read only.
   - name: search
     description: Issues, pull requests and comments that match what the caller typed.
+  - name: status
+    description: Whether lore is healthy and caught up.
 paths:
+  /status:
+    get:
+      operationId: getStatus
+      summary: Whether lore is healthy and caught up.
+      description: >-
+        Answers without a session, from a report computed every 30 seconds,
+        so it answers while Postgres or OpenBao is what broke. It names and
+        counts no repository, account or installation.
+      tags: [status]
+      security: []
+      responses:
+        "200":
+          description: The last report.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Status"
+        default:
+          $ref: "#/components/responses/Error"
+  /status/sync:
+    get:
+      operationId: getSyncStatus
+      summary: Each installation and repository with its backfill, repair and budget.
+      description: For admins only; anyone else is refused as `forbidden`.
+      tags: [status]
+      responses:
+        "200":
+          description: The installations.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncStatus"
+        default:
+          $ref: "#/components/responses/Error"
   /meta:
     get:
       operationId: getMeta
@@ -792,6 +828,122 @@ components:
           type: string
           description: Why the pull request is in this view, for a person to read.
           examples: [requested from you 2d ago]
+    Status:
+      description: The status as last computed. Before the first refresh every component is unknown and checked_at is absent.
+      type: object
+      required: [state, components]
+      properties:
+        state:
+          $ref: "#/components/schemas/ComponentState"
+        checked_at:
+          type: string
+          format: date-time
+        components:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatusComponent"
+    ComponentState:
+      type: string
+      enum: [operational, degraded, down, unknown]
+    StatusComponent:
+      description: >-
+        One part of lore. Components lore runs without (OpenBao with a key
+        file, search with no search block) are left out.
+      type: object
+      required: [id, state, summary]
+      properties:
+        id:
+          type: string
+          enum: [api, postgres, temporal, workers, webhooks, sync, repair, backfill, github_budget, openbao, search]
+        state:
+          $ref: "#/components/schemas/ComponentState"
+        summary:
+          type: string
+          description: A few words on why.
+          examples: [work is waiting]
+        at:
+          type: string
+          format: date-time
+          description: >-
+            The time the state is about: the last delivery, the oldest work
+            waiting, the oldest last repair, the last backfill finished, a
+            worker's last poll or the index's last rebuild.
+    SyncStatus:
+      type: object
+      required: [installations]
+      properties:
+        installations:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncInstallation"
+    SyncInstallation:
+      type: object
+      required: [id, app, account, last_repair_error, repositories]
+      properties:
+        id:
+          type: integer
+          format: int64
+        app:
+          type: string
+        account:
+          type: string
+        repaired_through:
+          type: string
+          format: date-time
+        last_repair_at:
+          type: string
+          format: date-time
+        last_repair_error:
+          type: string
+          description: Empty when the last repair succeeded.
+        budget:
+          $ref: "#/components/schemas/Budget"
+        repositories:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncRepository"
+    Budget:
+      description: The installation's GitHub rate budget; absent when Temporal could not be asked.
+      type: object
+      required: [resources]
+      properties:
+        resources:
+          type: array
+          items:
+            $ref: "#/components/schemas/ResourceBudget"
+        retry_at:
+          type: string
+          format: date-time
+          description: A pause GitHub asked for.
+    ResourceBudget:
+      type: object
+      required: [name, limit, remaining, reset_at]
+      properties:
+        name:
+          type: string
+          enum: [core, graphql]
+        limit:
+          type: integer
+        remaining:
+          type: integer
+        reset_at:
+          type: string
+          format: date-time
+    SyncRepository:
+      type: object
+      required: [repository, backfill]
+      properties:
+        repository:
+          $ref: "#/components/schemas/RepositoryRef"
+        backfill:
+          type: string
+          enum: [pending, running, done]
+        backfill_started_at:
+          type: string
+          format: date-time
+        backfill_done_at:
+          type: string
+          format: date-time
     RepositoryRef:
       type: object
       required: [id, owner, name]

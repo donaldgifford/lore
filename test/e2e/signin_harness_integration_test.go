@@ -139,6 +139,10 @@ type signInStack struct {
 	indexer *activities.Activities
 	// search is the stack's Meilisearch client.
 	search *search.Client
+	// health is the api role's view of how lore is doing.
+	health *store.Health
+	// status is the API's status, refreshed when a test says.
+	status *service.Status
 }
 
 // indexSuffixes numbers the stacks' pairs: stacks run in parallel on one
@@ -295,19 +299,23 @@ func startSignIn(t *testing.T) *signInStack {
 	})
 	reader := store.NewReader(s.apiPool)
 	s.auth, s.reader, s.acted = svc, reader, new(afterActions)
+	s.health = store.NewHealth(s.apiPool)
+	s.status = service.NewStatus(&service.StatusOptions{Reader: s.health, SearchEnabled: true, Now: s.now, Logger: s.log})
 	srv := httptest.NewServer(loreapi.NewServer(&loreapi.Options{
 		Auth: svc, Inbox: service.NewInbox(reader, s.now),
 		Review: service.NewReview(&service.ReviewOptions{
 			Reader: reader, State: store.NewReviews(s.apiPool), Tokens: s.source, Now: s.now, Actions: s.actions(true),
 		}),
 		Threads: service.NewThreads(&service.ThreadsOptions{Reader: reader, BodiesStored: true}),
-		Search:  service.NewSearch(&service.SearchOptions{Reader: reader, Engine: sc, Timeout: 10 * time.Second}),
+		Search:  service.NewSearch(&service.SearchOptions{Reader: reader, Index: s.health, Engine: sc, Timeout: 10 * time.Second}),
+		Status:  s.status,
 		Logger:  s.log,
 	}).Handler())
 	t.Cleanup(srv.Close)
 	s.url = srv.URL + loreapi.BasePath
 
 	s.seed(&api, &web)
+	s.status.Refresh(ctx)
 	return s
 }
 

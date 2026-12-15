@@ -443,3 +443,80 @@ func describeSpans(spans []sdktrace.ReadOnlySpan) string {
 	}
 	return b.String()
 }
+
+// TestStatusNamesNothing: the status, which anyone may read, names no
+// repository, account or installation and holds no number, so it counts
+// nothing either; its detail is for admins, and names them.
+func TestStatusNamesNothing(t *testing.T) {
+	s := startSignIn(t)
+	s.seed(&vault)
+	_, err := s.writer.AppendAndApply(t.Context(), store.Event{
+		Key: "seed:installation", Source: store.SourceSync, InstallationID: installation.ID, ObservedAt: s.now(),
+		Mutation: &store.InstallationUpserted{Installation: store.Installation{
+			ID: installation.ID, App: appName, Account: store.User{ID: accountID, Login: account, Type: "Organization"}, RepositorySelection: "all",
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.status.Refresh(t.Context())
+
+	res := s.call(http.MethodGet, "/status", "", nil)
+	if res.status != http.StatusOK {
+		t.Fatalf("GET /status = %d %s", res.status, res.body)
+	}
+	// api and web are words a status could hold for itself: every name
+	// is held to whole values, and the longer ones to any part of one.
+	if hit, found := containsAny(string(res.body), []string{vault.Name, account, fmt.Sprint(vault.ID)}); found {
+		t.Errorf("GET /status names %q: %s", hit, res.body)
+	}
+	names := map[string]bool{api.Name: true, web.Name: true, account + "/" + api.Name: true, fmt.Sprint(installation.ID): true}
+	var doc any
+	if err := json.Unmarshal(res.body, &doc); err != nil {
+		t.Fatal(err)
+	}
+	var walk func(path string, v any)
+	walk = func(path string, v any) {
+		switch v := v.(type) {
+		case float64:
+			t.Errorf("GET /status holds a number at %s: %v", path, v)
+		case string:
+			if names[v] && !strings.HasSuffix(path, ".id") {
+				t.Errorf("GET /status names %q at %s", v, path)
+			}
+		case map[string]any:
+			for k, x := range v {
+				walk(path+"."+k, x)
+			}
+		case []any:
+			for i, x := range v {
+				walk(fmt.Sprintf("%s[%d]", path, i), x)
+			}
+		}
+	}
+	walk("$", doc)
+	var st gen.Status
+	if err := json.Unmarshal(res.body, &st); err != nil {
+		t.Fatal(err)
+	}
+	if st.CheckedAt == nil || len(st.Components) == 0 {
+		t.Errorf("GET /status = %s, want a refreshed report", res.body)
+	}
+	for _, c := range st.Components {
+		if c.Id == gen.Postgres && c.State != gen.Operational {
+			t.Errorf("postgres = %s through the api role's grants, want operational", c.State)
+		}
+	}
+
+	if got := s.call(http.MethodGet, "/status/sync", s.signIn("bob"), nil); got.status != http.StatusForbidden {
+		t.Errorf("GET /status/sync as bob = %d, want 403", got.status)
+	}
+	got := s.call(http.MethodGet, "/status/sync", s.signIn("alice"), nil)
+	var sync gen.SyncStatus
+	if err := json.Unmarshal(got.body, &sync); err != nil || got.status != http.StatusOK {
+		t.Fatalf("GET /status/sync as alice = %d %s", got.status, got.body)
+	}
+	if len(sync.Installations) != 1 || len(sync.Installations[0].Repositories) != 3 {
+		t.Errorf("GET /status/sync = %s, want the installation and its three repositories", got.body)
+	}
+}

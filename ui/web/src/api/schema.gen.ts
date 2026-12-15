@@ -4,6 +4,46 @@
  */
 
 export interface paths {
+    "/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether lore is healthy and caught up.
+         * @description Answers without a session, from a report computed every 30 seconds, so it answers while Postgres or OpenBao is what broke. It names and counts no repository, account or installation.
+         */
+        get: operations["getStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/status/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Each installation and repository with its backfill, repair and budget.
+         * @description For admins only; anyone else is refused as `forbidden`.
+         */
+        get: operations["getSyncStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/meta": {
         parameters: {
             query?: never;
@@ -490,6 +530,74 @@ export interface components {
              */
             reason: string;
         };
+        /** @description The status as last computed. Before the first refresh every component is unknown and checked_at is absent. */
+        Status: {
+            state: components["schemas"]["ComponentState"];
+            /** Format: date-time */
+            checked_at?: string;
+            components: components["schemas"]["StatusComponent"][];
+        };
+        /** @enum {string} */
+        ComponentState: "operational" | "degraded" | "down" | "unknown";
+        /** @description One part of lore. Components lore runs without (OpenBao with a key file, search with no search block) are left out. */
+        StatusComponent: {
+            /** @enum {string} */
+            id: "api" | "postgres" | "temporal" | "workers" | "webhooks" | "sync" | "repair" | "backfill" | "github_budget" | "openbao" | "search";
+            state: components["schemas"]["ComponentState"];
+            /**
+             * @description A few words on why.
+             * @example work is waiting
+             */
+            summary: string;
+            /**
+             * Format: date-time
+             * @description The time the state is about: the last delivery, the oldest work waiting, the oldest last repair, the last backfill finished, a worker's last poll or the index's last rebuild.
+             */
+            at?: string;
+        };
+        SyncStatus: {
+            installations: components["schemas"]["SyncInstallation"][];
+        };
+        SyncInstallation: {
+            /** Format: int64 */
+            id: number;
+            app: string;
+            account: string;
+            /** Format: date-time */
+            repaired_through?: string;
+            /** Format: date-time */
+            last_repair_at?: string;
+            /** @description Empty when the last repair succeeded. */
+            last_repair_error: string;
+            budget?: components["schemas"]["Budget"];
+            repositories: components["schemas"]["SyncRepository"][];
+        };
+        /** @description The installation's GitHub rate budget; absent when Temporal could not be asked. */
+        Budget: {
+            resources: components["schemas"]["ResourceBudget"][];
+            /**
+             * Format: date-time
+             * @description A pause GitHub asked for.
+             */
+            retry_at?: string;
+        };
+        ResourceBudget: {
+            /** @enum {string} */
+            name: "core" | "graphql";
+            limit: number;
+            remaining: number;
+            /** Format: date-time */
+            reset_at: string;
+        };
+        SyncRepository: {
+            repository: components["schemas"]["RepositoryRef"];
+            /** @enum {string} */
+            backfill: "pending" | "running" | "done";
+            /** Format: date-time */
+            backfill_started_at?: string;
+            /** Format: date-time */
+            backfill_done_at?: string;
+        };
         RepositoryRef: {
             /** Format: int64 */
             id: number;
@@ -913,6 +1021,48 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The last report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Status"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getSyncStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The installations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncStatus"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     getMeta: {
         parameters: {
             query?: never;

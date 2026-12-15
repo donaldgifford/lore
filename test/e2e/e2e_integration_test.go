@@ -10,11 +10,9 @@ import (
 	"time"
 
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-
-	"github.com/donaldgifford/lore/internal/ingest"
-
 	"go.temporal.io/sdk/client"
 
+	"github.com/donaldgifford/lore/internal/ingest"
 	"github.com/donaldgifford/lore/internal/workflows"
 	"github.com/donaldgifford/lore/test/fakegithub"
 )
@@ -105,7 +103,11 @@ func TestInstallAndBackfill(t *testing.T) {
 	if got := s.count(`SELECT count(*) FROM pulls WHERE repo_id = $1 AND number >= 10`, api.ID); got != 0 {
 		t.Errorf("pull rows of issues = %d, want none", got)
 	}
-	if got := query[string](s, `SELECT state || '/' || state_reason FROM threads WHERE repo_id = $1 AND number = 11`, api.ID); got != "closed/not_planned" {
+	if got := query[string](
+		s,
+		`SELECT state || '/' || state_reason FROM threads WHERE repo_id = $1 AND number = 11`,
+		api.ID,
+	); got != "closed/not_planned" {
 		t.Errorf("state of issue 11 = %q, want closed/not_planned", got)
 	}
 	for query, want := range map[string]int{

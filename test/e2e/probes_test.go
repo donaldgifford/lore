@@ -111,6 +111,10 @@ var probes = map[string][]probe{
 	// write to the public pull request would be a new review each time.
 	"SubmitReview": {{method: http.MethodPost, path: canaryPull + "/reviews", body: reviewBody, status: http.StatusNotFound}},
 	"Comment":      {{method: http.MethodPost, path: canaryPull + "/conversation", body: `{"body":"hello"}`, status: http.StatusNotFound}},
+	// The status names and counts no repository, and its detail is for
+	// admins.
+	"GetStatus":     {{method: http.MethodGet, path: "/status"}},
+	"GetSyncStatus": {{method: http.MethodGet, path: "/status/sync", status: http.StatusForbidden}},
 	// Search, for both kinds: the canary's text, its name in repo:, its
 	// labels and paths, and its number. Every answer holds both totals
 	// and every facet.

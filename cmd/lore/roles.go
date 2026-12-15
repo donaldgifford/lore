@@ -18,6 +18,7 @@ import (
 	"github.com/donaldgifford/lore/internal/github/act"
 	"github.com/donaldgifford/lore/internal/ingest"
 	"github.com/donaldgifford/lore/internal/observability"
+	"github.com/donaldgifford/lore/internal/seal"
 	"github.com/donaldgifford/lore/internal/search"
 	"github.com/donaldgifford/lore/internal/service"
 	"github.com/donaldgifford/lore/internal/store"
@@ -47,7 +48,8 @@ func runAPI(args []string, stdout, stderr io.Writer) int {
 			return err
 		}
 		reader := store.NewReader(r.store)
-		searchOpts := &service.SearchOptions{Reader: reader, Metrics: metrics}
+		health := store.NewHealth(r.store)
+		searchOpts := &service.SearchOptions{Reader: reader, Index: health, Metrics: metrics}
 		if r.cfg.Search.Enabled() {
 			sc, err := r.searchClient(r.cfg.Search.SearchKeyFile)
 			if err != nil {
@@ -55,6 +57,17 @@ func runAPI(args []string, stdout, stderr io.Writer) int {
 			}
 			searchOpts.Engine = sc
 		}
+		// The status page's report, computed on a timer: its handler
+		// reads only the last one, so it answers while Postgres is down.
+		statusOpts := &service.StatusOptions{
+			Reader: health, Temporal: &dispatch.Status{Client: c, TaskQueue: tcfg.TaskQueue},
+			SearchEnabled: r.cfg.Search.Enabled(), RepairEvery: r.cfg.Sync.RepairEvery, Logger: r.log,
+		}
+		if tr, ok := signIn.sealer.(*seal.Transit); ok {
+			statusOpts.Sealer = tr
+		}
+		status := service.NewStatus(statusOpts)
+		r.background("status", status.Run)
 		srv := api.NewServer(&api.Options{
 			Build: api.Build{Version: version, Commit: commit, Date: date},
 			Auth:  signIn.auth,
@@ -76,6 +89,7 @@ func runAPI(args []string, stdout, stderr io.Writer) int {
 				},
 			}),
 			Search: service.NewSearch(searchOpts),
+			Status: status,
 			Logger: r.log,
 		})
 		mux.Handle(api.BasePath+"/", srv.Handler())

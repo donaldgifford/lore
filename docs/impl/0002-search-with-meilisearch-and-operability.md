@@ -895,30 +895,30 @@ A page that answers "is lore healthy and caught up?" without Grafana.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] `getStatus` in `api/openapi.yaml`, answered without a session as
+- [x] `getStatus` in `api/openapi.yaml`, answered without a session as
       `getMeta` is ([question 12](#12-who-may-read-the-status)): an overall
       state, and components from a closed list with `operational`,
       `degraded`, `down` or `unknown`
-- [ ] Components: API, Postgres, Temporal, workers, webhooks (time since the
+- [x] Components: API, Postgres, Temporal, workers, webhooks (time since the
       last delivery), sync (the oldest waiting work), repair (time and
       result of the last run), backfill, GitHub budget, OpenBao and search
       (index lag, last rebuild, and whether the last nightly check was
       clean)
-- [ ] Compute it every 30 seconds into memory, as boop does. The handler
+- [x] Compute it every 30 seconds into memory, as boop does. The handler
       never queries
-- [ ] A migration that lets `api` read what it needs: times and states of
+- [x] A migration that lets `api` read what it needs: times and states of
       `deliveries` and `outbox` by column, never their payloads
-- [ ] Read the GitHub budget from each installation's workflow with the
+- [x] Read the GitHub budget from each installation's workflow with the
       query it already answers
-- [ ] `getSyncStatus` for admins: each installation and repository with its
+- [x] `getSyncStatus` for admins: each installation and repository with its
       backfill, last repair and remaining budget
 - [ ] UI: `/status` from the design system's status parts, outside the
       sign-in gate and linked from the account menu and the signed-out page,
       with the admin detail below it for admins
-- [ ] A test like boop's that the status holds no repository, account or
+- [x] A test like boop's that the status holds no repository, account or
       installation name, and no total. Add both operations to the visibility
       harness
-- [ ] Tests: each component going down on its own, and everything unknown
+- [x] Tests: each component going down on its own, and everything unknown
       before the first refresh
 
 <!--docz:tasks:end-->
