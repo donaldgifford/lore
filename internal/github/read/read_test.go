@@ -305,4 +305,12 @@ func TestIssue(t *testing.T) {
 	if snap, _, err := c.Issue(t.Context(), "acme", "api", 99); snap != nil || err != nil {
 		t.Errorf("Issue(no such issue) = %v, %v, want nil, nil", snap, err)
 	}
+	// GitHub answers NOT_FOUND for a pull request at an issue's number:
+	// the repository is there, the pull request is not.
+	if snap, _, err := c.Thread(t.Context(), "acme", "api", 8); snap != nil || err != nil {
+		t.Errorf("Thread(an issue's number) = %v, %v, want nil, nil", snap, err)
+	}
+	if _, _, err := c.Issue(t.Context(), "acme", "hidden", 8); !errors.Is(err, github.ErrNotFound) {
+		t.Errorf("Issue(no such repository) error = %v, want ErrNotFound", err)
+	}
 }

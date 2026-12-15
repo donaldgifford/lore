@@ -127,6 +127,7 @@ func (d *Dispatcher) dispatch(ctx context.Context, row *store.OutboxRow) error {
 		if err := decode(row, &ref); err != nil {
 			return err
 		}
+		hint.Issue = ref.Kind == store.ThreadIssue
 		return d.work.SyncThread(ctx, ref, &hint)
 	case store.OutboxSyncHead:
 		var ref store.HeadRef

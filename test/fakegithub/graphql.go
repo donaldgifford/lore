@@ -196,7 +196,7 @@ func (s *Server) repositoryLocked(w http.ResponseWriter, tok *Mint, vars *graphq
 	repo := s.repoByNameLocked(tok, vars.Owner, vars.Name)
 	if repo == nil {
 		s.writeDataLocked(w, tok, map[string]any{keyRepository: nil}, graphqlError{
-			Type:    "NOT_FOUND",
+			Type:    errNotFound,
 			Path:    []string{keyRepository},
 			Message: fmt.Sprintf("Could not resolve to a Repository with the name '%s/%s'.", vars.Owner, vars.Name),
 		})
@@ -277,11 +277,17 @@ func (s *Server) threadLocked(w http.ResponseWriter, tok *Mint, vars *graphqlVar
 	if repo == nil {
 		return
 	}
-	var node any
-	if pr, ok := s.pulls[pullKey{repoID: repo.ID, number: vars.Number}]; ok {
-		node = s.prNodeLocked(repo, pr)
+	pr, ok := s.pulls[pullKey{repoID: repo.ID, number: vars.Number}]
+	if !ok {
+		// GitHub answers a number that is no pull request with an error
+		// beside the repository it did resolve.
+		s.writeDataLocked(w, tok, map[string]any{keyRepository: map[string]any{keyPullRequest: nil}}, graphqlError{
+			Type: errNotFound, Path: []string{keyRepository, keyPullRequest},
+			Message: fmt.Sprintf("Could not resolve to a PullRequest with the number of %d.", vars.Number),
+		})
+		return
 	}
-	s.writeDataLocked(w, tok, map[string]any{keyRepository: map[string]any{keyPullRequest: node}})
+	s.writeDataLocked(w, tok, map[string]any{keyRepository: map[string]any{keyPullRequest: s.prNodeLocked(repo, pr)}})
 }
 
 // threadFilesLocked answers ThreadFiles: the page of a pull request's

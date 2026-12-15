@@ -111,6 +111,10 @@ type Hint struct {
 	// is read is recorded as the action's (ADR-0005): the api role cannot
 	// write the log itself.
 	Acted bool
+	// Issue is set when the thread is known to be an issue. An issue and
+	// a pull request share a repository's numbering, so the workflow is
+	// the same; only what is read differs.
+	Issue bool
 }
 
 // SyncThreadInput starts a SyncThread.
@@ -143,6 +147,9 @@ type SyncThreadRequest struct {
 	// Links are the traces of the hints the sync answers, for the
 	// sync's span to link to.
 	Links []string
+	// Issue reads the thread as an issue. Unset, the store's kind for
+	// the thread decides, and a pull request is the default.
+	Issue bool
 }
 
 // SyncThreadResult is SyncThreadOnce's result.

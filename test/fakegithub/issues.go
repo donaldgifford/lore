@@ -2,6 +2,7 @@ package fakegithub
 
 import (
 	"cmp"
+	"fmt"
 	"net/http"
 	"slices"
 	"time"
@@ -185,11 +186,15 @@ func (s *Server) issueLocked(w http.ResponseWriter, tok *Mint, vars *graphqlVars
 	if repo == nil {
 		return
 	}
-	var node any
-	if is, ok := s.issues[pullKey{repoID: repo.ID, number: vars.Number}]; ok {
-		node = newIssueNode(repo, is)
+	is, ok := s.issues[pullKey{repoID: repo.ID, number: vars.Number}]
+	if !ok {
+		s.writeDataLocked(w, tok, map[string]any{keyRepository: map[string]any{keyIssue: nil}}, graphqlError{
+			Type: errNotFound, Path: []string{keyRepository, keyIssue},
+			Message: fmt.Sprintf("Could not resolve to an Issue with the number of %d.", vars.Number),
+		})
+		return
 	}
-	s.writeDataLocked(w, tok, map[string]any{keyRepository: map[string]any{"issue": node}})
+	s.writeDataLocked(w, tok, map[string]any{keyRepository: map[string]any{keyIssue: newIssueNode(repo, is)}})
 }
 
 // issuesLocked answers Issues: a page of a repository's issues in the

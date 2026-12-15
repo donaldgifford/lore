@@ -215,4 +215,7 @@ func TestMergeHints(t *testing.T) {
 	if got := mergeHints(nil, &Hint{}); got.Class != ClassLive {
 		t.Errorf("mergeHints(nil, a hint with no class) = %+v, want it live", *got)
 	}
+	if got := mergeHints(mergeHints(nil, &Hint{Issue: true}), &Hint{}); !got.Issue {
+		t.Error("mergeHints(an issue's hint, one that does not say) is not an issue: any hint that knows decides")
+	}
 }

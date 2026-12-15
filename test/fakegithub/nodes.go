@@ -10,6 +10,10 @@ const (
 	keyPullRequest = "pullRequest"
 	keyNodes       = "nodes"
 	keyPageInfo    = "pageInfo"
+	keyIssue       = "issue"
+	// errNotFound is the type of GitHub's GraphQL error for a node that
+	// does not exist or cannot be seen.
+	errNotFound = "NOT_FOUND"
 )
 
 // connection is a GraphQL connection read by its nodes.

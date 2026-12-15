@@ -2,12 +2,14 @@ package read
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/donaldgifford/lore/internal/github/wire"
+	"github.com/donaldgifford/lore/internal/platform/github"
 	"github.com/donaldgifford/lore/internal/store"
 )
 
@@ -456,6 +458,14 @@ func (p *pullNode) latestReviews(repo RepoRef) ([]store.Entry, error) {
 	return out, nil
 }
 
+// threadMissing reports whether a query found the repository but not the
+// thread: GitHub answers NOT_FOUND for a number that is not a pull
+// request (an issue's, say) or not an issue, with the repository
+// resolved. A repository it cannot resolve is the caller's ErrNotFound.
+func threadMissing(err error, repoFound bool) bool {
+	return repoFound && errors.Is(err, github.ErrNotFound)
+}
+
 func vars(owner, name string, number int) map[string]any {
 	return map[string]any{"owner": owner, "name": name, "number": number}
 }
@@ -472,6 +482,9 @@ func (c *Client) Thread(ctx context.Context, owner, name string, number int) (*S
 	}
 	err := c.gh.GraphQL(ctx, threadQuery, vars(owner, name, number), &out)
 	c.spent(out.RateLimit)
+	if threadMissing(err, out.Repository != nil) {
+		return nil, out.RateLimit, nil
+	}
 	if err != nil {
 		return nil, out.RateLimit, fmt.Errorf("read %s/%s#%d: %w", owner, name, number, err)
 	}
@@ -568,6 +581,9 @@ func (c *Client) Issue(ctx context.Context, owner, name string, number int) (*Sn
 	}
 	err := c.gh.GraphQL(ctx, issueQuery, vars(owner, name, number), &out)
 	c.spent(out.RateLimit)
+	if threadMissing(err, out.Repository != nil) {
+		return nil, out.RateLimit, nil
+	}
 	if err != nil {
 		return nil, out.RateLimit, fmt.Errorf("read issue %s/%s#%d: %w", owner, name, number, err)
 	}

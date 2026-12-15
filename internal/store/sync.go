@@ -61,6 +61,19 @@ func (w *Writer) Repo(ctx context.Context, id int64) (db.Repo, error) {
 	return row, nil
 }
 
+// ThreadKind returns what a stored thread is, and false for a thread
+// the store does not hold.
+func (w *Writer) ThreadKind(ctx context.Context, repoID int64, number int) (ThreadKind, bool, error) {
+	kind, err := db.New(w.pool).GetThreadKind(ctx, db.GetThreadKindParams{RepoID: repoID, Number: i32(number)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("read the kind of thread %d/%d: %w", repoID, number, err)
+	}
+	return ThreadKind(kind), true, nil
+}
+
 // ReposToPurge returns the repositories that left scope before the
 // cutoff and still have their threads.
 func (w *Writer) ReposToPurge(ctx context.Context, before time.Time) ([]int64, error) {

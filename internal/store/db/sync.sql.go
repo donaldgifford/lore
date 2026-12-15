@@ -93,6 +93,22 @@ func (q *Queries) GetRepoSync(ctx context.Context, repoID int64) (RepoSync, erro
 	return i, err
 }
 
+const getThreadKind = `-- name: GetThreadKind :one
+SELECT kind FROM threads WHERE repo_id = $1 AND number = $2
+`
+
+type GetThreadKindParams struct {
+	RepoID int64
+	Number int32
+}
+
+func (q *Queries) GetThreadKind(ctx context.Context, arg GetThreadKindParams) (string, error) {
+	row := q.db.QueryRow(ctx, getThreadKind, arg.RepoID, arg.Number)
+	var kind string
+	err := row.Scan(&kind)
+	return kind, err
+}
+
 const listDeliveryGUIDs = `-- name: ListDeliveryGUIDs :many
 SELECT guid FROM deliveries WHERE guid = ANY ($1::text[]) AND status <> 'failed'
 `

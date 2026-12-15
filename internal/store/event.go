@@ -123,6 +123,9 @@ type ThreadRef struct {
 	Owner          string `json:"owner"`
 	Repo           string `json:"repo"`
 	Number         int    `json:"number"`
+	// Kind is set for an issue; a ref without one is a pull request, or
+	// a thread whose kind the store already knows.
+	Kind ThreadKind `json:"kind,omitempty"`
 }
 
 // SyncThreadItem returns the outbox item that asks for ref to be synced.

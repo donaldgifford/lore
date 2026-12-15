@@ -29,6 +29,9 @@ JOIN pulls p USING (repo_id, number)
 WHERE t.repo_id = @repo_id AND p.head_sha = @head_sha AND t.state = 'open'
 ORDER BY t.number;
 
+-- name: GetThreadKind :one
+SELECT kind FROM threads WHERE repo_id = @repo_id AND number = @number;
+
 -- name: ListThreadVersions :many
 SELECT t.repo_id, t.number, t.updated_at
 FROM threads t

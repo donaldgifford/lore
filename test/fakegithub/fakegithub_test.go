@@ -767,12 +767,12 @@ func TestGraphQLThread(t *testing.T) {
 		"commits.nodes.#0.commit.statusCheckRollup": "<nil>", "files.pageInfo.endCursor": "<nil>",
 	})
 
-	// No such pull request: null, and no error.
+	// No such pull request: null beside the repository, and GitHub's
+	// NOT_FOUND error for the pull request's path.
 	missing := decode(t, query(t, fake, tok, threadQuery, map[string]any{"owner": "acme", "name": "api", "number": 99}).body)
-	check(t, missing, map[string]string{"data.repository.pullRequest": "<nil>"})
-	if _, has := missing.(map[string]any)["errors"]; has {
-		t.Errorf("a missing pull request answers errors: %v", missing)
-	}
+	check(t, missing, map[string]string{
+		"data.repository.pullRequest": "<nil>", "errors.#0.type": "NOT_FOUND", "errors.#0.path.#1": "pullRequest",
+	})
 
 	if got := fake.GraphQLCalls(fakegithub.OpThread); got != 3 {
 		t.Errorf("GraphQLCalls(Thread) = %d, want 3", got)
