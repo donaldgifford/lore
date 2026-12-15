@@ -300,7 +300,7 @@ traces share field names, so they land together.
       server and the GitHub client, SQL without arguments, and no query
       strings or bodies. The stock HTTP instrumentation records full URLs,
       which for GitHub contain the repository
-- [ ] Extend the end-to-end secret check (`TestNoSecretInLogs`) to exported
+- [x] Extend the end-to-end secret check (`TestNoSecretInLogs`) to exported
       spans, and add a check that the seeded private repository's name is in
       neither logs nor spans
 - [ ] Chart: `tracing.endpoint`, `tracing.sampler` and `tracing.samplerArg`

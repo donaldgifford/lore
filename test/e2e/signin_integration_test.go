@@ -3,6 +3,10 @@
 package e2e_test
 
 import (
+	"fmt"
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -330,7 +334,11 @@ func TestNothingLeaks(t *testing.T) {
 
 // TestNoSecretInLogs runs a sign-in, a refresh and a sign-out at debug
 // level and looks for anything that should never be written down.
+//
+// It also records every span, and holds the spans to the same standard,
+// and both to never naming the private repository (IMPL-0002 Phase 2).
 func TestNoSecretInLogs(t *testing.T) {
+	spans := recordSpans(t)
 	s := startSignIn(t)
 	session := s.signIn("alice")
 	s.createSession("not-a-code")
@@ -356,4 +364,51 @@ func TestNoSecretInLogs(t *testing.T) {
 	if hit, found := containsAny(logs, s.secrets()); found {
 		t.Errorf("the log contains a secret beginning %q", hit[:6])
 	}
+	if strings.Contains(logs, vault.Name) {
+		t.Errorf("the log names the private repository %s", vault.Name)
+	}
+
+	exported := describeSpans(spans.Ended())
+	if !strings.Contains(exported, "github GET") || !strings.Contains(exported, "db ") {
+		t.Fatalf("no GitHub or database span was recorded: nothing was checked\n%s", exported)
+	}
+	if hit, found := containsAny(exported, s.secrets()); found {
+		t.Errorf("a span contains a secret beginning %q", hit[:6])
+	}
+	if strings.Contains(exported, vault.Name) {
+		t.Errorf("a span names the private repository %s", vault.Name)
+	}
+}
+
+// recordSpans installs a tracer provider that keeps every span, for the
+// length of the test.
+func recordSpans(t *testing.T) *tracetest.SpanRecorder {
+	t.Helper()
+	rec := tracetest.NewSpanRecorder()
+	prev := otel.GetTracerProvider()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(rec)))
+	t.Cleanup(func() { otel.SetTracerProvider(prev) })
+	return rec
+}
+
+// describeSpans is everything a span exporter would send of each span:
+// name, attributes, events, links and status.
+func describeSpans(spans []sdktrace.ReadOnlySpan) string {
+	var b strings.Builder
+	for _, sp := range spans {
+		fmt.Fprintf(&b, "%s status=%s %s\n", sp.Name(), sp.Status().Code, sp.Status().Description)
+		for _, a := range sp.Attributes() {
+			fmt.Fprintf(&b, "  %s=%s\n", a.Key, a.Value.String())
+		}
+		for _, e := range sp.Events() {
+			fmt.Fprintf(&b, "  event %s\n", e.Name)
+			for _, a := range e.Attributes {
+				fmt.Fprintf(&b, "    %s=%s\n", a.Key, a.Value.String())
+			}
+		}
+		for _, l := range sp.Links() {
+			fmt.Fprintf(&b, "  link %s\n", l.SpanContext.TraceID())
+		}
+	}
+	return b.String()
 }
