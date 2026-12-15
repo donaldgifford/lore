@@ -175,6 +175,12 @@ type PullFile struct {
 	Deletions    int32
 }
 
+type RemovedThread struct {
+	RepoID    int64
+	Number    int32
+	RemovedAt time.Time
+}
+
 type Repo struct {
 	ID             int64
 	OwnerID        int64

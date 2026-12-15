@@ -154,8 +154,10 @@ func (t *Translator) Translate(meta *Meta, body []byte) (Translation, error) {
 }
 
 // inScope reports whether the payload's repository is one lore ingests.
-func (d *delivery) inScope() bool {
-	r := d.env.Repository
+func (d *delivery) inScope() bool { return d.repoInScope(d.env.Repository) }
+
+// repoInScope reports whether a repository is one lore ingests.
+func (d *delivery) repoInScope(r *wire.Repository) bool {
 	return r != nil && d.cfg.InScope(config.Repo{
 		Owner: r.Owner.Login, Name: r.Name, Archived: r.Archived, Fork: r.Fork,
 	})
@@ -389,6 +391,12 @@ type issuesPayload struct {
 	Issue    *wire.Issue `json:"issue"`
 	Label    *wire.Label `json:"label"`
 	Assignee *wire.User  `json:"assignee"`
+	// Changes, for a transfer, is the issue as it is in its new
+	// repository.
+	Changes struct {
+		NewIssue      *wire.Issue      `json:"new_issue"`
+		NewRepository *wire.Repository `json:"new_repository"`
+	} `json:"changes"`
 }
 
 // issues records an issue as the payload shows it. The payload carries
@@ -402,8 +410,11 @@ func (d *delivery) issues() error {
 		return fmt.Errorf("no issue object")
 	}
 	switch d.env.Action {
-	case actionDeleted, "transferred":
-		d.noteThread(p.Issue.Number)
+	case actionDeleted:
+		d.add(&store.ThreadRemoved{RepoID: d.env.Repository.ID, Number: p.Issue.Number, Reason: actionDeleted})
+		return nil
+	case actionTransferred:
+		d.transferred(&p)
 		return nil
 	}
 	h := d.issueHint(p.Issue)
@@ -418,6 +429,19 @@ func (d *delivery) issues() error {
 		h.Activity = []store.Activity{{Kind: kind, Subject: subject}}
 	}
 	return nil
+}
+
+// transferred removes an issue from the repository it left and, when the
+// repository it moved to is in scope, records it there. That repository
+// may be another installation's: its own sync finds the issue if this
+// one cannot.
+func (d *delivery) transferred(p *issuesPayload) {
+	d.add(&store.ThreadRemoved{RepoID: d.env.Repository.ID, Number: p.Issue.Number, Reason: actionTransferred})
+	to, is := p.Changes.NewRepository, p.Changes.NewIssue
+	if to == nil || is == nil || !d.repoInScope(to) || is.UpdatedAt.IsZero() {
+		return
+	}
+	d.add(is.Hinted(to.ID))
 }
 
 // issueHint records the issue a payload carries, and returns the hint.

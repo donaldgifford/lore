@@ -22,6 +22,7 @@ const (
 	KindRepoPurged           Kind = "repo.purged"
 	KindThreadSynced         Kind = "thread.synced"
 	KindThreadHinted         Kind = "thread.hinted"
+	KindThreadRemoved        Kind = "thread.removed"
 	KindEntryUpserted        Kind = "entry.upserted"
 	KindEntryDeleted         Kind = "entry.deleted"
 	KindLabelUpserted        Kind = "label.upserted"
@@ -396,6 +397,24 @@ func (*EntryUpserted) Kind() Kind { return KindEntryUpserted }
 func (m *EntryUpserted) thread() (int64, int) { return m.Entry.RepoID, m.Entry.Number }
 func (m *EntryUpserted) subject() string      { return entrySubject(m.Entry.Kind, m.Entry.ID) }
 
+// ThreadRemoved records a thread that left its repository: an issue
+// deleted, or transferred to another repository. The thread, everything
+// written on it and its timeline leave the store. A repository does not
+// reuse a number, so a removal is final: a tombstone keeps a late hint
+// or sync from bringing the thread back.
+type ThreadRemoved struct {
+	RepoID int64 `json:"repo_id"`
+	Number int   `json:"number"`
+	// Reason is why: "deleted" or "transferred".
+	Reason string `json:"reason"`
+}
+
+// Kind implements Mutation.
+func (*ThreadRemoved) Kind() Kind { return KindThreadRemoved }
+
+func (m *ThreadRemoved) thread() (int64, int) { return m.RepoID, m.Number }
+func (*ThreadRemoved) subject() string        { return "" }
+
 // EntryDeleted records that an entry was deleted on GitHub. The row is
 // emptied and kept as a tombstone, so a late EntryUpserted cannot bring
 // the entry back.
@@ -521,6 +540,7 @@ var mutations = map[Kind]func() Mutation{
 	KindRepoPurged:           func() Mutation { return new(RepoPurged) },
 	KindThreadSynced:         func() Mutation { return new(ThreadSynced) },
 	KindThreadHinted:         func() Mutation { return new(ThreadHinted) },
+	KindThreadRemoved:        func() Mutation { return new(ThreadRemoved) },
 	KindEntryUpserted:        func() Mutation { return new(EntryUpserted) },
 	KindEntryDeleted:         func() Mutation { return new(EntryDeleted) },
 	KindLabelUpserted:        func() Mutation { return new(LabelUpserted) },

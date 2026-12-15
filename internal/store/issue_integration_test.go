@@ -52,3 +52,36 @@ func TestIssueIsAThreadWithoutAPull(t *testing.T) {
 		}
 	}
 }
+
+func TestThreadRemoved(t *testing.T) {
+	e := newEnv(t)
+	events := append(setup(),
+		event("issue:1", 10, issue(publicRepoID, 8, 10)),
+		event("comment:1", 11, comment(901, publicRepoID, 8, "seen", 11)),
+		event("removed:1", 12, &store.ThreadRemoved{RepoID: publicRepoID, Number: 8, Reason: "deleted"}),
+	)
+	got := e.appendAll(t, events...)
+	if last := got[len(got)-1]; last != store.OutcomeApplied {
+		t.Errorf("ThreadRemoved = %s, want applied", last)
+	}
+	for query, want := range map[string]int{
+		`SELECT count(*) FROM threads WHERE number = 8`:       0,
+		`SELECT count(*) FROM thread_labels WHERE number = 8`: 0,
+		`SELECT count(*) FROM assignees WHERE number = 8`:     0,
+		`SELECT count(*) FROM entries WHERE number = 8`:       0,
+	} {
+		if got := e.count(t, query); got != want {
+			t.Errorf("%s = %d, want %d", query, got, want)
+		}
+	}
+	// A hint that arrives after the removal does not bring it back.
+	late := e.appendAll(t, event("issue:late", 14, &store.ThreadHinted{Thread: issue(publicRepoID, 8, 20).Thread}))
+	if late[0] == store.OutcomeApplied || e.count(t, `SELECT count(*) FROM threads WHERE number = 8`) != 0 {
+		t.Errorf("a hint after the removal = %s, want the thread to stay gone", late[0])
+	}
+	// Removing what is not there changes nothing.
+	again := e.appendAll(t, event("removed:2", 13, &store.ThreadRemoved{RepoID: publicRepoID, Number: 8, Reason: "deleted"}))
+	if again[0] == store.OutcomeApplied {
+		t.Errorf("a second ThreadRemoved = %s, want it left alone", again[0])
+	}
+}

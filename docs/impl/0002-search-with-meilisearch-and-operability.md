@@ -453,7 +453,7 @@ has a `kind`. INV-0001 counted 348 issues, beside 3,552 pull requests.
       The two share one numbering, so the workflow id does not change
 - [x] `ingest`: apply `issues` events and comments on issues, instead of
       noting them, and ask for a sync where the payload is not enough
-- [ ] A deleted issue leaves the store. A transferred one leaves its old
+- [x] A deleted issue leaves the store. A transferred one leaves its old
       repository, and arrives in the new one if that is in scope
 - [ ] Backfill: an issue pass with a cursor of its own, so that repositories
       already backfilled get their issues without reading their pull

@@ -59,6 +59,10 @@ func (m *ThreadHinted) apply(ctx context.Context, a *applier) (bool, error) {
 	return a.threadHinted(ctx, m)
 }
 
+func (m *ThreadRemoved) apply(ctx context.Context, a *applier) (bool, error) {
+	return a.threadRemoved(ctx, m)
+}
+
 func (m *EntryUpserted) apply(ctx context.Context, a *applier) (bool, error) {
 	return a.entryUpserted(ctx, &m.Entry)
 }
@@ -206,7 +210,7 @@ func (a *applier) repoPurged(ctx context.Context, id int64) (bool, error) {
 		return false, nil
 	}
 	for _, del := range []func(context.Context, int64) error{
-		a.q.DeleteRepoThreads, a.q.DeleteRepoEntries, a.q.DeleteRepoLabels,
+		a.q.DeleteRepoThreads, a.q.DeleteRepoEntries, a.q.DeleteRepoLabels, a.q.DeleteRepoRemovedThreads,
 	} {
 		if err := del(ctx, id); err != nil {
 			return false, err
@@ -220,6 +224,13 @@ func (a *applier) repoPurged(ctx context.Context, id int64) (bool, error) {
 // observation that is not earlier. A check run moves neither, so the
 // observation time is what lets a later sync replace an earlier one.
 func (a *applier) newer(ctx context.Context, t *Thread) (bool, error) {
+	removed, err := a.q.IsThreadRemoved(ctx, db.IsThreadRemovedParams{RepoID: t.RepoID, Number: i32(t.Number)})
+	if err != nil {
+		return false, fmt.Errorf("read thread removal: %w", err)
+	}
+	if removed {
+		return false, nil
+	}
 	cur, err := a.q.GetThreadForUpdate(ctx, db.GetThreadForUpdateParams{RepoID: t.RepoID, Number: i32(t.Number)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return true, nil
@@ -477,6 +488,25 @@ func (a *applier) hintedSets(ctx context.Context, m *ThreadHinted) error {
 		return a.setAssignees(ctx, &m.Thread, *m.Assignees)
 	}
 	return nil
+}
+
+// threadRemoved deletes a thread; its pull request row, files, sets and
+// timeline go with it, and what was written on it is deleted beside.
+func (a *applier) threadRemoved(ctx context.Context, m *ThreadRemoved) (bool, error) {
+	key := db.DeleteThreadParams{RepoID: m.RepoID, Number: i32(m.Number)}
+	if err := a.q.InsertRemovedThread(ctx, db.InsertRemovedThreadParams{
+		RepoID: m.RepoID, Number: i32(m.Number), RemovedAt: a.e.ObservedAt,
+	}); err != nil {
+		return false, fmt.Errorf("record thread removal: %w", err)
+	}
+	n, err := a.q.DeleteThread(ctx, key)
+	if err != nil {
+		return false, fmt.Errorf("delete thread: %w", err)
+	}
+	if err := a.q.DeleteThreadEntries(ctx, db.DeleteThreadEntriesParams(key)); err != nil {
+		return false, fmt.Errorf("delete thread entries: %w", err)
+	}
+	return n > 0, nil
 }
 
 func (a *applier) setFiles(ctx context.Context, t *Thread, files []File) error {
