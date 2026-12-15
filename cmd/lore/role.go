@@ -186,7 +186,7 @@ func startRole(ctx context.Context, name, path string, stdout, stderr io.Writer,
 		return err
 	}
 	tracing, err := observability.NewTracing(ctx, &observability.TracingOptions{
-		Service: "lore-" + name, Version: version,
+		Service: "lore-" + name, Version: version, Logger: log, Meters: mp,
 	})
 	if err != nil {
 		return err

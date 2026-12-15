@@ -3,11 +3,15 @@ package observability
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
+	"sync/atomic"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
+	"go.opentelemetry.io/otel/metric"
+	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -49,8 +53,12 @@ type TracingOptions struct {
 	Service string
 	// Version is service.version.
 	Version string
-	// Wrap, when not nil, wraps the exporter.
-	Wrap func(sdktrace.SpanExporter) sdktrace.SpanExporter
+	// Logger gets the first failed export, so a wrong endpoint does not
+	// look like success. slog.Default when nil.
+	Logger *slog.Logger
+	// Meters counts failed exports as MetricTraceExportFailures. No count
+	// is kept when nil.
+	Meters metric.MeterProvider
 }
 
 // NewTracing installs the W3C trace-context propagator, always, so a
@@ -73,8 +81,9 @@ func NewTracing(ctx context.Context, opts *TracingOptions) (*Tracing, error) {
 	if err != nil {
 		return nil, fmt.Errorf("observability: OTLP trace exporter: %w", err)
 	}
-	if opts.Wrap != nil {
-		exp = opts.Wrap(exp)
+	exp, err = watchExports(exp, opts.Logger, opts.Meters)
+	if err != nil {
+		return nil, err
 	}
 	// OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES, read by WithFromEnv,
 	// override the defaults given here.
@@ -96,4 +105,47 @@ func tracingConfigured() bool {
 		return false
 	}
 	return os.Getenv(envOTLPEndpoint) != "" || os.Getenv(envOTLPTracesEndpoint) != ""
+}
+
+// MetricTraceExportFailures counts span batches the exporter could not
+// send.
+const MetricTraceExportFailures = "lore_trace_export_failures_total"
+
+// watchedExporter logs the first failed export and counts every one.
+// The SDK's own error handler only reaches the global otel logger, which
+// lore does not configure, so without this a wrong endpoint is silent.
+type watchedExporter struct {
+	sdktrace.SpanExporter
+
+	log      *slog.Logger
+	failures metric.Int64Counter
+	logged   atomic.Bool
+}
+
+func watchExports(exp sdktrace.SpanExporter, log *slog.Logger, mp metric.MeterProvider) (sdktrace.SpanExporter, error) {
+	if log == nil {
+		log = slog.Default()
+	}
+	if mp == nil {
+		mp = metricnoop.NewMeterProvider()
+	}
+	failures, err := mp.Meter(MeterName).Int64Counter(MetricTraceExportFailures,
+		metric.WithDescription("Span batches the OTLP exporter could not send."))
+	if err != nil {
+		return nil, fmt.Errorf("observability: %s: %w", MetricTraceExportFailures, err)
+	}
+	return &watchedExporter{SpanExporter: exp, log: log, failures: failures}, nil
+}
+
+func (w *watchedExporter) ExportSpans(ctx context.Context, spans []sdktrace.ReadOnlySpan) error {
+	err := w.SpanExporter.ExportSpans(ctx, spans)
+	if err == nil {
+		return nil
+	}
+	w.failures.Add(context.WithoutCancel(ctx), 1)
+	if w.logged.CompareAndSwap(false, true) {
+		w.log.WarnContext(ctx, "trace export failed; later failures are only counted in "+MetricTraceExportFailures,
+			"spans", len(spans), FieldError, err)
+	}
+	return err
 }

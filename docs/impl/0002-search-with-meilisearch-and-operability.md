@@ -284,7 +284,7 @@ traces share field names, so they land together.
       OTLP over HTTP and configured only by the standard `OTEL_*` variables.
       With no endpoint set nothing is exported. The W3C propagator is always
       installed
-- [ ] Traces: log the first failed export, and count failures, so a wrong
+- [x] Traces: log the first failed export, and count failures, so a wrong
       endpoint does not look like success
 - [ ] Add a log handler that writes `trace_id` and `span_id` on every line
       logged inside a span
