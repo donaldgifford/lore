@@ -90,6 +90,22 @@ lore:
         name: ""
         # -- Its key
         key: token
+      # Log in to OpenBao as the api role's ServiceAccount (Kubernetes
+      # auth), in place of `tokenSecret` or `tokenFile`: no OpenBao token
+      # is kept in the cluster. RUNBOOK-0001 has the policy and role.
+      kubernetes:
+        # -- Log in through OpenBao's Kubernetes auth method
+        enabled: false
+        # -- The auth method's mount (default `kubernetes`)
+        mount: ""
+        # -- The OpenBao role to log in as. Required when enabled
+        role: ""
+        # -- The audience of the projected token: the one the OpenBao
+        # role is bound to
+        audience: openbao
+        # -- How long a projected token lives; the kubelet replaces it
+        # before then
+        expirationSeconds: 3600
       caSecret:
         # -- A Secret holding the CA bundle OpenBao's certificate is
         # checked against

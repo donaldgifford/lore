@@ -95,7 +95,15 @@ tokens {
     address    = {{ include "lore.hclValue" $t.transit.address }}
 {{- include "lore.hclAttrs" (list $t.transit (list "mount:mount") 4) }}
     key        = {{ include "lore.hclValue" $t.transit.key }}
+{{- if $t.transit.kubernetes.enabled }}
+    kubernetes {
+{{- include "lore.hclAttrs" (list $t.transit.kubernetes (list "mount:mount") 6) }}
+      role     = {{ include "lore.hclValue" $t.transit.kubernetes.role }}
+      jwt_file = {{ include "lore.hclValue" (printf "%s/token" (include "lore.openbaoJWTDir" $)) }}
+    }
+{{- else }}
     token_file = {{ include "lore.hclValue" (ternary (printf "%s/openbao/token" $dir) $t.transit.tokenFile (ne $t.transit.tokenSecret.name "")) }}
+{{- end }}
 {{- if $t.transit.caSecret.name }}
     ca_file    = {{ include "lore.hclValue" (printf "%s/openbao-ca/ca.crt" $dir) }}
 {{- end }}

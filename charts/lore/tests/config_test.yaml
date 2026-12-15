@@ -116,3 +116,18 @@ tests:
       - matchRegex:
           path: data["lore.hcl"]
           pattern: 'ca_file    = "/etc/lore/secrets/openbao-ca/ca.crt"'
+
+  - it: logs in to OpenBao as the api role's ServiceAccount, with no token file
+    set:
+      lore.tokens.transit.tokenSecret.name: ""
+      lore.tokens.transit.kubernetes:
+        enabled: true
+        mount: k8s/homelab
+        role: lore-api
+    asserts:
+      - matchRegex:
+          path: data["lore.hcl"]
+          pattern: 'kubernetes \{\s+mount = "k8s/homelab"\s+role     = "lore-api"\s+jwt_file = "/var/run/secrets/openbao/serviceaccount/token"\s+\}'
+      - notMatchRegex:
+          path: data["lore.hcl"]
+          pattern: token_file

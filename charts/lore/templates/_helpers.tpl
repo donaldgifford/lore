@@ -251,6 +251,12 @@ The secret volumes of a role: (list <root> <role>). Each volume holds
 the one key the role reads, so a role's pod cannot read another's
 secret.
 */}}
+{{/*
+Where the api role's projected ServiceAccount token for OpenBao is
+mounted: the default jwt_file of lore.hcl's kubernetes block.
+*/}}
+{{- define "lore.openbaoJWTDir" -}}/var/run/secrets/openbao/serviceaccount{{- end }}
+
 {{- define "lore.role.secretVolumes" -}}
 {{- $ := index . 0 -}}
 {{- $role := index . 1 -}}
@@ -295,6 +301,16 @@ secret.
     items:
       - key: {{ $t.transit.tokenSecret.key }}
         path: token
+{{- end }}
+{{- if $t.transit.kubernetes.enabled }}
+- name: openbao-serviceaccount
+  projected:
+    defaultMode: 0440
+    sources:
+      - serviceAccountToken:
+          audience: {{ $t.transit.kubernetes.audience }}
+          expirationSeconds: {{ int $t.transit.kubernetes.expirationSeconds }}
+          path: token
 {{- end }}
 {{- if $t.transit.caSecret.name }}
 - name: openbao-ca
@@ -365,6 +381,11 @@ The mounts for lore.role.secretVolumes: (list <root> <role>).
 {{- if $t.transit.tokenSecret.name }}
 - name: openbao-token
   mountPath: {{ $dir }}/openbao
+  readOnly: true
+{{- end }}
+{{- if $t.transit.kubernetes.enabled }}
+- name: openbao-serviceaccount
+  mountPath: {{ include "lore.openbaoJWTDir" $ }}
   readOnly: true
 {{- end }}
 {{- if $t.transit.caSecret.name }}
@@ -526,8 +547,15 @@ pod stuck in ContainerCreating, and a missing App is a crash loop.
 {{- if not $t.transit.key -}}
 {{- fail "lore.tokens.transit.key is required: the transit key that seals tokens" -}}
 {{- end -}}
-{{- if not (or $t.transit.tokenSecret.name $t.transit.tokenFile) -}}
-{{- fail "lore.tokens.transit needs tokenSecret.name or tokenFile: where the api role reads its OpenBao token" -}}
+{{- $k := $t.transit.kubernetes -}}
+{{- if and $k.enabled (or $t.transit.tokenSecret.name $t.transit.tokenFile) -}}
+{{- fail "lore.tokens.transit.kubernetes.enabled and a token (tokenSecret.name or tokenFile) are both set: the api role logs in, or reads a token, not both" -}}
+{{- end -}}
+{{- if and $k.enabled (not $k.role) -}}
+{{- fail "lore.tokens.transit.kubernetes.role is required: the OpenBao role the api role logs in as" -}}
+{{- end -}}
+{{- if not (or $k.enabled $t.transit.tokenSecret.name $t.transit.tokenFile) -}}
+{{- fail "lore.tokens.transit needs kubernetes.enabled, tokenSecret.name or tokenFile: how the api role gets its OpenBao token" -}}
 {{- end -}}
 {{- end -}}
 {{- range $role := list "ingest" "ui" -}}

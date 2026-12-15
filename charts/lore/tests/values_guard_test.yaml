@@ -62,7 +62,26 @@ tests:
       lore.tokens.transit.tokenSecret.name: ""
     asserts:
       - failedTemplate:
-          errorPattern: "needs tokenSecret.name or tokenFile"
+          errorPattern: "needs kubernetes.enabled, tokenSecret.name or tokenFile"
+
+  - it: fails when the OpenBao login and a token are both set
+    template: templates/config.yaml
+    set:
+      lore.tokens.transit.kubernetes:
+        enabled: true
+        role: lore-api
+    asserts:
+      - failedTemplate:
+          errorPattern: "kubernetes.enabled and a token"
+
+  - it: fails when the OpenBao login names no role
+    template: templates/config.yaml
+    set:
+      lore.tokens.transit.tokenSecret.name: ""
+      lore.tokens.transit.kubernetes.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "lore.tokens.transit.kubernetes.role is required"
 
   - it: fails when the UI has no origin
     template: templates/config.yaml
@@ -171,3 +190,4 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "lore.apps needs at least one GitHub App"
+

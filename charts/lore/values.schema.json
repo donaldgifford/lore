@@ -278,6 +278,29 @@
                       "minLength": 1
                     }
                   }
+                },
+                "kubernetes": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "mount": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "audience": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "expirationSeconds": {
+                      "type": "integer",
+                      "minimum": 600
+                    }
+                  }
                 }
               }
             },

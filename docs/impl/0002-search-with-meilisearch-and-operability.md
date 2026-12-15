@@ -405,7 +405,7 @@ ship on its own.
 - [x] Count logins and their failures beside the token metrics of Phase 3
 - [x] Chart: a separate ServiceAccount for `api`. The other roles keep the
       shared one
-- [ ] Chart: a projected token volume with an audience and an expiry, on the
+- [x] Chart: a projected token volume with an audience and an expiry, on the
       `api` pods only, and values for the mount, role and audience
 - [ ] Chart: `networkPolicy.ui.ingressFrom` and
       `networkPolicy.ingest.ingressFrom`, each defaulting to the shared

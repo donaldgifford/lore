@@ -1,0 +1,111 @@
+---
+suite: openbao kubernetes login
+# The projected ServiceAccount token OpenBao's Kubernetes auth reads is
+# on the api pods only.
+templates:
+  - templates/api.yaml
+  - templates/ingest.yaml
+  - templates/worker.yaml
+  - templates/ui.yaml
+  - templates/migrate-job.yaml
+values:
+  - values/minimal.yaml
+set:
+  lore.tokens.transit.tokenSecret.name: ""
+  lore.tokens.transit.kubernetes:
+    enabled: true
+    role: lore-api
+    audience: bao.example
+    expirationSeconds: 1800
+tests:
+  - it: projects a token with the audience and expiry into api
+    template: templates/api.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: openbao-serviceaccount
+            projected:
+              defaultMode: 0440
+              sources:
+                - serviceAccountToken:
+                    audience: bao.example
+                    expirationSeconds: 1800
+                    path: token
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: openbao-serviceaccount
+            mountPath: /var/run/secrets/openbao/serviceaccount
+            readOnly: true
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: openbao-token
+          any: true
+
+  - it: projects no token into ingest
+    template: templates/ingest.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: openbao-serviceaccount
+          any: true
+
+  - it: projects no token into worker
+    template: templates/worker.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: openbao-serviceaccount
+          any: true
+
+  - it: projects no token into ui
+    template: templates/ui.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: openbao-serviceaccount
+          any: true
+
+  - it: projects no token into migrate-job
+    template: templates/migrate-job.yaml
+    documentSelector:
+      path: kind
+      value: Job
+    asserts:
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: openbao-serviceaccount
+          any: true
+
+  - it: projects no token when the login is off
+    template: templates/api.yaml
+    set:
+      lore.tokens.transit.tokenSecret.name: lore-openbao
+      lore.tokens.transit.kubernetes.enabled: false
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: openbao-serviceaccount
+          any: true

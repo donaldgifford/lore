@@ -184,6 +184,11 @@ dashboard select on.
 | lore.tokens.transit.caSecret.key | string | `"ca.crt"` | Its key |
 | lore.tokens.transit.caSecret.name | string | `""` | A Secret holding the CA bundle OpenBao's certificate is checked against |
 | lore.tokens.transit.key | string | `""` | The transit key |
+| lore.tokens.transit.kubernetes.audience | string | `"openbao"` | The audience of the projected token: the one the OpenBao role is bound to |
+| lore.tokens.transit.kubernetes.enabled | bool | `false` | Log in through OpenBao's Kubernetes auth method |
+| lore.tokens.transit.kubernetes.expirationSeconds | int | `3600` | How long a projected token lives; the kubelet replaces it before then |
+| lore.tokens.transit.kubernetes.mount | string | `""` | The auth method's mount (default `kubernetes`) |
+| lore.tokens.transit.kubernetes.role | string | `""` | The OpenBao role to log in as. Required when enabled |
 | lore.tokens.transit.mount | string | `""` | The transit mount (default `transit`) |
 | lore.tokens.transit.tokenFile | string | `""` | Where the api role reads its OpenBao token, when `tokenSecret` is not used: a file something else puts there (see `api.extraVolumes`) |
 | lore.tokens.transit.tokenSecret.key | string | `"token"` | Its key |
