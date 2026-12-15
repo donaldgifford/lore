@@ -771,33 +771,33 @@ One operation that turns what a person types into hits they may see.
       expected
 - [x] `acme/api#418`, `#418` and a GitHub URL of an issue or a pull request
       are looked up in Postgres and come first
-- [ ] `search` in `api/openapi.yaml`: `q`, `in` (`threads` or `comments`),
+- [x] `search` in `api/openapi.yaml`: `q`, `in` (`threads` or `comments`),
       `sort` (relevance, updated or created) and `page_token`. It returns
       the hits of one kind, facet counts, how the query was read, and the
       totals of both kinds, from one multi-search request
-- [ ] A thread hit carries the fields of an inbox row, so that one component
+- [x] A thread hit carries the fields of an inbox row, so that one component
       draws both. A comment hit carries its thread's title, number and
       state, and its own author, time and id. Snippets are segments that are
       marked or not
-- [ ] Every call takes the person's `RepoSet`. No repositories means no
+- [x] Every call takes the person's `RepoSet`. No repositories means no
       results without asking Meilisearch
-- [ ] Re-read the hits from Postgres with the `RepoSet`, and drop the ones
+- [x] Re-read the hits from Postgres with the `RepoSet`, and drop the ones
       that are not there
-- [ ] Facets: issue or pull request, state, people or bots, author, label
+- [x] Facets: issue or pull request, state, people or bots, author, label
       and repository. Repository ids become names only for repositories in
       the `RepoSet`
-- [ ] Return `search_unavailable` (503) when Meilisearch does not answer in
+- [x] Return `search_unavailable` (503) when Meilisearch does not answer in
       two seconds, and `search_disabled` when there is no `search` block.
       `getMeta` says whether search is on
-- [ ] Cap the query at 512 bytes, and limit each person to a few searches at
+- [x] Cap the query at 512 bytes, and limit each person to a few searches at
       a time
-- [ ] Add `search` to the visibility harness against real Meilisearch, for
+- [x] Add `search` to the visibility harness against real Meilisearch, for
       both kinds: text that exists only in the private repository's threads
       and comments, its name in `repo:`, its labels and paths, both totals
       and every facet
-- [ ] Metrics and spans for search: duration, outcome and Meilisearch's own
+- [x] Metrics and spans for search: duration, outcome and Meilisearch's own
       time, without the query text
-- [ ] Tests: the parser as a table test with a fuzz target, and paging,
+- [x] Tests: the parser as a table test with a fuzz target, and paging,
       sorting and facets in the integration suite
 
 <!--docz:tasks:end-->

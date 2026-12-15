@@ -52,7 +52,7 @@ func reason(view store.InboxView, r *store.InboxRecord, now time.Time) string {
 func changedSince(r *store.InboxRecord) string {
 	yours := "your review"
 	switch r.What {
-	case "APPROVED":
+	case gitHubApproved:
 		yours = "your approval"
 	case decisionChangesRequested:
 		yours = "you requested changes"

@@ -44,7 +44,10 @@ type Options struct {
 	// Threads answers the thread page's operations. Without it they are
 	// unavailable.
 	Threads Threads
-	Logger  *slog.Logger
+	// Search answers search. Without it, or with it disabled, search is
+	// search_disabled and getMeta says search is off.
+	Search Searcher
+	Logger *slog.Logger
 }
 
 // Server implements the generated strict server interface.
@@ -54,6 +57,7 @@ type Server struct {
 	inbox   Inbox
 	review  Review
 	threads Threads
+	search  Searcher
 	log     *slog.Logger
 }
 
@@ -66,7 +70,8 @@ func NewServer(opts *Options) *Server {
 		log = slog.Default()
 	}
 	return &Server{
-		build: opts.Build, auth: opts.Auth, inbox: opts.Inbox, review: opts.Review, threads: opts.Threads, log: log,
+		build: opts.Build, auth: opts.Auth, inbox: opts.Inbox, review: opts.Review, threads: opts.Threads,
+		search: opts.Search, log: log,
 	}
 }
 
@@ -104,5 +109,8 @@ func (s *Server) Handler() http.Handler {
 
 // GetMeta implements getMeta.
 func (s *Server) GetMeta(context.Context, gen.GetMetaRequestObject) (gen.GetMetaResponseObject, error) {
-	return gen.GetMeta200JSONResponse{Version: s.build.Version, Commit: s.build.Commit, BuiltAt: s.build.Date}, nil
+	return gen.GetMeta200JSONResponse{
+		Version: s.build.Version, Commit: s.build.Commit, BuiltAt: s.build.Date,
+		Search: s.search != nil && s.search.Enabled(),
+	}, nil
 }

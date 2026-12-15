@@ -27,6 +27,9 @@ const (
 	MetricIndexDiffs      = "lore_index_verify_differences"
 	MetricIndexUnexpected = "lore_index_unexpected_total"
 
+	MetricSearches     = "lore_search_seconds"
+	MetricSearchEngine = "lore_search_engine_seconds"
+
 	MetricVisibilityLookups   = "lore_visibility_lookups_total"
 	MetricVisibilityRefreshes = "lore_visibility_refreshes_total"
 	MetricVisibilityRefresh   = "lore_visibility_refresh_seconds"
@@ -73,6 +76,9 @@ type Metrics struct {
 	indexRebuilt    metric.Float64Gauge
 	indexDiffs      metric.Int64Gauge
 	indexUnexpected metric.Int64Counter
+
+	searches     metric.Float64Histogram
+	searchEngine metric.Float64Histogram
 }
 
 // NewMetrics creates the instruments on mp.
@@ -107,6 +113,16 @@ func NewMetrics(mp metric.MeterProvider) (*Metrics, error) {
 	}
 	if err := m.index(); err != nil {
 		return nil, fmt.Errorf("observability: index metrics: %w", err)
+	}
+	if m.searches, err = m.meter.Float64Histogram(MetricSearches,
+		metric.WithDescription("Seconds a search took in the api, by kind (threads, comments) and outcome. The query is never recorded."),
+		metric.WithUnit("s"), metric.WithExplicitBucketBoundaries(applyBuckets...)); err != nil {
+		return nil, fmt.Errorf("observability: %s: %w", MetricSearches, err)
+	}
+	if m.searchEngine, err = m.meter.Float64Histogram(MetricSearchEngine,
+		metric.WithDescription("Meilisearch's own time for a search, by kind (threads, comments)."),
+		metric.WithUnit("s"), metric.WithExplicitBucketBoundaries(applyBuckets...)); err != nil {
+		return nil, fmt.Errorf("observability: %s: %w", MetricSearchEngine, err)
 	}
 	return m, nil
 }
@@ -237,6 +253,17 @@ func (m *Metrics) VisibilityRefresh(mode, outcome string, d time.Duration) {
 func (m *Metrics) Action(action, outcome string) {
 	m.actions.Add(context.Background(), 1, metric.WithAttributes(
 		attribute.String("action", action), attribute.String("outcome", outcome)))
+}
+
+// Searched records one search: which list, how it ended, how long it
+// took in all and how long Meilisearch took (zero when it was not
+// asked).
+func (m *Metrics) Searched(in, outcome string, took, engine time.Duration) {
+	ctx := context.Background()
+	m.searches.Record(ctx, took.Seconds(), metric.WithAttributes(attribute.String("kind", in), attribute.String("outcome", outcome)))
+	if engine > 0 {
+		m.searchEngine.Record(ctx, engine.Seconds(), metric.WithAttributes(attribute.String("kind", in)))
+	}
 }
 
 // SecondaryPause counts one wait for GitHub's secondary rate limit.

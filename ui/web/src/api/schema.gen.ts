@@ -317,12 +317,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search issues, pull requests and comments.
+         * @description One page of one list, threads (issues and pull requests) or
+         *     comments (comments, reviews and review comments), with the
+         *     facets of that list, the totals of both, and how the query was
+         *     read. Only what the caller can see on GitHub is searched, and
+         *     every hit is read again from the store before it is returned.
+         *
+         *     Words are text; double quotes make a phrase. These prefixes
+         *     filter, and a leading `-` negates any of them:
+         *
+         *     - `org:acme`, `repo:acme/api` or `repo:api`. Repeated, they
+         *       widen: `repo:api repo:web` is either.
+         *     - `author:login` is who opened the thread, and `commenter:login`
+         *       who wrote the comment, so `commenter:` finds only comments.
+         *       Repeated, both widen. `@me` is the caller.
+         *     - `assignee:login`, `label:name` and `path:dir/or/file`. Repeated,
+         *       they narrow: `label:bug label:api` is both.
+         *     - `is:pr`, `is:issue`, `is:open`, `is:closed`, `is:merged`,
+         *       `is:draft` and `is:bot` (opened by a bot).
+         *     - `review:approved`, `changes_requested`, `required` or `none`,
+         *       and `checks:passing`, `failing`, `pending` or `none`.
+         *     - `before:YYYY-MM-DD` and `after:YYYY-MM-DD`, on when the thread
+         *       or comment was made.
+         *
+         *     Any other `word:` is text, so a pasted error message still
+         *     searches; a known prefix with a value it cannot take is a 400
+         *     saying what it takes. `acme/api#418`, `#418` and a GitHub URL of
+         *     an issue or a pull request name a thread outright: it comes first.
+         *
+         *     A repository the caller cannot see and one that does not exist
+         *     give the same answer. Without a `search` block in lore.hcl this is
+         *     `search_disabled` (getMeta says whether search is on); when the
+         *     index does not answer within two seconds it is
+         *     `search_unavailable`.
+         */
+        get: operations["search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** @description The running build. */
+        /** @description The running build, and what it serves. */
         Meta: {
+            /** @description Whether search is on (lore.hcl has a search block). */
+            search: boolean;
             /**
              * @description The release tag, or "dev".
              * @example v0.1.0
@@ -704,7 +758,8 @@ export interface components {
             /**
              * @description A stable machine-readable code. Open enum: bad_request,
              *     unauthenticated, forbidden, not_found, conflict, head_moved,
-             *     github_refused, rate_limited, unavailable, internal.
+             *     github_refused, rate_limited, unavailable, internal,
+             *     search_disabled, search_unavailable.
              * @example not_found
              */
             code: string;
@@ -715,6 +770,110 @@ export interface components {
             head_sha?: string;
             /** @description With head_moved, what changed since the commit the caller was shown, on GitHub. */
             changes_url?: string;
+        };
+        /** @description One page of one list, its facets, and the totals of both lists. */
+        SearchResult: {
+            query: components["schemas"]["SearchQuery"];
+            /** @enum {string} */
+            in: "threads" | "comments";
+            /** @description The page, when in is threads. */
+            threads?: components["schemas"]["ThreadHit"][];
+            /** @description The page, when in is comments. */
+            comments?: components["schemas"]["CommentHit"][];
+            threads_total: number;
+            comments_total: number;
+            facets: components["schemas"]["SearchFacets"];
+            /** @description Present when there is more. */
+            next_page_token?: string;
+        };
+        /** @description How the query was read. */
+        SearchQuery: {
+            /** @description The words searched for, phrases quoted. */
+            text: string;
+            filters: components["schemas"]["SearchFilter"][];
+            /** @description The threads named outright. */
+            refs: components["schemas"]["SearchRef"][];
+        };
+        SearchFilter: {
+            /** @example label */
+            prefix: string;
+            /** @description The value as it was applied, @me as the caller's login. */
+            value: string;
+            negated: boolean;
+        };
+        SearchRef: {
+            owner?: string;
+            name?: string;
+            number: number;
+        };
+        /** @description A piece of a snippet, marked when it matched. */
+        Segment: {
+            text: string;
+            mark: boolean;
+        };
+        /** @description An issue or a pull request a search found, with an inbox row's fields, so that one component draws both. A pull request's fields are zero on an issue. */
+        ThreadHit: {
+            repository: components["schemas"]["RepositoryRef"];
+            number: number;
+            /** @enum {string} */
+            kind: "pull" | "issue";
+            title: string;
+            author: components["schemas"]["Actor"];
+            /** @enum {string} */
+            state: "open" | "closed" | "merged";
+            draft: boolean;
+            /** @enum {string} */
+            checks: "passing" | "failing" | "pending" | "none";
+            /** @enum {string} */
+            review_decision: "approved" | "changes_requested" | "review_required" | "none";
+            labels: components["schemas"]["Label"][];
+            additions: number;
+            deletions: number;
+            changed_files: number;
+            head_sha: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            last_activity_at: string;
+            /** @description The title, with what matched marked. */
+            title_segments: components["schemas"]["Segment"][];
+            /** @description The part of the body that matched, marked; empty when none did. */
+            snippet: components["schemas"]["Segment"][];
+            /** @description True for a thread the query named outright. */
+            named: boolean;
+        };
+        /** @description A comment, review or review comment a search found, with its thread's title, number and state. */
+        CommentHit: {
+            /** @description The entry's id, as the thread page names it (comment-123). */
+            id: string;
+            repository: components["schemas"]["RepositoryRef"];
+            number: number;
+            thread_title: string;
+            /** @enum {string} */
+            thread_state: "open" | "closed" | "merged";
+            /** @enum {string} */
+            thread_kind: "pull" | "issue";
+            author: components["schemas"]["Actor"];
+            /** Format: date-time */
+            created_at: string;
+            snippet: components["schemas"]["Segment"][];
+        };
+        /** @description Counts among all the hits of the list paged through. bot counts what people opened (false) and what bots did (true). */
+        SearchFacets: {
+            kind: components["schemas"]["FacetCount"][];
+            state: components["schemas"]["FacetCount"][];
+            bot: components["schemas"]["FacetCount"][];
+            author: components["schemas"]["FacetCount"][];
+            label: components["schemas"]["FacetCount"][];
+            repository: components["schemas"]["RepositoryFacet"][];
+        };
+        FacetCount: {
+            value: string;
+            count: number;
+        };
+        RepositoryFacet: {
+            repository: components["schemas"]["RepositoryRef"];
+            count: number;
         };
     };
     responses: {
@@ -1229,6 +1388,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EntryPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    search: {
+        parameters: {
+            query: {
+                /** @description What the caller typed, at most 512 bytes. */
+                q: string;
+                /** @description Which list to page through. */
+                in?: "threads" | "comments";
+                /** @description The order. updated and created are newest first, and a total order across pages; comments have no updated time, so both order comments by when they were made. */
+                sort?: "relevance" | "updated" | "created";
+                /** @description The next_page_token of the page before. Opaque. */
+                page_token?: components["parameters"]["PageToken"];
+                /** @description The most hits to answer with. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of hits. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResult"];
                 };
             };
             default: components["responses"]["Error"];

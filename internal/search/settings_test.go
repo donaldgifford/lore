@@ -76,7 +76,7 @@ func TestVersion(t *testing.T) {
 	}
 	sum := sha256.Sum256(raw)
 	got := hex.EncodeToString(sum[:8])
-	const version, fingerprint = 1, "a435234ad955f7fc"
+	const version, fingerprint = 2, "6313da62d53fca2d"
 	if Version != version || got != fingerprint {
 		t.Errorf("Version %d, fingerprint %s; the settings or documents changed: raise Version past %d, then set version and fingerprint here",
 			Version, got, version)

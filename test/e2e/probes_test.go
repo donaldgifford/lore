@@ -111,6 +111,25 @@ var probes = map[string][]probe{
 	// write to the public pull request would be a new review each time.
 	"SubmitReview": {{method: http.MethodPost, path: canaryPull + "/reviews", body: reviewBody, status: http.StatusNotFound}},
 	"Comment":      {{method: http.MethodPost, path: canaryPull + "/conversation", body: `{"body":"hello"}`, status: http.StatusNotFound}},
+	// Search, for both kinds: the canary's text, its name in repo:, its
+	// labels and paths, and its number. Every answer holds both totals
+	// and every facet.
+	"Search": {
+		{method: http.MethodGet, path: "/search?q=canarytext"},
+		{method: http.MethodGet, path: "/search?q=canarytext&in=comments"},
+		{method: http.MethodGet, path: "/search?q=public"},
+		{method: http.MethodGet, path: "/search?q=public&in=comments&sort=created"},
+		{method: http.MethodGet, path: "/search?q=change&sort=updated"},
+		{method: http.MethodGet, path: "/search?q=repo:acme/" + canaryRepo},
+		{method: http.MethodGet, path: "/search?q=repo:" + canaryRepo + "&in=comments"},
+		{method: http.MethodGet, path: "/search?q=org:acme+is:pr"},
+		{method: http.MethodGet, path: "/search?q=label:canarytext-label"},
+		{method: http.MethodGet, path: "/search?q=label:canarytext-label&in=comments"},
+		{method: http.MethodGet, path: "/search?q=path:canarytext"},
+		{method: http.MethodGet, path: "/search?q=path:canarytext&in=comments"},
+		{method: http.MethodGet, path: "/search?q=%231"},
+		{method: http.MethodGet, path: "/search?q=acme/" + canaryRepo + "%231"},
+	},
 }
 
 // canaryRepo is the name of the private repository the harness seeds.

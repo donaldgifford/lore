@@ -85,7 +85,7 @@ func TestEntryDoc(t *testing.T) {
 		ID: "review_comment-9001", RepoID: 7, Number: 42, EntryKind: "review_comment", Commenter: "al",
 		Body: "Why retry here?", CreatedAt: closed.Unix(),
 		Title: "Retry the webhook", Kind: "pull", State: "merged", Labels: []string{"bug", "deps"},
-		Author: "renovate[bot]", Assignees: []string{"al", "bo"},
+		Author: "renovate[bot]", AuthorIsBot: true, Assignees: []string{"al", "bo"},
 		Paths:          []string{"go.mod", "internal/ingest/doc.go", "internal/ingest/handler.go"},
 		Dirs:           []string{"internal", "internal/ingest"},
 		ReviewDecision: "APPROVED", Checks: "success",

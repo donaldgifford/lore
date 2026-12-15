@@ -170,8 +170,10 @@ type EntryDocument struct {
 	Title          string   `json:"title"`
 	Kind           string   `json:"kind"`
 	State          string   `json:"state"`
+	IsDraft        bool     `json:"is_draft"`
 	Labels         []string `json:"labels"`
 	Author         string   `json:"author"`
+	AuthorIsBot    bool     `json:"author_is_bot"`
 	Assignees      []string `json:"assignees"`
 	Paths          []string `json:"paths"`
 	Dirs           []string `json:"dirs"`
@@ -202,8 +204,10 @@ func EntryDoc(t *Thread, e *Entry) EntryDocument {
 		Title:          t.Title,
 		Kind:           t.Kind,
 		State:          t.State,
+		IsDraft:        t.Draft,
 		Labels:         sorted(t.Labels),
 		Author:         t.Author,
+		AuthorIsBot:    t.AuthorIsBot,
 		Assignees:      sorted(t.Assignees),
 		Paths:          paths,
 		Dirs:           Dirs(t.Paths),

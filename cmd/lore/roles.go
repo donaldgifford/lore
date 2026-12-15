@@ -47,6 +47,14 @@ func runAPI(args []string, stdout, stderr io.Writer) int {
 			return err
 		}
 		reader := store.NewReader(r.store)
+		searchOpts := &service.SearchOptions{Reader: reader, Metrics: metrics}
+		if r.cfg.Search.Enabled() {
+			sc, err := r.searchClient(r.cfg.Search.SearchKeyFile)
+			if err != nil {
+				return err
+			}
+			searchOpts.Engine = sc
+		}
 		srv := api.NewServer(&api.Options{
 			Build: api.Build{Version: version, Commit: commit, Date: date},
 			Auth:  signIn.auth,
@@ -67,6 +75,7 @@ func runAPI(args []string, stdout, stderr io.Writer) int {
 					Metrics: metrics,
 				},
 			}),
+			Search: service.NewSearch(searchOpts),
 			Logger: r.log,
 		})
 		mux.Handle(api.BasePath+"/", srv.Handler())

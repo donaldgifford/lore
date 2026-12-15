@@ -7,7 +7,7 @@ import "github.com/meilisearch/meilisearch-go"
 // a setting or how a document is built, and raise it: Phase 8 rebuilds
 // an index whose version is older than this one, since a document
 // written by an older build may lack what a newer search filters on.
-const Version = 1
+const Version = 2
 
 // The two indexes.
 const (
@@ -95,7 +95,9 @@ func threadsSettings() *meilisearch.Settings {
 			attrAssignees, attrReviewDecision, attrChecks, attrPaths, attrDirs, "jira_keys",
 			attrCreatedAt, "updated_at", "closed_at",
 		},
-		SortableAttributes: []string{attrCreatedAt, "updated_at", "closed_at"},
+		// id last: the tie-break that makes a requested sort a total
+		// order across pages.
+		SortableAttributes: []string{attrCreatedAt, "updated_at", "closed_at", primaryKey},
 		RankingRules:       rankingRules,
 		TypoTolerance:      typoTolerance,
 		Faceting:           &meilisearch.Faceting{MaxValuesPerFacet: maxValuesPerFacet},
@@ -107,9 +109,10 @@ func entriesSettings() *meilisearch.Settings {
 		SearchableAttributes: []string{attrBody},
 		FilterableAttributes: []string{
 			attrRepoID, attrNumber, "entry_kind", "commenter", attrCreatedAt,
-			attrKind, attrState, attrLabels, attrAuthor, attrAssignees, attrPaths, attrDirs, attrReviewDecision, attrChecks,
+			attrKind, attrState, "is_draft", attrLabels, attrAuthor, "author_is_bot", attrAssignees, attrPaths, attrDirs,
+			attrReviewDecision, attrChecks,
 		},
-		SortableAttributes: []string{attrCreatedAt},
+		SortableAttributes: []string{attrCreatedAt, primaryKey},
 		RankingRules:       rankingRules,
 		TypoTolerance:      typoTolerance,
 		Faceting:           &meilisearch.Faceting{MaxValuesPerFacet: maxValuesPerFacet},

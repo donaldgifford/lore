@@ -39,6 +39,8 @@ tags:
     description: What the caller does on GitHub through lore, each with their own token.
   - name: threads
     description: Any issue or pull request and its conversation, read only.
+  - name: search
+    description: Issues, pull requests and comments that match what the caller typed.
 paths:
   /meta:
     get:
@@ -430,6 +432,88 @@ paths:
                 $ref: "#/components/schemas/EntryPage"
         default:
           $ref: "#/components/responses/Error"
+  /search:
+    get:
+      operationId: search
+      summary: Search issues, pull requests and comments.
+      description: |
+        One page of one list, threads (issues and pull requests) or
+        comments (comments, reviews and review comments), with the
+        facets of that list, the totals of both, and how the query was
+        read. Only what the caller can see on GitHub is searched, and
+        every hit is read again from the store before it is returned.
+
+        Words are text; double quotes make a phrase. These prefixes
+        filter, and a leading `-` negates any of them:
+
+        - `org:acme`, `repo:acme/api` or `repo:api`. Repeated, they
+          widen: `repo:api repo:web` is either.
+        - `author:login` is who opened the thread, and `commenter:login`
+          who wrote the comment, so `commenter:` finds only comments.
+          Repeated, both widen. `@me` is the caller.
+        - `assignee:login`, `label:name` and `path:dir/or/file`. Repeated,
+          they narrow: `label:bug label:api` is both.
+        - `is:pr`, `is:issue`, `is:open`, `is:closed`, `is:merged`,
+          `is:draft` and `is:bot` (opened by a bot).
+        - `review:approved`, `changes_requested`, `required` or `none`,
+          and `checks:passing`, `failing`, `pending` or `none`.
+        - `before:YYYY-MM-DD` and `after:YYYY-MM-DD`, on when the thread
+          or comment was made.
+
+        Any other `word:` is text, so a pasted error message still
+        searches; a known prefix with a value it cannot take is a 400
+        saying what it takes. `acme/api#418`, `#418` and a GitHub URL of
+        an issue or a pull request name a thread outright: it comes first.
+
+        A repository the caller cannot see and one that does not exist
+        give the same answer. Without a `search` block in lore.hcl this is
+        `search_disabled` (getMeta says whether search is on); when the
+        index does not answer within two seconds it is
+        `search_unavailable`.
+      tags: [search]
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: What the caller typed, at most 512 bytes.
+          schema:
+            type: string
+            maxLength: 512
+        - name: in
+          in: query
+          description: Which list to page through.
+          schema:
+            type: string
+            enum: [threads, comments]
+            default: threads
+        - name: sort
+          in: query
+          description: >-
+            The order. updated and created are newest first, and a total
+            order across pages; comments have no updated time, so both
+            order comments by when they were made.
+          schema:
+            type: string
+            enum: [relevance, updated, created]
+            default: relevance
+        - $ref: "#/components/parameters/PageToken"
+        - name: limit
+          in: query
+          description: The most hits to answer with.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: One page of hits.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResult"
+        default:
+          $ref: "#/components/responses/Error"
 components:
   parameters:
     OwnerPath:
@@ -515,10 +599,13 @@ components:
             $ref: "#/components/schemas/Problem"
   schemas:
     Meta:
-      description: The running build.
+      description: The running build, and what it serves.
       type: object
-      required: [version, commit, built_at]
+      required: [version, commit, built_at, search]
       properties:
+        search:
+          type: boolean
+          description: Whether search is on (lore.hcl has a search block).
         version:
           type: string
           description: The release tag, or "dev".
@@ -1215,7 +1302,8 @@ components:
           description: |
             A stable machine-readable code. Open enum: bad_request,
             unauthenticated, forbidden, not_found, conflict, head_moved,
-            github_refused, rate_limited, unavailable, internal.
+            github_refused, rate_limited, unavailable, internal,
+            search_disabled, search_unavailable.
           examples: [not_found]
         detail:
           type: string
@@ -1228,3 +1316,236 @@ components:
         changes_url:
           type: string
           description: With head_moved, what changed since the commit the caller was shown, on GitHub.
+    SearchResult:
+      description: One page of one list, its facets, and the totals of both lists.
+      type: object
+      required: [query, in, threads_total, comments_total, facets]
+      properties:
+        query:
+          $ref: "#/components/schemas/SearchQuery"
+        in:
+          type: string
+          enum: [threads, comments]
+        threads:
+          type: array
+          description: The page, when in is threads.
+          items:
+            $ref: "#/components/schemas/ThreadHit"
+        comments:
+          type: array
+          description: The page, when in is comments.
+          items:
+            $ref: "#/components/schemas/CommentHit"
+        threads_total:
+          type: integer
+        comments_total:
+          type: integer
+        facets:
+          $ref: "#/components/schemas/SearchFacets"
+        next_page_token:
+          type: string
+          description: Present when there is more.
+    SearchQuery:
+      description: How the query was read.
+      type: object
+      required: [text, filters, refs]
+      properties:
+        text:
+          type: string
+          description: The words searched for, phrases quoted.
+        filters:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchFilter"
+        refs:
+          type: array
+          description: The threads named outright.
+          items:
+            $ref: "#/components/schemas/SearchRef"
+    SearchFilter:
+      type: object
+      required: [prefix, value, negated]
+      properties:
+        prefix:
+          type: string
+          examples: [label]
+        value:
+          type: string
+          description: The value as it was applied, @me as the caller's login.
+        negated:
+          type: boolean
+    SearchRef:
+      type: object
+      required: [number]
+      properties:
+        owner:
+          type: string
+        name:
+          type: string
+        number:
+          type: integer
+    Segment:
+      description: A piece of a snippet, marked when it matched.
+      type: object
+      required: [text, mark]
+      properties:
+        text:
+          type: string
+        mark:
+          type: boolean
+    ThreadHit:
+      description: >-
+        An issue or a pull request a search found, with an inbox row's
+        fields, so that one component draws both. A pull request's fields
+        are zero on an issue.
+      type: object
+      required:
+        - repository
+        - number
+        - kind
+        - title
+        - author
+        - state
+        - draft
+        - checks
+        - review_decision
+        - labels
+        - additions
+        - deletions
+        - changed_files
+        - head_sha
+        - created_at
+        - last_activity_at
+        - title_segments
+        - snippet
+        - named
+      properties:
+        repository:
+          $ref: "#/components/schemas/RepositoryRef"
+        number:
+          type: integer
+        kind:
+          type: string
+          enum: [pull, issue]
+        title:
+          type: string
+        author:
+          $ref: "#/components/schemas/Actor"
+        state:
+          type: string
+          enum: [open, closed, merged]
+        draft:
+          type: boolean
+        checks:
+          type: string
+          enum: [passing, failing, pending, none]
+        review_decision:
+          type: string
+          enum: [approved, changes_requested, review_required, none]
+        labels:
+          type: array
+          items:
+            $ref: "#/components/schemas/Label"
+        additions:
+          type: integer
+        deletions:
+          type: integer
+        changed_files:
+          type: integer
+        head_sha:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        last_activity_at:
+          type: string
+          format: date-time
+        title_segments:
+          type: array
+          description: The title, with what matched marked.
+          items:
+            $ref: "#/components/schemas/Segment"
+        snippet:
+          type: array
+          description: The part of the body that matched, marked; empty when none did.
+          items:
+            $ref: "#/components/schemas/Segment"
+        named:
+          type: boolean
+          description: True for a thread the query named outright.
+    CommentHit:
+      description: A comment, review or review comment a search found, with its thread's title, number and state.
+      type: object
+      required: [id, repository, number, thread_title, thread_state, thread_kind, author, created_at, snippet]
+      properties:
+        id:
+          type: string
+          description: The entry's id, as the thread page names it (comment-123).
+        repository:
+          $ref: "#/components/schemas/RepositoryRef"
+        number:
+          type: integer
+        thread_title:
+          type: string
+        thread_state:
+          type: string
+          enum: [open, closed, merged]
+        thread_kind:
+          type: string
+          enum: [pull, issue]
+        author:
+          $ref: "#/components/schemas/Actor"
+        created_at:
+          type: string
+          format: date-time
+        snippet:
+          type: array
+          items:
+            $ref: "#/components/schemas/Segment"
+    SearchFacets:
+      description: >-
+        Counts among all the hits of the list paged through. bot counts
+        what people opened (false) and what bots did (true).
+      type: object
+      required: [kind, state, bot, author, label, repository]
+      properties:
+        kind:
+          type: array
+          items:
+            $ref: "#/components/schemas/FacetCount"
+        state:
+          type: array
+          items:
+            $ref: "#/components/schemas/FacetCount"
+        bot:
+          type: array
+          items:
+            $ref: "#/components/schemas/FacetCount"
+        author:
+          type: array
+          items:
+            $ref: "#/components/schemas/FacetCount"
+        label:
+          type: array
+          items:
+            $ref: "#/components/schemas/FacetCount"
+        repository:
+          type: array
+          items:
+            $ref: "#/components/schemas/RepositoryFacet"
+    FacetCount:
+      type: object
+      required: [value, count]
+      properties:
+        value:
+          type: string
+        count:
+          type: integer
+    RepositoryFacet:
+      type: object
+      required: [repository, count]
+      properties:
+        repository:
+          $ref: "#/components/schemas/RepositoryRef"
+        count:
+          type: integer

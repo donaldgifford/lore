@@ -91,7 +91,8 @@ func TestEnsureIsIdempotent(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !slices.Equal(s.SearchableAttributes, first[ix.UID].SearchableAttributes) || !slices.Equal(s.FilterableAttributes, first[ix.UID].FilterableAttributes) {
+		if !slices.Equal(s.SearchableAttributes, first[ix.UID].SearchableAttributes) ||
+			!slices.Equal(s.FilterableAttributes, first[ix.UID].FilterableAttributes) {
 			t.Errorf("the second Ensure changed %s's settings", ix.UID)
 		}
 	}

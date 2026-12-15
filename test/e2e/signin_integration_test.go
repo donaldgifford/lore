@@ -316,7 +316,10 @@ func TestNothingLeaks(t *testing.T) {
 	if !strings.Contains(string(narrowed.body), "canarytext") {
 		t.Fatalf("alice's view of the canary does not show it: %s", narrowed.body)
 	}
-	for _, path := range []string{canaryPull, canaryPull + "/diff", canaryPull + "/comments", canaryThread, canaryThread + "/entries"} {
+	for _, path := range []string{
+		canaryPull, canaryPull + "/diff", canaryPull + "/comments", canaryThread, canaryThread + "/entries",
+		"/search?q=canarytext", "/search?q=canarytext&in=comments", "/search?q=path:canarytext", "/search?q=label:canarytext-label",
+	} {
 		a := s.call(http.MethodGet, path, insider, nil)
 		if a.status != http.StatusOK || !strings.Contains(string(a.body), "canarytext") {
 			t.Fatalf("alice's GET %s = %d %s, want 200 showing the canary", path, a.status, a.body)
@@ -327,8 +330,35 @@ func TestNothingLeaks(t *testing.T) {
 		if !bytes.Equal(body, before[call]) {
 			t.Errorf("%s changed when a private repository appeared:\n before %s\n after  %s", call, before[call], body)
 		}
-		if hit, found := containsAny(string(body), []string{vault.Name, "4444444", "canarytext"}); found {
+		if hit, found := containsAny(string(body), []string{vault.Name, "4444444", "canarytext"}); found && !strings.Contains(call, "/search") {
 			t.Errorf("%s mentions %q", call, hit)
+		}
+	}
+
+	// A search echoes how it read the query, so the name it was asked
+	// for is in its answer: past that, a repository the outsider cannot
+	// see and one that does not exist answer alike, and no search
+	// answer holds the canary's text beyond the query's own words.
+	hidden := s.call(http.MethodGet, "/search?q=repo:acme/"+canaryRepo, outsider, nil)
+	missing := s.call(http.MethodGet, "/search?q=repo:acme/no-such-repo", outsider, nil)
+	if hidden.status != http.StatusOK || !bytes.Equal(bytes.ReplaceAll(hidden.body, []byte(canaryRepo), []byte("no-such-repo")), missing.body) {
+		t.Errorf("repo: of a hidden and of a missing repository differ:\n hidden  %s\n missing %s", hidden.body, missing.body)
+	}
+	for call, body := range ask(outsider) {
+		if !strings.Contains(call, "/search") {
+			continue
+		}
+		var res gen.SearchResult
+		if err := json.Unmarshal(body, &res); err != nil {
+			t.Fatalf("%s: %v", call, err)
+		}
+		res.Query = gen.SearchQuery{}
+		raw, err := json.Marshal(res)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hit, found := containsAny(string(raw), []string{vault.Name, "4444444", "canarytext"}); found {
+			t.Errorf("%s mentions %q beyond the query", call, hit)
 		}
 	}
 }

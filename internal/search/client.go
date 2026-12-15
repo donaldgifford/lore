@@ -2,6 +2,7 @@ package search
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -189,4 +190,90 @@ func (c *Client) Stored(ctx context.Context, uid string) ([]Stored, error) {
 			return out, nil
 		}
 	}
+}
+
+// Query is one search of a multi-search: an index, the text, a filter
+// (Filter's helpers build it), and what to bring back.
+type Query struct {
+	Index string
+	Text  string
+	// Filter is Meilisearch's filter syntax; empty does not filter.
+	Filter string
+	// Sort is attribute:direction pairs; empty sorts by relevance.
+	Sort []string
+	// Page is 1-based, PerPage the hits on it; PerPage 0 counts only.
+	Page, PerPage int
+	// Facets are the attributes to count the values of.
+	Facets []string
+	// Highlight and Crop are the attributes to mark matches in, and to
+	// cut down to around them, with Mark's tags.
+	Highlight []string
+	Crop      []string
+}
+
+// Mark is the pair of tags Search puts around a match in a hit's
+// formatted fields. They are control characters, which no text lore
+// indexes holds, so a match can be found without parsing HTML.
+const (
+	MarkStart = "\x02"
+	MarkEnd   = "\x03"
+)
+
+// Result is one query's answer.
+type Result struct {
+	// Hits are raw documents with Meilisearch's _formatted beside them.
+	Hits []json.RawMessage
+	// Total is exact: the search pages by page, not by offset.
+	Total int
+	// Facets maps an attribute to its values' counts.
+	Facets map[string]map[string]int
+	// Took is Meilisearch's own time for the query.
+	Took time.Duration
+}
+
+// cropWords is how many words a crop keeps around a match.
+const cropWords = 24
+
+// Search runs queries in one multi-search request and answers them in
+// order.
+func (c *Client) Search(ctx context.Context, queries ...*Query) ([]Result, error) {
+	req := &meilisearch.MultiSearchRequest{Queries: make([]*meilisearch.SearchRequest, len(queries))}
+	for i, q := range queries {
+		per := int64(q.PerPage)
+		req.Queries[i] = &meilisearch.SearchRequest{
+			IndexUID: q.Index, Query: q.Text, Filter: q.Filter, Sort: q.Sort, Facets: q.Facets,
+			Page: int64(max(q.Page, 1)), HitsPerPage: &per,
+			AttributesToHighlight: q.Highlight, AttributesToCrop: q.Crop, CropLength: cropWords,
+			HighlightPreTag: MarkStart, HighlightPostTag: MarkEnd,
+		}
+		if q.Filter == "" {
+			req.Queries[i].Filter = nil
+		}
+	}
+	resp, err := c.svc.MultiSearch(ctx, req)
+	if err != nil {
+		return nil, fmt.Errorf("search: %w", err)
+	}
+	if len(resp.Results) != len(queries) {
+		return nil, fmt.Errorf("search: %d results for %d queries", len(resp.Results), len(queries))
+	}
+	out := make([]Result, len(queries))
+	for i := range resp.Results {
+		r := &resp.Results[i]
+		res := Result{Total: int(r.TotalHits), Took: time.Duration(r.ProcessingTimeMs) * time.Millisecond}
+		for _, h := range r.Hits {
+			raw, err := json.Marshal(h)
+			if err != nil {
+				return nil, fmt.Errorf("search: re-encode a hit: %w", err)
+			}
+			res.Hits = append(res.Hits, raw)
+		}
+		if len(r.FacetDistribution) > 0 {
+			if err := json.Unmarshal(r.FacetDistribution, &res.Facets); err != nil {
+				return nil, fmt.Errorf("search: decode facets: %w", err)
+			}
+		}
+		out[i] = res
+	}
+	return out, nil
 }

@@ -47,6 +47,7 @@ func TestNoLabelNamesAPersonOrRepository(t *testing.T) {
 	m.IndexFailed("batch")
 	m.IndexRebuilt(time.Now())
 	m.IndexVerified(0, 0, 0, 0)
+	m.Searched("threads", "ok", time.Second, time.Millisecond)
 	if err := m.ObserveOutbox(func(context.Context) (map[string]int64, error) {
 		return map[string]int64{"sync_thread": 0}, nil
 	}); err != nil {
