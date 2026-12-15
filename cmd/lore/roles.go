@@ -58,8 +58,9 @@ func runAPI(args []string, stdout, stderr io.Writer) int {
 					Actor: func(ctx context.Context, p *auth.Person, fn func(context.Context, *act.Client) error) error {
 						return act.As(ctx, signIn.tokens, p, fn)
 					},
-					Hinter: &dispatch.Starter{Client: c, TaskQueue: tcfg.TaskQueue, Debounce: r.cfg.Sync.Debounce},
-					Logger: r.log,
+					Hinter:  &dispatch.Starter{Client: c, TaskQueue: tcfg.TaskQueue, Debounce: r.cfg.Sync.Debounce},
+					Logger:  r.log,
+					Metrics: metrics,
 				},
 			}),
 			Logger: r.log,

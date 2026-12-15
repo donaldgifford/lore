@@ -107,7 +107,23 @@ type ActionOptions struct {
 	// Sleep waits, or returns the context's error. Tests replace it.
 	Sleep  func(ctx context.Context, d time.Duration) error
 	Logger *slog.Logger
+	// Metrics counts actions and pauses; nothing is counted when nil.
+	Metrics ActionMetrics
 }
+
+// ActionMetrics is what acting records. *observability.Metrics
+// implements it.
+type ActionMetrics interface {
+	// Action counts an attempt by its audit action and outcome.
+	Action(action, outcome string)
+	// SecondaryPause counts a wait for GitHub's secondary rate limit.
+	SecondaryPause()
+}
+
+type nopActionMetrics struct{}
+
+func (nopActionMetrics) Action(string, string) {}
+func (nopActionMetrics) SecondaryPause()       {}
 
 func (o *ActionOptions) defaults() {
 	if o.MaxPause == 0 {
@@ -118,6 +134,9 @@ func (o *ActionOptions) defaults() {
 	}
 	if o.Logger == nil {
 		o.Logger = slog.Default()
+	}
+	if o.Metrics == nil {
+		o.Metrics = nopActionMetrics{}
 	}
 }
 
@@ -214,6 +233,8 @@ type attempt struct {
 	person *auth.Person
 	pull   *Pull
 	row    int64
+	// action is the audit row's action, the metric's label.
+	action string
 }
 
 // begin resolves who is acting and on what, and writes the audit row
@@ -240,7 +261,7 @@ func (r *Review) begin(ctx context.Context, p auth.Principal, ref PullRef, in *s
 	if err != nil {
 		return nil, err
 	}
-	a := &attempt{person: person, pull: pull, row: row}
+	a := &attempt{person: person, pull: pull, row: row, action: in.Action}
 	if findErr != nil {
 		return nil, r.end(ctx, a, nil, findErr)
 	}
@@ -262,6 +283,7 @@ func (r *Review) record(ctx context.Context, a *attempt, detail map[string]any, 
 	if err != nil {
 		res.Outcome, res.GitHubStatus, res.Error = outcomeOf(err)
 	}
+	r.act.Metrics.Action(a.action, res.Outcome)
 	// The person may have gone, and the row still wants its end.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditTimeout)
 	defer cancel()
@@ -341,6 +363,7 @@ func (r *Review) write(ctx context.Context, p *auth.Person, fn func(context.Cont
 		if !ok || !limited.Secondary || pauses == maxPauses || limited.RetryAfter <= 0 || limited.RetryAfter > r.act.MaxPause {
 			return pauses, err
 		}
+		r.act.Metrics.SecondaryPause()
 		if err := r.act.Sleep(ctx, limited.RetryAfter); err != nil {
 			return pauses, err
 		}

@@ -344,7 +344,7 @@ let the chart ship its dashboard to grafana-operator.
 
 - [x] Visibility cache: count hits, background refreshes, blocking refreshes
       and failures, and time the refresh
-- [ ] Actions: count by action and outcome, using the outcomes `audit_log`
+- [x] Actions: count by action and outcome, using the outcomes `audit_log`
       already records, and count secondary rate limit pauses
 - [ ] Token refreshes: count by result, including the loser of a refresh
       race
