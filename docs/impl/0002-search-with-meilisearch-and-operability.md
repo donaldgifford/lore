@@ -685,11 +685,11 @@ than none.
 - [x] A `search_index` table naming the live pair of indexes, their version
       and when they were built. `api` may read it and `worker` may write it
       ([question 6](#6-how-does-a-rebuilt-index-go-live))
-- [ ] A `ReindexAll` workflow: build a new pair from Postgres in pages,
+- [x] A `ReindexAll` workflow: build a new pair from Postgres in pages,
       resumable, then in one Postgres transaction make the pair live and
       queue every thread and repository with an event recorded since the
       build began
-- [ ] Delete the replaced pair an hour later, from the maintenance workflow
+- [x] Delete the replaced pair an hour later, from the maintenance workflow
 - [ ] Start a rebuild by itself when there is no live pair, when the live
       one has an older version than the code, or when Meilisearch no longer
       has it (an empty volume). The old pair keeps answering meanwhile

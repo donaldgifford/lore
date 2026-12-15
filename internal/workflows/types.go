@@ -261,6 +261,8 @@ type Maintained struct {
 	DeletedOutbox     int64
 	DeletedSessions   int64
 	PurgedRepos       int
+	// DeletedIndexes is how many replaced pairs of search indexes went.
+	DeletedIndexes int
 }
 
 // AcquireInput is AcquireBudget's input.
