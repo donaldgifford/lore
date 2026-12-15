@@ -8,6 +8,7 @@ import (
 	"github.com/donaldgifford/lore/internal/auth"
 	"github.com/donaldgifford/lore/internal/config"
 	"github.com/donaldgifford/lore/internal/github/user"
+	"github.com/donaldgifford/lore/internal/observability"
 	"github.com/donaldgifford/lore/internal/seal"
 	"github.com/donaldgifford/lore/internal/store"
 	"github.com/donaldgifford/lore/internal/tokens"
@@ -56,7 +57,7 @@ type signedIn struct {
 // signIn builds the api role's sign-in: the sealer, the App's OAuth
 // client, the token source, the visibility cache and the service over
 // them. The cache's background refreshes are waited for on stop.
-func (r *role) signIn(ctx context.Context) (*signedIn, error) {
+func (r *role) signIn(ctx context.Context, metrics *observability.Metrics) (*signedIn, error) {
 	app, ok := r.cfg.SignInApp()
 	if !ok {
 		return nil, errors.New("no app to sign in with: name one with signin { app = \"...\" }")
@@ -80,7 +81,7 @@ func (r *role) signIn(ctx context.Context) (*signedIn, error) {
 	gate := auth.NewGate(r.cfg)
 	cache := visibility.New(&visibility.Options{
 		Store: accounts, Sets: store.NewReader(r.store), Tokens: source,
-		MaxAge: r.cfg.Visibility.MaxAge, Admit: gate.Recheck, Logger: r.log,
+		MaxAge: r.cfg.Visibility.MaxAge, Admit: gate.Recheck, Logger: r.log, Metrics: metrics,
 	})
 	r.onStop(cache.Close)
 	webBase, err := user.WebBase(app.Endpoint)

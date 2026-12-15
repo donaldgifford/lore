@@ -30,7 +30,11 @@ func runAPI(args []string, stdout, stderr io.Writer) int {
 		if err := r.openStore(ctx); err != nil {
 			return err
 		}
-		signIn, err := r.signIn(ctx)
+		metrics, err := observability.NewMetrics(r.meters)
+		if err != nil {
+			return err
+		}
+		signIn, err := r.signIn(ctx, metrics)
 		if err != nil {
 			return err
 		}

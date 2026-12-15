@@ -19,6 +19,13 @@ const (
 	MetricSyncLag        = "lore_sync_lag_seconds"
 	MetricGraphQLPoints  = "lore_graphql_points_total"
 	MetricOutboxDepth    = "lore_outbox_depth"
+
+	MetricVisibilityLookups   = "lore_visibility_lookups_total"
+	MetricVisibilityRefreshes = "lore_visibility_refreshes_total"
+	MetricVisibilityRefresh   = "lore_visibility_refresh_seconds"
+	MetricActions             = "lore_actions_total"
+	MetricSecondaryPauses     = "lore_secondary_rate_limit_pauses_total"
+	MetricTokenRefreshes      = "lore_token_refreshes_total" //nolint:gosec // G101: a metric name, not a credential.
 )
 
 // applyBuckets suit the time a delivery takes to commit: milliseconds,
@@ -28,6 +35,9 @@ const (
 var (
 	applyBuckets = []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
 	lagBuckets   = []float64{1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 1800, 3600}
+	// refreshBuckets suit reading a person's repository listing: a few
+	// GitHub requests, more for someone in many installations.
+	refreshBuckets = []float64{0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60}
 )
 
 // Metrics is lore's own instruments: what ingest and the worker record
@@ -40,6 +50,13 @@ type Metrics struct {
 	applied  metric.Float64Histogram
 	syncLag  metric.Float64Histogram
 	graphql  metric.Int64Counter
+
+	lookups   metric.Int64Counter
+	refreshes metric.Int64Counter
+	refreshed metric.Float64Histogram
+	actions   metric.Int64Counter
+	pauses    metric.Int64Counter
+	tokens    metric.Int64Counter
 }
 
 // NewMetrics creates the instruments on mp.
@@ -69,7 +86,79 @@ func NewMetrics(mp metric.MeterProvider) (*Metrics, error) {
 	); err != nil {
 		return nil, fmt.Errorf("observability: %s: %w", MetricGraphQLPoints, err)
 	}
+	if err := m.people(); err != nil {
+		return nil, err
+	}
 	return m, nil
+}
+
+// people creates the instruments about people: their visibility, their
+// actions and their tokens. No label names a person or a repository.
+func (m *Metrics) people() error {
+	var err error
+	if m.lookups, err = m.meter.Int64Counter(MetricVisibilityLookups,
+		metric.WithDescription("Visibility lookups, by result: fresh (the stored listing was used), "+
+			"background (used, and a refresh started) or blocking (the request waited for a refresh)."),
+	); err != nil {
+		return fmt.Errorf("observability: %s: %w", MetricVisibilityLookups, err)
+	}
+	if m.refreshes, err = m.meter.Int64Counter(MetricVisibilityRefreshes,
+		metric.WithDescription("Visibility refreshes, by mode (blocking or background) and outcome (ok, failed or revoked)."),
+	); err != nil {
+		return fmt.Errorf("observability: %s: %w", MetricVisibilityRefreshes, err)
+	}
+	if m.refreshed, err = m.meter.Float64Histogram(MetricVisibilityRefresh,
+		metric.WithDescription("Time to read a person's repository listing from GitHub, by mode."),
+		metric.WithUnit("s"), metric.WithExplicitBucketBoundaries(refreshBuckets...),
+	); err != nil {
+		return fmt.Errorf("observability: %s: %w", MetricVisibilityRefresh, err)
+	}
+	if m.actions, err = m.meter.Int64Counter(MetricActions,
+		metric.WithDescription("Actions taken through lore, by action and by the outcome audit_log records "+
+			"(done, refused or failed)."),
+	); err != nil {
+		return fmt.Errorf("observability: %s: %w", MetricActions, err)
+	}
+	if m.pauses, err = m.meter.Int64Counter(MetricSecondaryPauses,
+		metric.WithDescription("Times an action waited out GitHub's secondary rate limit."),
+	); err != nil {
+		return fmt.Errorf("observability: %s: %w", MetricSecondaryPauses, err)
+	}
+	if m.tokens, err = m.meter.Int64Counter(MetricTokenRefreshes,
+		metric.WithDescription("Token refreshes, by result: refreshed, raced (another caller had already "+
+			"refreshed), spent (the person was signed out) or failed."),
+	); err != nil {
+		return fmt.Errorf("observability: %s: %w", MetricTokenRefreshes, err)
+	}
+	return nil
+}
+
+// VisibilityLookup counts one lookup of a person's repositories.
+func (m *Metrics) VisibilityLookup(result string) {
+	m.lookups.Add(context.Background(), 1, metric.WithAttributes(attribute.String("result", result)))
+}
+
+// VisibilityRefresh records one read of a person's listing.
+func (m *Metrics) VisibilityRefresh(mode, outcome string, d time.Duration) {
+	m.refreshes.Add(context.Background(), 1, metric.WithAttributes(
+		attribute.String("mode", mode), attribute.String("outcome", outcome)))
+	m.refreshed.Record(context.Background(), d.Seconds(), metric.WithAttributes(attribute.String("mode", mode)))
+}
+
+// Action counts one action and how it ended.
+func (m *Metrics) Action(action, outcome string) {
+	m.actions.Add(context.Background(), 1, metric.WithAttributes(
+		attribute.String("action", action), attribute.String("outcome", outcome)))
+}
+
+// SecondaryPause counts one wait for GitHub's secondary rate limit.
+func (m *Metrics) SecondaryPause() {
+	m.pauses.Add(context.Background(), 1)
+}
+
+// TokenRefresh counts one token refresh by its result.
+func (m *Metrics) TokenRefresh(result string) {
+	m.tokens.Add(context.Background(), 1, metric.WithAttributes(attribute.String("result", result)))
 }
 
 // Webhook counts one delivery.

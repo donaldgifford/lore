@@ -342,7 +342,7 @@ let the chart ship its dashboard to grafana-operator.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] Visibility cache: count hits, background refreshes, blocking refreshes
+- [x] Visibility cache: count hits, background refreshes, blocking refreshes
       and failures, and time the refresh
 - [ ] Actions: count by action and outcome, using the outcomes `audit_log`
       already records, and count secondary rate limit pauses

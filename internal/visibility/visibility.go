@@ -48,6 +48,34 @@ type Tokens interface {
 	Revoke(ctx context.Context, userID int64) error
 }
 
+// Metrics is what a Cache records. *observability.Metrics implements it.
+type Metrics interface {
+	// VisibilityLookup counts a lookup: LookupFresh, LookupBackground or
+	// LookupBlocking.
+	VisibilityLookup(result string)
+	// VisibilityRefresh records a read of a listing: its mode
+	// (ModeBlocking or ModeBackground), its outcome (OutcomeOK,
+	// OutcomeFailed or OutcomeRevoked) and how long it took.
+	VisibilityRefresh(mode, outcome string, d time.Duration)
+}
+
+// The label values a Cache records.
+const (
+	LookupFresh      = "fresh"
+	LookupBackground = "background"
+	LookupBlocking   = "blocking"
+	ModeBlocking     = "blocking"
+	ModeBackground   = "background"
+	OutcomeOK        = "ok"
+	OutcomeFailed    = "failed"
+	OutcomeRevoked   = "revoked"
+)
+
+type nopMetrics struct{}
+
+func (nopMetrics) VisibilityLookup(string)                         {}
+func (nopMetrics) VisibilityRefresh(string, string, time.Duration) {}
+
 // ErrNotAdmitted is what an Admit function returns for a person who may
 // no longer sign in.
 var ErrNotAdmitted = errors.New("not allowed to sign in")
@@ -63,18 +91,21 @@ type Options struct {
 	// still sign in. ErrNotAdmitted signs them out.
 	Admit  func(ctx context.Context, c *user.Client) error
 	Logger *slog.Logger
-	Now    func() time.Time
+	// Metrics may be nil.
+	Metrics Metrics
+	Now     func() time.Time
 }
 
 // Cache keeps each person's listing current.
 type Cache struct {
-	store  Store
-	sets   Sets
-	tokens Tokens
-	maxAge time.Duration
-	admit  func(ctx context.Context, c *user.Client) error
-	log    *slog.Logger
-	now    func() time.Time
+	store   Store
+	sets    Sets
+	tokens  Tokens
+	maxAge  time.Duration
+	admit   func(ctx context.Context, c *user.Client) error
+	log     *slog.Logger
+	metrics Metrics
+	now     func() time.Time
 
 	flights singleflight.Group
 	// background counts the refreshes nobody is waiting for, so Close
@@ -86,7 +117,10 @@ type Cache struct {
 func New(opts *Options) *Cache {
 	c := &Cache{
 		store: opts.Store, sets: opts.Sets, tokens: opts.Tokens, maxAge: opts.MaxAge,
-		admit: opts.Admit, log: opts.Logger, now: opts.Now,
+		admit: opts.Admit, log: opts.Logger, metrics: opts.Metrics, now: opts.Now,
+	}
+	if c.metrics == nil {
+		c.metrics = nopMetrics{}
 	}
 	if c.log == nil {
 		c.log = slog.Default()
@@ -122,8 +156,10 @@ func (c *Cache) Ensure(ctx context.Context, userID int64) error {
 	age := c.now().Sub(st.RefreshedAt)
 	switch {
 	case !st.Known || st.Stale || age >= c.maxAge:
+		c.metrics.VisibilityLookup(LookupBlocking)
 		return c.refresh(ctx, userID, true)
 	case age >= c.maxAge/2:
+		c.metrics.VisibilityLookup(LookupBackground)
 		c.background.Go(func() {
 			bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), refreshTimeout)
 			defer cancel()
@@ -131,6 +167,8 @@ func (c *Cache) Ensure(ctx context.Context, userID int64) error {
 				c.log.WarnContext(bg, "background visibility refresh failed", observability.FieldUserID, userID, observability.FieldError, err)
 			}
 		})
+	default:
+		c.metrics.VisibilityLookup(LookupFresh)
 	}
 	return nil
 }
@@ -143,7 +181,20 @@ func (c *Cache) refresh(ctx context.Context, userID int64, forced bool) error {
 		key += "/forced"
 	}
 	_, err, _ := c.flights.Do(key, func() (any, error) {
-		return nil, c.read(context.WithoutCancel(ctx), userID, forced)
+		start := c.now()
+		err := c.read(context.WithoutCancel(ctx), userID, forced)
+		mode, outcome := ModeBackground, OutcomeOK
+		if forced {
+			mode = ModeBlocking
+		}
+		switch {
+		case errors.Is(err, tokens.ErrRevoked):
+			outcome = OutcomeRevoked
+		case err != nil:
+			outcome = OutcomeFailed
+		}
+		c.metrics.VisibilityRefresh(mode, outcome, c.now().Sub(start))
+		return nil, err
 	})
 	return err
 }

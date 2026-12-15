@@ -3,13 +3,15 @@
 package e2e_test
 
 import (
-	"strings"
-	"github.com/donaldgifford/lore/internal/ingest"
-	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
+
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+
+	"github.com/donaldgifford/lore/internal/ingest"
 
 	"go.temporal.io/sdk/client"
 

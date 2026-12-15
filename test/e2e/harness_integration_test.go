@@ -3,7 +3,6 @@
 package e2e_test
 
 import (
-	"github.com/donaldgifford/lore/internal/observability"
 	"context"
 	"fmt"
 	"io"
@@ -15,6 +14,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/donaldgifford/lore/internal/observability"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	enumspb "go.temporal.io/api/enums/v1"
