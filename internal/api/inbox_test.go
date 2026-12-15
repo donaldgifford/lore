@@ -98,7 +98,8 @@ func TestListView(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /inbox/needs-review = %d %s, want 200", rec.Code, rec.Body)
 	}
-	if inbox.view != store.ViewNeedsReview || inbox.token != "tok" || inbox.limit != 25 || inbox.filter != (service.Filter{Owner: "acme", Author: store.AuthorBots}) {
+	if inbox.view != store.ViewNeedsReview || inbox.token != "tok" || inbox.limit != 25 ||
+		inbox.filter != (service.Filter{Owner: "acme", Author: store.AuthorBots}) {
 		t.Errorf("the service was asked for %s token %q limit %d filter %+v", inbox.view, inbox.token, inbox.limit, inbox.filter)
 	}
 	var got gen.InboxPage
