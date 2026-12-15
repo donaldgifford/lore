@@ -143,6 +143,13 @@ const (
 // stops short of a delivery that is still failing, so its attempts stay
 // in view and can be counted.
 func (a *Activities) RedeliverFailed(ctx context.Context, in *workflows.RepairInput) (*workflows.Redelivered, error) {
+	// GitHub can take longer than the heartbeat timeout to answer one
+	// page of deliveries, and each redelivery is a call of its own, so a
+	// heartbeat between steps is not enough: the first two repair runs
+	// of the first deployment timed out here.
+	stop := keepAlive(ctx)
+	defer stop()
+
 	app, err := a.gh.App(in.App)
 	if err != nil {
 		return nil, a.appError(err)
@@ -197,6 +204,38 @@ func (a *Activities) RedeliverFailed(ctx context.Context, in *workflows.RepairIn
 		}
 	}
 	return out, nil
+}
+
+// keepAliveEvery is how often keepAlive heartbeats: well inside the
+// heartbeat timeout of the activities that use it.
+const keepAliveEvery = 15 * time.Second
+
+// keepAlive heartbeats in the background until the function it returns
+// is called, for an activity whose single steps can outlast the
+// heartbeat timeout. The activity is still bounded by its start-to-close
+// timeout, and still learns of a cancellation through ctx.
+func keepAlive(ctx context.Context) (stop func()) {
+	done := make(chan struct{})
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		t := time.NewTicker(keepAliveEvery)
+		defer t.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				activity.RecordHeartbeat(ctx)
+			}
+		}
+	}()
+	return func() {
+		close(done)
+		<-stopped
+	}
 }
 
 // deliveryMark is the delivery id the last pass read up to: the lowest

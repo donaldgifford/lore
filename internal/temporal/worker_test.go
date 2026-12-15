@@ -13,7 +13,7 @@ func TestWorkerConfigFromEnv(t *testing.T) {
 	cfg := &Config{TaskQueue: DefaultTaskQueue}
 
 	t.Run("defaults", func(t *testing.T) {
-		wc, err := WorkerConfigFromEnv(cfg)
+		wc, err := WorkerConfigFromEnv(cfg, "dev")
 		if err != nil {
 			t.Fatalf("WorkerConfigFromEnv: %v", err)
 		}
@@ -23,11 +23,22 @@ func TestWorkerConfigFromEnv(t *testing.T) {
 		}
 	})
 
+	t.Run("the stamped version is the build id", func(t *testing.T) {
+		wc, err := WorkerConfigFromEnv(cfg, "0.1.0")
+		if err != nil {
+			t.Fatalf("WorkerConfigFromEnv: %v", err)
+		}
+
+		if wc.BuildID != "0.1.0" {
+			t.Errorf("build id = %q, want the stamped version", wc.BuildID)
+		}
+	})
+
 	t.Run("overrides", func(t *testing.T) {
 		t.Setenv("WORKER_ACTIVITY_CONCURRENCY", "25")
 		t.Setenv("TEMPORAL_BUILD_ID", "v0.2.0-rc.1")
 
-		wc, err := WorkerConfigFromEnv(cfg)
+		wc, err := WorkerConfigFromEnv(cfg, "0.1.0")
 		if err != nil {
 			t.Fatalf("WorkerConfigFromEnv: %v", err)
 		}
@@ -41,7 +52,7 @@ func TestWorkerConfigFromEnv(t *testing.T) {
 		t.Run("rejects "+bad, func(t *testing.T) {
 			t.Setenv("WORKER_ACTIVITY_CONCURRENCY", bad)
 
-			if _, err := WorkerConfigFromEnv(cfg); err == nil {
+			if _, err := WorkerConfigFromEnv(cfg, ""); err == nil {
 				t.Error("want an error")
 			}
 		})

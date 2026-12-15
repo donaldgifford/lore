@@ -5,9 +5,15 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 this project adheres to [Semantic Versioning](https://semver.org/).
 ## [unreleased]
 
-### Features
+### Bug Fixes
 
-- *(ui)* Render descriptions and review comments as sanitised markdown
+- *(chart)* Default image tags to the appVersion without its leading v
+- *(worker)* Take the build id from the version stamped into the binary
+- *(activities)* Heartbeat in the background while redelivering
+
+### Refactor
+
+- *(activities)* Name the keep-alive's stop function
 
 ## [0.1.0] - 2026-12-14
 

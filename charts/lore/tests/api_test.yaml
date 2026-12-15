@@ -44,6 +44,17 @@ tests:
       - notExists:
           path: spec.template.spec.containers[0].command
 
+  - it: drops the leading v of a released chart's appVersion, as the image tags do
+    chart:
+      appVersion: v0.1.0
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/donaldgifford/lore:0.1.0
+
   - it: honors image.tag and api.replicaCount
     documentSelector:
       path: kind
