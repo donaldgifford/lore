@@ -7,7 +7,14 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
 )
+
+// noDigest leaves the digest to TestDigest.
+var noDigest = cmp.Options{
+	cmpopts.IgnoreFields(ThreadDocument{}, "Digest"),
+	cmpopts.IgnoreFields(EntryDocument{}, "Digest"),
+}
 
 var (
 	opened = time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC)
@@ -56,7 +63,7 @@ func TestThreadDoc(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := ThreadDoc(tt.in)
-			if diff := cmp.Diff(tt.want, got); diff != "" {
+			if diff := cmp.Diff(tt.want, got, noDigest); diff != "" {
 				t.Errorf("ThreadDoc() mismatch (-want +got):\n%s", diff)
 			}
 			raw, err := json.Marshal(got)
@@ -81,7 +88,7 @@ func TestEntryDoc(t *testing.T) {
 		Paths:          []string{"go.mod", "internal/ingest/doc.go", "internal/ingest/handler.go"},
 		ReviewDecision: "APPROVED", Checks: "success",
 	}
-	if diff := cmp.Diff(want, EntryDoc(pull(), e)); diff != "" {
+	if diff := cmp.Diff(want, EntryDoc(pull(), e), noDigest); diff != "" {
 		t.Errorf("EntryDoc() mismatch (-want +got):\n%s", diff)
 	}
 }
@@ -98,5 +105,40 @@ func TestEntryDocCopiesTheFirstPaths(t *testing.T) {
 	}
 	if n := len(ThreadDoc(th).Paths); n != MaxEntryPaths+50 {
 		t.Errorf("thread document has %d paths, want all %d", n, MaxEntryPaths+50)
+	}
+}
+
+func TestDigest(t *testing.T) {
+	base := ThreadDoc(pull())
+	if len(base.Digest) != 64 {
+		t.Fatalf("digest %q is not a hex SHA-256", base.Digest)
+	}
+	reordered := pull()
+	reordered.Labels = []string{"bug", "deps"}
+	reordered.Paths = []string{"internal/ingest/doc.go", "go.mod", "internal/ingest/handler.go"}
+	if got := ThreadDoc(reordered).Digest; got != base.Digest {
+		t.Error("the same content in another order has another digest")
+	}
+	changes := map[string]func(*Thread){
+		"title":  func(t *Thread) { t.Title += "!" },
+		"state":  func(t *Thread) { t.State = "closed" },
+		"label":  func(t *Thread) { t.Labels = append(t.Labels, "wip") },
+		"path":   func(t *Thread) { t.Paths = t.Paths[1:] },
+		"checks": func(t *Thread) { t.Checks = "failure" },
+	}
+	entry := &Entry{Kind: "comment", ID: 1, Body: "ok"}
+	baseEntry := EntryDoc(pull(), entry).Digest
+	for name, change := range changes {
+		th := pull()
+		change(th)
+		if ThreadDoc(th).Digest == base.Digest {
+			t.Errorf("a change of %s leaves the thread's digest", name)
+		}
+		if EntryDoc(th, entry).Digest == baseEntry {
+			t.Errorf("a change of %s leaves the entry's digest", name)
+		}
+	}
+	if EntryDoc(pull(), &Entry{Kind: "comment", ID: 1, Body: "ok!"}).Digest == baseEntry {
+		t.Error("a change of body leaves the entry's digest")
 	}
 }

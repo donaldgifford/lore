@@ -586,7 +586,7 @@ for it. Nothing is indexed yet.
       `<kind>-<id>`, and the entry's GitHub id is unique within its kind.
       The copy holds the first 300 paths and all their directories
       (INV-0002)
-- [ ] Every document carries a digest of its own content, for the check in
+- [x] Every document carries a digest of its own content, for the check in
       Phase 8
 - [ ] In both indexes, the directories above each changed file as a
       filterable list, so that `path:` is an exact filter ([question

@@ -1,6 +1,9 @@
 package search
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"slices"
 	"strconv"
 	"time"
@@ -57,6 +60,8 @@ type ThreadDocument struct {
 	CreatedAt int64    `json:"created_at"`
 	UpdatedAt int64    `json:"updated_at"`
 	ClosedAt  int64    `json:"closed_at"`
+	// Digest is of the document's own content (see digest).
+	Digest string `json:"digest"`
 }
 
 // ThreadID is the id of a thread's document, <repo_id>-<number>.
@@ -65,9 +70,10 @@ func ThreadID(repoID int64, number int) string {
 }
 
 // ThreadDoc builds a thread's document. Lists are sorted, paths
-// included, so the same thread always gives the same document.
+// included, so the same thread always gives the same document, and the
+// same digest.
 func ThreadDoc(t *Thread) ThreadDocument {
-	return ThreadDocument{
+	d := ThreadDocument{
 		ID:             ThreadID(t.RepoID, t.Number),
 		RepoID:         t.RepoID,
 		Number:         t.Number,
@@ -88,6 +94,8 @@ func ThreadDoc(t *Thread) ThreadDocument {
 		UpdatedAt:      unix(&t.UpdatedAt),
 		ClosedAt:       unix(t.ClosedAt),
 	}
+	d.Digest = digest(&d)
+	return d
 }
 
 // sorted is a sorted copy of s without repeats, never nil, so an empty
@@ -150,6 +158,9 @@ type EntryDocument struct {
 	Paths          []string `json:"paths"`
 	ReviewDecision string   `json:"review_decision"`
 	Checks         string   `json:"checks"`
+
+	// Digest is of the document's own content (see digest).
+	Digest string `json:"digest"`
 }
 
 // EntryID is the id of an entry's document, <kind>-<id>.
@@ -161,7 +172,7 @@ func EntryDoc(t *Thread, e *Entry) EntryDocument {
 	if len(paths) > MaxEntryPaths {
 		paths = paths[:MaxEntryPaths]
 	}
-	return EntryDocument{
+	d := EntryDocument{
 		ID:             EntryID(e.Kind, e.ID),
 		RepoID:         t.RepoID,
 		Number:         t.Number,
@@ -179,4 +190,20 @@ func EntryDoc(t *Thread, e *Entry) EntryDocument {
 		ReviewDecision: t.ReviewDecision,
 		Checks:         t.Checks,
 	}
+	d.Digest = digest(&d)
+	return d
+}
+
+// digest is the SHA-256 of a document's JSON, taken while its own
+// digest is still empty: what the nightly check compares with the store
+// in place of every field (Phase 8). A document is a plain struct of
+// sorted lists, so one content is one JSON string, and marshalling it
+// cannot fail.
+func digest(doc any) string {
+	raw, err := json.Marshal(doc)
+	if err != nil {
+		panic("search: marshal a document: " + err.Error())
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
 }
