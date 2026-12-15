@@ -16,12 +16,17 @@ import (
 	"time"
 
 	"github.com/donaldgifford/lore/internal/search"
+	"github.com/donaldgifford/lore/internal/search/searchtest"
 	"github.com/donaldgifford/lore/internal/store"
 	"github.com/donaldgifford/lore/internal/store/storetest"
 )
 
-// server is the Postgres container the package's integration tests share.
-var server *storetest.Server
+// The containers the package's integration tests share: Postgres, and
+// Meilisearch.
+var (
+	server *storetest.Server
+	meili  *searchtest.Server
+)
 
 func TestMain(m *testing.M) {
 	os.Exit(run(m))
@@ -40,6 +45,18 @@ func run(m *testing.M) int {
 		}
 	}()
 	server = srv
+
+	ms, err := searchtest.Start(ctx)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer func() {
+		if err := ms.Stop(ctx); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
+	}()
+	meili = ms
 	return m.Run()
 }
 

@@ -706,7 +706,7 @@ than none.
 - [x] Equality test: apply a generated sequence of events, with duplicates
       and out of order, and hold the index to one built from empty. This is
       the store's rebuild test, one layer further
-- [ ] Integration tests: a title edit, a new, an edited and a deleted
+- [x] Integration tests: a title edit, a new, an edited and a deleted
       comment, a close and a label change reaching every entry's copy, a
       label rename, a purge, writes during a rebuild, and a rebuild
       interrupted halfway
