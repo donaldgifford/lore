@@ -109,6 +109,17 @@ tests:
       - failedTemplate:
           errorPattern: "chart-managed env vars are shadowed: extraEnv\\[LISTEN_ADDR\\]"
 
+  - it: fails when extraEnv shadows the tracing endpoint once it is set
+    template: templates/api.yaml
+    set:
+      tracing.endpoint: http://otel-collector.monitoring:4318
+      extraEnv:
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://elsewhere:4318
+    asserts:
+      - failedTemplate:
+          errorPattern: "chart-managed env vars are shadowed: extraEnv\\[OTEL_EXPORTER_OTLP_ENDPOINT\\]"
+
   - it: fails when a role's extraEnv shadows one
     template: templates/api.yaml
     set:

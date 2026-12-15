@@ -92,6 +92,28 @@ Returns a space-separated string for has-element style checks.
 */}}
 {{- define "lore.reservedEnvVars" -}}
 LISTEN_ADDR METRICS_ADDR LOG_LEVEL POD_NAME LORE_CONFIG TEMPORAL_ADDRESS TEMPORAL_NAMESPACE TEMPORAL_TASK_QUEUE TEMPORAL_BUILD_ID TEMPORAL_TLS_DISABLED TEMPORAL_TLS_CERT_PATH TEMPORAL_TLS_KEY_PATH TEMPORAL_TLS_CA_PATH TEMPORAL_TLS_SERVER_NAME TEMPORAL_OIDC_TOKEN_URL TEMPORAL_OIDC_CLIENT_ID TEMPORAL_OIDC_CLIENT_SECRET_PATH TEMPORAL_OIDC_SCOPES TEMPORAL_OIDC_AUDIENCE WORKER_ACTIVITY_CONCURRENCY
+{{- if .Values.tracing.endpoint }} OTEL_EXPORTER_OTLP_ENDPOINT OTEL_TRACES_SAMPLER OTEL_TRACES_SAMPLER_ARG{{ end }}
+{{- end }}
+
+{{/*
+The OTEL_* environment of the three roles and the UI, from tracing.*. It
+is empty while tracing.endpoint is, so the chart renders as it did
+before tracing existed, and those names are only reserved once it is
+set.
+*/}}
+{{- define "lore.tracingEnv" -}}
+{{- with .Values.tracing }}
+{{- if .endpoint }}
+- name: OTEL_EXPORTER_OTLP_ENDPOINT
+  value: {{ .endpoint | quote }}
+- name: OTEL_TRACES_SAMPLER
+  value: {{ .sampler | default "parentbased_always_on" | quote }}
+{{- with .samplerArg }}
+- name: OTEL_TRACES_SAMPLER_ARG
+  value: {{ . | quote }}
+{{- end }}
+{{- end }}
+{{- end }}
 {{- end }}
 
 {{/*

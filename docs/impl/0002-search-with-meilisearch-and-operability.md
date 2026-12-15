@@ -303,7 +303,7 @@ traces share field names, so they land together.
 - [x] Extend the end-to-end secret check (`TestNoSecretInLogs`) to exported
       spans, and add a check that the seeded private repository's name is in
       neither logs nor spans
-- [ ] Chart: `tracing.endpoint`, `tracing.sampler` and `tracing.samplerArg`
+- [x] Chart: `tracing.endpoint`, `tracing.sampler` and `tracing.samplerArg`
       values that set the `OTEL_*` variables on the three roles and the UI,
       with helm-unittest cases
 

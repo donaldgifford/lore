@@ -91,6 +91,7 @@ spec:
             - name: LORE_CONFIG
               value: /etc/lore/lore.hcl
             {{- include "lore.temporalEnv" $ | nindent 12 }}
+            {{- with include "lore.tracingEnv" $ }}{{ . | nindent 12 }}{{ end }}
             {{- if eq $role "worker" }}
             {{- with $r.buildId }}
             - name: TEMPORAL_BUILD_ID

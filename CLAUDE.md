@@ -92,6 +92,11 @@ The chart manages the container environment — the service must honor:
   `/etc/lore/secrets` into the roles that read it and no other.
 - `LISTEN_ADDR` / `METRICS_ADDR` / `LOG_LEVEL` (from `config.*` values)
   and `POD_NAME` (injected from the pod spec).
+- `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_TRACES_SAMPLER` and
+  `OTEL_TRACES_SAMPLER_ARG` (from `tracing.*`, on the three roles and the
+  UI) turn on OTLP/HTTP traces; with no endpoint nothing is exported and
+  none of them is set. Log and span field names are in
+  `internal/observability/doc.go`.
 - `LORE_CONFIG` names the config file, `lore.hcl` (default
   `/etc/lore/lore.hcl`). Secrets are files the config names, never
   environment variables. `TEMPORAL_*` variables configure the Temporal

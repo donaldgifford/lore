@@ -235,6 +235,9 @@ dashboard select on.
 | temporal.tls.existingSecret | string | `""` | A Secret with `tls.crt`, `tls.key` and `ca.crt` for mutual TLS |
 | temporal.tls.serverName | string | `""` | The name the frontend's certificate is checked against |
 | tolerations | list | `[]` | Tolerations |
+| tracing.endpoint | string | `""` | OTLP/HTTP endpoint of a collector, e.g. http://otel-collector.monitoring:4318 (published as OTEL_EXPORTER_OTLP_ENDPOINT). Empty turns tracing off |
+| tracing.sampler | string | `"parentbased_always_on"` | Sampler (published as OTEL_TRACES_SAMPLER): parentbased_always_on, always_on, always_off, traceidratio, parentbased_traceidratio or parentbased_always_off |
+| tracing.samplerArg | string | `""` | Sampler argument (published as OTEL_TRACES_SAMPLER_ARG): the ratio for the ratio samplers. Empty leaves it unset |
 | ui.command | list | `[]` | Replaces the UI container's entrypoint. For stand-in images in chart tests. |
 | ui.enabled | bool | `true` | Run the UI: the BFF and the SPA it serves |
 | ui.existingSecret | string | `""` | The Secret holding the cookie-sealing keys. Required. |

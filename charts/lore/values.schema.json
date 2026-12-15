@@ -58,6 +58,31 @@
         }
       }
     },
+    "tracing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "endpoint": {
+          "type": "string",
+          "description": "OTLP/HTTP endpoint; empty turns tracing off"
+        },
+        "sampler": {
+          "type": "string",
+          "enum": [
+            "parentbased_always_on",
+            "always_on",
+            "always_off",
+            "traceidratio",
+            "parentbased_traceidratio",
+            "parentbased_always_off"
+          ]
+        },
+        "samplerArg": {
+          "type": "string",
+          "pattern": "^$|^(0(\\.[0-9]+)?|1(\\.0+)?)$"
+        }
+      }
+    },
     "lore": {
       "type": "object",
       "properties": {
@@ -139,15 +164,15 @@
             },
             "debounce": {
               "type": "string",
-              "pattern": "^[0-9]+(ns|us|µs|ms|s|m|h)([0-9]+(ns|us|µs|ms|s|m|h))*$"
+              "pattern": "^[0-9]+(ns|us|\u00b5s|ms|s|m|h)([0-9]+(ns|us|\u00b5s|ms|s|m|h))*$"
             },
             "repairEvery": {
               "type": "string",
-              "pattern": "^[0-9]+(ns|us|µs|ms|s|m|h)([0-9]+(ns|us|µs|ms|s|m|h))*$"
+              "pattern": "^[0-9]+(ns|us|\u00b5s|ms|s|m|h)([0-9]+(ns|us|\u00b5s|ms|s|m|h))*$"
             },
             "gracePeriod": {
               "type": "string",
-              "pattern": "^[0-9]+(ns|us|µs|ms|s|m|h)([0-9]+(ns|us|µs|ms|s|m|h))*$"
+              "pattern": "^[0-9]+(ns|us|\u00b5s|ms|s|m|h)([0-9]+(ns|us|\u00b5s|ms|s|m|h))*$"
             }
           },
           "additionalProperties": false
@@ -157,7 +182,7 @@
           "properties": {
             "maxAge": {
               "type": "string",
-              "pattern": "^[0-9]+(ns|us|µs|ms|s|m|h)([0-9]+(ns|us|µs|ms|s|m|h))*$"
+              "pattern": "^[0-9]+(ns|us|\u00b5s|ms|s|m|h)([0-9]+(ns|us|\u00b5s|ms|s|m|h))*$"
             }
           },
           "additionalProperties": false
@@ -167,11 +192,11 @@
           "properties": {
             "deliveries": {
               "type": "string",
-              "pattern": "^[0-9]+(ns|us|µs|ms|s|m|h)([0-9]+(ns|us|µs|ms|s|m|h))*$"
+              "pattern": "^[0-9]+(ns|us|\u00b5s|ms|s|m|h)([0-9]+(ns|us|\u00b5s|ms|s|m|h))*$"
             },
             "eventPayloads": {
               "type": "string",
-              "pattern": "^[0-9]+(ns|us|µs|ms|s|m|h)([0-9]+(ns|us|µs|ms|s|m|h))*$"
+              "pattern": "^[0-9]+(ns|us|\u00b5s|ms|s|m|h)([0-9]+(ns|us|\u00b5s|ms|s|m|h))*$"
             }
           },
           "additionalProperties": false
@@ -207,7 +232,7 @@
             },
             "sessionTTL": {
               "type": "string",
-              "pattern": "^[0-9]+(ns|us|µs|ms|s|m|h)([0-9]+(ns|us|µs|ms|s|m|h))*$"
+              "pattern": "^[0-9]+(ns|us|\u00b5s|ms|s|m|h)([0-9]+(ns|us|\u00b5s|ms|s|m|h))*$"
             }
           },
           "additionalProperties": false

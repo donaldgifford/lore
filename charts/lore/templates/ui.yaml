@@ -69,6 +69,7 @@ spec:
                 secretKeyRef:
                   name: {{ $u.existingSecret }}
                   key: {{ $u.sessionKeysKey }}
+            {{- with include "lore.tracingEnv" . }}{{ . | nindent 12 }}{{ end }}
             {{- with $u.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
