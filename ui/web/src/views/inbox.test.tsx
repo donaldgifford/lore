@@ -87,6 +87,47 @@ describe("the inbox", () => {
     await waitFor(() => expect(router.state.location.search).toEqual({ view: "changed-since" }));
   });
 
+  test("bots can be left out: the rows, the counts and the review queue follow", async () => {
+    const { router, api, findByRole, findByText, queryByText } = mount();
+    const u = user();
+    const bot = "build(deps): Bump github.com/go-jose/go-jose/v4 from 4.1.4 to 4.1.6";
+    await findByRole("tab", { name: /^People ?3$/ });
+    expect(await findByText(bot)).toBeTruthy();
+    await u.click(await findByRole("tab", { name: /^People/ }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ view: "needs-review", author: "people" }));
+    await waitFor(() => expect(queryByText(bot)).toBeNull());
+    expect(api.requests).toContain("/api/v1/inbox?author=people");
+
+    await u.click(await findByText("fix(temporal): keep renewing the OIDC token after SIGTERM"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/review"));
+    expect(router.state.location.search).toMatchObject({ author: "people", at: "acme-platform/gateway/418" });
+    expect(await findByText(/of 3$/)).toBeTruthy();
+    expect(api.requests).toContain("/api/v1/inbox/needs-review?author=people&limit=100");
+    // The way back is the inbox as it was narrowed.
+    await u.click(await findByRole("button", { name: "Needs my review" }));
+    await waitFor(() => expect(router.state.location.search).toEqual({ view: "needs-review", author: "people" }));
+  });
+
+  test("the repository picker offers what the author filter leaves, and narrows to one", async () => {
+    const { router, findByRole, findAllByRole } = mount("/?view=needs-review&author=bots");
+    const u = user();
+    await findByRole("tab", { name: /^Bots ?1$/ });
+    await u.click(await findByRole("combobox", { name: "Repository" }));
+    const options = await findAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual(["Every repository", "donaldgifford/boop1"]);
+    await u.click(options[1] as HTMLElement);
+    await waitFor(() => expect(router.state.location.search).toEqual({ view: "needs-review", owner: "donaldgifford", repo: "boop", author: "bots" }));
+    // The keys still walk the list, not the picker.
+    await u.keyboard("]");
+    await waitFor(() => expect(router.state.location.search).toMatchObject({ view: "changed-since", repo: "boop", author: "bots" }));
+  });
+
+  test("an author the inbox does not know is no narrowing", async () => {
+    const { api, findByRole } = mount("/?view=needs-review&author=robots");
+    expect((await findByRole("tab", { name: /^All/ })).getAttribute("aria-selected")).toBe("true");
+    expect(api.requests).toContain("/api/v1/inbox/needs-review");
+  });
+
   test("j moves the cursor and Enter opens that pull request for review", async () => {
     const { router, findByText } = mount();
     await findByText("Needs my review", { selector: "h1" });

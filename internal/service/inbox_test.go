@@ -55,6 +55,13 @@ func (*reader) InboxCounts(context.Context, store.RepoSet, *store.InboxQuery) (m
 	return map[store.InboxView]int{store.ViewNeedsReview: 2, store.ViewDone: 5}, nil
 }
 
+func (r *reader) InboxRepositories(
+	_ context.Context, _ store.RepoSet, _ store.InboxView, q *store.InboxQuery,
+) ([]store.InboxRepository, error) {
+	r.last = q
+	return []store.InboxRepository{{RepoID: 7, People: 1, Bots: 2}}, nil
+}
+
 func records(n int) []store.InboxRecord {
 	out := make([]store.InboxRecord, 0, n)
 	for i := n; i > 0; i-- {
@@ -90,7 +97,7 @@ func TestViewPages(t *testing.T) {
 	var seen []int
 	token := ""
 	for page := 0; ; page++ {
-		got, err := inbox.View(t.Context(), p, store.ViewMineDrafts, Filter{Owner: "acme"}, token, 2)
+		got, err := inbox.View(t.Context(), p, store.ViewMineDrafts, Filter{Owner: "acme", Author: store.AuthorPeople}, token, 2)
 		if err != nil {
 			t.Fatalf("View() error = %v", err)
 		}
@@ -110,11 +117,26 @@ func TestViewPages(t *testing.T) {
 	if len(seen) != 5 || seen[0] != 5 || seen[4] != 1 {
 		t.Errorf("paging saw %v, want 5 down to 1 once each", seen)
 	}
-	if r.last.Owner != "acme" || r.last.UserID != 1 || r.last.Login != "alice" {
+	if r.last.Owner != "acme" || r.last.Author != store.AuthorPeople || r.last.UserID != 1 || r.last.Login != "alice" {
 		t.Errorf("the store was asked %+v, want alice's inbox narrowed to acme", r.last)
 	}
 	if want := now.Add(-DoneWindow); !r.last.DoneSince.Equal(want) {
 		t.Errorf("DoneSince = %v, want %v", r.last.DoneSince, want)
+	}
+}
+
+func TestRepositories(t *testing.T) {
+	r := new(reader)
+	inbox := NewInbox(r, func() time.Time { return now })
+	got, err := inbox.Repositories(t.Context(), &principal{person: true}, store.ViewDone)
+	if err != nil || len(got) != 1 || r.last.UserID != 1 || !r.last.DoneSince.Equal(now.Add(-DoneWindow)) {
+		t.Errorf("Repositories() = %+v, %v after asking %+v, want alice's one", got, err, r.last)
+	}
+	if _, err := inbox.Repositories(t.Context(), &principal{person: true}, "assigned"); !errors.Is(err, ErrUnknownView) {
+		t.Errorf("Repositories(assigned) error = %v, want ErrUnknownView", err)
+	}
+	if _, err := inbox.Repositories(t.Context(), &principal{}, store.ViewDone); !errors.Is(err, ErrNotAPerson) {
+		t.Errorf("Repositories() of nobody error = %v, want ErrNotAPerson", err)
 	}
 }
 

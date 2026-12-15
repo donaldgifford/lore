@@ -123,6 +123,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Owner"
         - $ref: "#/components/parameters/Repo"
+        - $ref: "#/components/parameters/Author"
       responses:
         "200":
           description: The views, in the order the sidebar shows them.
@@ -146,6 +147,7 @@ paths:
             $ref: "#/components/schemas/ViewID"
         - $ref: "#/components/parameters/Owner"
         - $ref: "#/components/parameters/Repo"
+        - $ref: "#/components/parameters/Author"
         - $ref: "#/components/parameters/PageToken"
         - $ref: "#/components/parameters/Limit"
       responses:
@@ -155,6 +157,30 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/InboxPage"
+        default:
+          $ref: "#/components/responses/Error"
+  /inbox/{view}/repositories:
+    get:
+      operationId: listViewRepositories
+      summary: The repositories one inbox view holds pull requests of.
+      description: |
+        What the view can be narrowed to, by name, with how many pull
+        requests people and bots opened in each. Always the whole view's,
+        whatever the caller has narrowed it to.
+      tags: [inbox]
+      parameters:
+        - name: view
+          in: path
+          required: true
+          schema:
+            $ref: "#/components/schemas/ViewID"
+      responses:
+        "200":
+          description: The repositories, in order of name.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InboxRepositories"
         default:
           $ref: "#/components/responses/Error"
   /repos/{owner}/{repo}/pulls/{number}:
@@ -388,6 +414,13 @@ components:
       schema:
         type: string
         maxLength: 128
+    Author:
+      name: author
+      in: query
+      description: Narrow to pull requests opened by people, or by bots such as Dependabot and Renovate.
+      schema:
+        type: string
+        enum: [people, bots]
     PageToken:
       name: page_token
       in: query
@@ -516,6 +549,27 @@ components:
         count:
           type: integer
           description: Pull requests in the view that the person can see.
+    InboxRepositories:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/InboxRepository"
+    InboxRepository:
+      description: A repository with pull requests in a view.
+      type: object
+      required: [repository, people, bots]
+      properties:
+        repository:
+          $ref: "#/components/schemas/RepositoryRef"
+        people:
+          type: integer
+          description: Pull requests in the view that a person opened.
+        bots:
+          type: integer
+          description: Pull requests in the view that a bot opened.
     InboxPage:
       type: object
       required: [items]

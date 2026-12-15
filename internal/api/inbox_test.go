@@ -29,6 +29,7 @@ func (*signedIn) Resolve(_ context.Context, id string) (*auth.Person, error) {
 type fakeInbox struct {
 	err    error
 	page   service.Page
+	repos  []store.InboxRepository
 	view   store.InboxView
 	filter service.Filter
 	token  string
@@ -48,13 +49,18 @@ func (f *fakeInbox) View(
 	return f.page, f.err
 }
 
+func (f *fakeInbox) Repositories(_ context.Context, p auth.Principal, view store.InboxView) ([]store.InboxRepository, error) {
+	f.asker, f.view = p, view
+	return f.repos, f.err
+}
+
 func inboxServer(inbox Inbox) http.Handler {
 	return NewServer(&Options{Auth: new(signedIn), Inbox: inbox}).Handler()
 }
 
 func TestGetInbox(t *testing.T) {
 	inbox := new(fakeInbox)
-	rec := do(t, inboxServer(inbox), http.MethodGet, BasePath+"/inbox?owner=acme&repo=web", goodSession, "")
+	rec := do(t, inboxServer(inbox), http.MethodGet, BasePath+"/inbox?owner=acme&repo=web&author=people", goodSession, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /inbox = %d %s, want 200", rec.Code, rec.Body)
 	}
@@ -65,7 +71,7 @@ func TestGetInbox(t *testing.T) {
 	if len(got.Views) != 2 || got.Views[0].Id != "needs-review" || got.Views[0].Count != 3 || got.Views[1].Count != 0 {
 		t.Errorf("GET /inbox = %+v, want needs-review 3 then done 0", got.Views)
 	}
-	if inbox.filter != (service.Filter{Owner: "acme", Repo: "web"}) {
+	if inbox.filter != (service.Filter{Owner: "acme", Repo: "web", Author: store.AuthorPeople}) {
 		t.Errorf("the service was asked with %+v, want acme/web", inbox.filter)
 	}
 	if id, ok := inbox.asker.UserID(); !ok || id != 7 {
@@ -87,11 +93,13 @@ func TestListView(t *testing.T) {
 			{InboxRecord: store.InboxRecord{RepoID: 5, Number: 43, State: "open", ChecksState: "SOMETHING_NEW"}},
 		},
 	}}
-	rec := do(t, inboxServer(inbox), http.MethodGet, BasePath+"/inbox/needs-review?page_token=tok&limit=25&owner=acme", goodSession, "")
+	path := BasePath + "/inbox/needs-review?page_token=tok&limit=25&owner=acme&author=bots"
+	rec := do(t, inboxServer(inbox), http.MethodGet, path, goodSession, "")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /inbox/needs-review = %d %s, want 200", rec.Code, rec.Body)
 	}
-	if inbox.view != store.ViewNeedsReview || inbox.token != "tok" || inbox.limit != 25 || inbox.filter.Owner != "acme" {
+	if inbox.view != store.ViewNeedsReview || inbox.token != "tok" || inbox.limit != 25 ||
+		inbox.filter != (service.Filter{Owner: "acme", Author: store.AuthorBots}) {
 		t.Errorf("the service was asked for %s token %q limit %d filter %+v", inbox.view, inbox.token, inbox.limit, inbox.filter)
 	}
 	var got gen.InboxPage
@@ -115,6 +123,31 @@ func TestListView(t *testing.T) {
 	bare := got.Items[1]
 	if bare.Checks != gen.InboxRowChecksNone || bare.ReviewDecision != gen.InboxRowReviewDecisionNone || bare.Labels == nil {
 		t.Errorf("bare row = %+v, want none, none and []", bare)
+	}
+}
+
+func TestListViewRepositories(t *testing.T) {
+	inbox := &fakeInbox{repos: []store.InboxRepository{{RepoID: 5, Owner: "acme", Repo: "web", People: 2, Bots: 40}}}
+	rec := do(t, inboxServer(inbox), http.MethodGet, BasePath+"/inbox/needs-review/repositories", goodSession, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /inbox/needs-review/repositories = %d %s, want 200", rec.Code, rec.Body)
+	}
+	var got gen.InboxRepositories
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	want := gen.InboxRepository{Repository: gen.RepositoryRef{Id: 5, Owner: "acme", Name: "web"}, People: 2, Bots: 40}
+	if inbox.view != store.ViewNeedsReview || len(got.Items) != 1 || got.Items[0] != want {
+		t.Errorf("repositories of %s = %+v, want needs-review and %+v", inbox.view, got.Items, want)
+	}
+}
+
+func TestInboxRefusesAnUnknownAuthor(t *testing.T) {
+	for _, path := range []string{"/inbox?author=robots", "/inbox/needs-review?author=robots"} {
+		rec := do(t, inboxServer(new(fakeInbox)), http.MethodGet, BasePath+path, goodSession, "")
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("GET %s = %d, want 400", path, rec.Code)
+		}
 	}
 }
 

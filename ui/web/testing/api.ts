@@ -219,7 +219,9 @@ export function fakeApi(opts: FakeApiOptions = {}): FakeApi {
     }
     const owner = url.searchParams.get("owner")?.toLowerCase();
     const repo = url.searchParams.get("repo")?.toLowerCase();
-    const pulls = (opts.pulls ?? PULLS).filter((p) => (!owner || p.owner.toLowerCase() === owner) && (!repo || p.repo.toLowerCase() === repo));
+    const author = url.searchParams.get("author");
+    const all = opts.pulls ?? PULLS;
+    const pulls = all.filter((p) => (!author || p.bot === (author === "bots")) && (!owner || p.owner.toLowerCase() === owner) && (!repo || p.repo.toLowerCase() === repo));
 
     if (url.pathname === "/api/v1/inbox") {
       return Response.json({ views: VIEWS.map((v) => ({ id: v.id, count: pulls.filter((p) => viewOf(p) === v.id).length })) });
@@ -231,6 +233,17 @@ export function fakeApi(opts: FakeApiOptions = {}): FakeApi {
       const from = Number(url.searchParams.get("page_token") ?? 0);
       const next = from + limit < rows.length ? String(from + limit) : undefined;
       return Response.json({ items: rows.slice(from, from + limit), ...(next ? { next_page_token: next } : {}) });
+    }
+    const facets = /^\/api\/v1\/inbox\/([a-z-]+)\/repositories$/.exec(url.pathname)?.[1];
+    if (facets) {
+      const items = new Map<string, Schemas["InboxRepository"]>();
+      for (const p of all.filter((pull) => viewOf(pull) === facets)) {
+        const key = `${p.owner}/${p.repo}`;
+        const item = items.get(key) ?? { repository: toRow(p).repository, people: 0, bots: 0 };
+        item[p.bot ? "bots" : "people"]++;
+        items.set(key, item);
+      }
+      return Response.json({ items: [...items.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, item]) => item) });
     }
     return review(url, request.method, body) ?? problem(404, "not_found");
   };

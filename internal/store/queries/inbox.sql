@@ -1,6 +1,6 @@
 -- The inbox (DESIGN-0001): one query per view, each over the repositories
--- the caller may see (@allowed, ADR-0004), narrowed by @owner and @repo
--- when they are not empty, newest activity first, keyset-paged on
+-- the caller may see (@allowed, ADR-0004), narrowed by @owner, @repo and
+-- @author ('people' or 'bots') when they are not empty, newest activity first, keyset-paged on
 -- (updated_at, repo_id, number).
 --
 -- A view answers with the threads in it and three facts the reason is
@@ -30,6 +30,7 @@ WHERE t.repo_id = ANY (@allowed::bigint[])
   AND t.kind = 'pull'
   AND (@owner::text = '' OR lower(r.owner_login) = lower(@owner::text))
   AND (@repo::text = '' OR lower(r.name) = lower(@repo::text))
+  AND (@author::text = '' OR (@author::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
   AND t.state = 'open'
   AND NOT p.draft
   AND t.author_id IS DISTINCT FROM @user_id::bigint
@@ -61,6 +62,7 @@ WHERE t.repo_id = ANY (@allowed::bigint[])
   AND t.kind = 'pull'
   AND (@owner::text = '' OR lower(r.owner_login) = lower(@owner::text))
   AND (@repo::text = '' OR lower(r.name) = lower(@repo::text))
+  AND (@author::text = '' OR (@author::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
   AND t.state = 'open'
   AND t.author_id IS DISTINCT FROM @user_id::bigint
   AND (
@@ -93,6 +95,7 @@ WHERE t.repo_id = ANY (@allowed::bigint[])
   AND t.kind = 'pull'
   AND (@owner::text = '' OR lower(r.owner_login) = lower(@owner::text))
   AND (@repo::text = '' OR lower(r.name) = lower(@repo::text))
+  AND (@author::text = '' OR (@author::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
   AND t.state = 'open'
   AND t.author_id = @user_id::bigint
   AND NOT p.draft
@@ -120,6 +123,7 @@ WHERE t.repo_id = ANY (@allowed::bigint[])
   AND t.kind = 'pull'
   AND (@owner::text = '' OR lower(r.owner_login) = lower(@owner::text))
   AND (@repo::text = '' OR lower(r.name) = lower(@repo::text))
+  AND (@author::text = '' OR (@author::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
   AND t.state = 'open'
   AND t.author_id = @user_id::bigint
   AND NOT p.draft
@@ -143,6 +147,7 @@ WHERE t.repo_id = ANY (@allowed::bigint[])
   AND t.kind = 'pull'
   AND (@owner::text = '' OR lower(r.owner_login) = lower(@owner::text))
   AND (@repo::text = '' OR lower(r.name) = lower(@repo::text))
+  AND (@author::text = '' OR (@author::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
   AND t.state = 'open'
   AND t.author_id = @user_id::bigint
   AND NOT p.draft
@@ -166,6 +171,7 @@ WHERE t.repo_id = ANY (@allowed::bigint[])
   AND t.kind = 'pull'
   AND (@owner::text = '' OR lower(r.owner_login) = lower(@owner::text))
   AND (@repo::text = '' OR lower(r.name) = lower(@repo::text))
+  AND (@author::text = '' OR (@author::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
   AND t.state = 'open'
   AND t.author_id = @user_id::bigint
   AND p.draft
@@ -191,6 +197,7 @@ WHERE t.repo_id = ANY (@allowed::bigint[])
   AND t.kind = 'pull'
   AND (@owner::text = '' OR lower(r.owner_login) = lower(@owner::text))
   AND (@repo::text = '' OR lower(r.name) = lower(@repo::text))
+  AND (@author::text = '' OR (@author::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
   AND ((t.state = 'merged' AND lower(p.merged_by_login) = lower(@login::text) AND p.merged_at > @since::timestamptz)
     OR (t.state = 'closed' AND t.author_id = @user_id::bigint AND t.closed_at > @since::timestamptz)
     OR EXISTS (SELECT 1 FROM entries e WHERE e.kind = 'review' AND e.author_id = @user_id::bigint AND e.repo_id = t.repo_id AND e.number = t.number AND e.deleted_at IS NULL AND e.state = 'APPROVED' AND e.created_at > @since::timestamptz AND (t.state <> 'open' OR e.commit_sha = p.head_sha)))
@@ -210,6 +217,7 @@ SELECT
       AND t.kind = 'pull'
       AND (@owner::text = '' OR lower(r.owner_login) = lower(@owner::text))
       AND (@repo::text = '' OR lower(r.name) = lower(@repo::text))
+      AND (@author::text = '' OR (@author::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
       AND t.state = 'open'
       AND NOT p.draft
       AND t.author_id IS DISTINCT FROM @user_id::bigint
@@ -230,6 +238,7 @@ SELECT
       AND t.kind = 'pull'
       AND (@owner::text = '' OR lower(r.owner_login) = lower(@owner::text))
       AND (@repo::text = '' OR lower(r.name) = lower(@repo::text))
+      AND (@author::text = '' OR (@author::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
       AND t.state = 'open'
       AND t.author_id IS DISTINCT FROM @user_id::bigint
       AND (
@@ -252,6 +261,7 @@ SELECT
       AND t.kind = 'pull'
       AND (@owner::text = '' OR lower(r.owner_login) = lower(@owner::text))
       AND (@repo::text = '' OR lower(r.name) = lower(@repo::text))
+      AND (@author::text = '' OR (@author::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
       AND t.state = 'open'
       AND t.author_id = @user_id::bigint
       AND NOT p.draft
@@ -264,6 +274,7 @@ SELECT
       AND t.kind = 'pull'
       AND (@owner::text = '' OR lower(r.owner_login) = lower(@owner::text))
       AND (@repo::text = '' OR lower(r.name) = lower(@repo::text))
+      AND (@author::text = '' OR (@author::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
       AND t.state = 'open'
       AND t.author_id = @user_id::bigint
       AND NOT p.draft
@@ -277,6 +288,7 @@ SELECT
       AND t.kind = 'pull'
       AND (@owner::text = '' OR lower(r.owner_login) = lower(@owner::text))
       AND (@repo::text = '' OR lower(r.name) = lower(@repo::text))
+      AND (@author::text = '' OR (@author::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
       AND t.state = 'open'
       AND t.author_id = @user_id::bigint
       AND NOT p.draft
@@ -290,6 +302,7 @@ SELECT
       AND t.kind = 'pull'
       AND (@owner::text = '' OR lower(r.owner_login) = lower(@owner::text))
       AND (@repo::text = '' OR lower(r.name) = lower(@repo::text))
+      AND (@author::text = '' OR (@author::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
       AND t.state = 'open'
       AND t.author_id = @user_id::bigint
       AND p.draft) AS mine_drafts,
@@ -301,9 +314,72 @@ SELECT
       AND t.kind = 'pull'
       AND (@owner::text = '' OR lower(r.owner_login) = lower(@owner::text))
       AND (@repo::text = '' OR lower(r.name) = lower(@repo::text))
+      AND (@author::text = '' OR (@author::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
       AND ((t.state = 'merged' AND lower(p.merged_by_login) = lower(@login::text) AND p.merged_at > @since::timestamptz)
         OR (t.state = 'closed' AND t.author_id = @user_id::bigint AND t.closed_at > @since::timestamptz)
         OR EXISTS (SELECT 1 FROM entries e WHERE e.kind = 'review' AND e.author_id = @user_id::bigint AND e.repo_id = t.repo_id AND e.number = t.number AND e.deleted_at IS NULL AND e.state = 'APPROVED' AND e.created_at > @since::timestamptz AND (t.state <> 'open' OR e.commit_sha = p.head_sha)))) AS done;
+
+-- name: InboxRepositories :many
+-- The repositories one view holds threads of, and how many of those a
+-- person opened and how many a bot did: what the view can be narrowed
+-- to. It repeats each view's predicate, as InboxCounts does, and the same
+-- store test holds it to the rows the view pages through.
+SELECT r.id AS repo_id, r.owner_login, r.name AS repo_name,
+       count(*) FILTER (WHERE NOT (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot))) AS people,
+       count(*) FILTER (WHERE t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)) AS bots
+FROM threads t
+JOIN pulls p USING (repo_id, number)
+JOIN repos r ON r.id = t.repo_id
+WHERE t.repo_id = ANY (@allowed::bigint[])
+  AND t.kind = 'pull'
+  AND ((@view::text = 'needs-review' AND t.state = 'open'
+      AND NOT p.draft
+      AND t.author_id IS DISTINCT FROM @user_id::bigint
+      AND EXISTS (
+          SELECT 1
+          FROM review_requests q
+          WHERE q.repo_id = t.repo_id
+            AND q.number = t.number
+            AND ((q.reviewer_kind = 'user' AND q.reviewer_id = @user_id::bigint)
+              OR (q.reviewer_kind = 'team' AND EXISTS (
+                  SELECT 1 FROM team_members m WHERE m.team_id = q.reviewer_id AND m.user_id = @user_id::bigint))))
+      AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.kind = 'review' AND e.author_id = @user_id::bigint AND e.repo_id = t.repo_id AND e.number = t.number AND e.deleted_at IS NULL AND e.state IN ('APPROVED', 'CHANGES_REQUESTED', 'COMMENTED') AND e.commit_sha = p.head_sha))
+    OR (@view::text = 'changed-since' AND t.state = 'open'
+      AND t.author_id IS DISTINCT FROM @user_id::bigint
+      AND (
+          SELECT e.commit_sha FROM entries e
+          WHERE e.kind = 'review' AND e.author_id = @user_id::bigint AND e.repo_id = t.repo_id AND e.number = t.number AND e.deleted_at IS NULL AND e.state IN ('APPROVED', 'CHANGES_REQUESTED', 'COMMENTED')
+          ORDER BY e.created_at DESC LIMIT 1) <> p.head_sha
+      AND NOT EXISTS (
+          SELECT 1
+          FROM review_requests q
+          WHERE q.repo_id = t.repo_id
+            AND q.number = t.number
+            AND ((q.reviewer_kind = 'user' AND q.reviewer_id = @user_id::bigint)
+              OR (q.reviewer_kind = 'team' AND EXISTS (
+                  SELECT 1 FROM team_members m WHERE m.team_id = q.reviewer_id AND m.user_id = @user_id::bigint)))))
+    OR (@view::text = 'mine-attention' AND t.state = 'open'
+      AND t.author_id = @user_id::bigint
+      AND NOT p.draft
+      AND (p.review_decision = 'CHANGES_REQUESTED' OR p.checks_state IN ('FAILURE', 'ERROR') OR p.mergeable = 'CONFLICTING'))
+    OR (@view::text = 'mine-waiting' AND t.state = 'open'
+      AND t.author_id = @user_id::bigint
+      AND NOT p.draft
+      AND NOT (p.review_decision = 'CHANGES_REQUESTED' OR p.checks_state IN ('FAILURE', 'ERROR') OR p.mergeable = 'CONFLICTING')
+      AND NOT (p.review_decision = 'APPROVED' AND p.checks_state IN ('SUCCESS', '')))
+    OR (@view::text = 'mine-ready' AND t.state = 'open'
+      AND t.author_id = @user_id::bigint
+      AND NOT p.draft
+      AND NOT (p.review_decision = 'CHANGES_REQUESTED' OR p.checks_state IN ('FAILURE', 'ERROR') OR p.mergeable = 'CONFLICTING')
+      AND (p.review_decision = 'APPROVED' AND p.checks_state IN ('SUCCESS', '')))
+    OR (@view::text = 'mine-drafts' AND t.state = 'open'
+      AND t.author_id = @user_id::bigint
+      AND p.draft)
+    OR (@view::text = 'done' AND ((t.state = 'merged' AND lower(p.merged_by_login) = lower(@login::text) AND p.merged_at > @since::timestamptz)
+        OR (t.state = 'closed' AND t.author_id = @user_id::bigint AND t.closed_at > @since::timestamptz)
+        OR EXISTS (SELECT 1 FROM entries e WHERE e.kind = 'review' AND e.author_id = @user_id::bigint AND e.repo_id = t.repo_id AND e.number = t.number AND e.deleted_at IS NULL AND e.state = 'APPROVED' AND e.created_at > @since::timestamptz AND (t.state <> 'open' OR e.commit_sha = p.head_sha)))))
+GROUP BY r.id, r.owner_login, r.name
+ORDER BY lower(r.owner_login), lower(r.name), r.id;
 
 -- name: InboxThreads :many
 -- What an inbox row shows, for the threads a view answered with.
