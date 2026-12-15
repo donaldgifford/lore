@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"go.temporal.io/sdk/workflow"
+
+	"github.com/donaldgifford/lore/internal/observability"
 )
 
 // policy is how the budget treats one class of work.
@@ -284,7 +286,7 @@ func (b *budget) finishRefresh(ctx workflow.Context, now time.Time) {
 	b.refresh, b.cancelRefresh = nil, nil
 	if err != nil {
 		workflow.GetLogger(ctx).Warn("budget: reading the rate limit failed; keeping the last readings",
-			"installation_id", b.in.InstallationID, "error", err)
+			observability.FieldInstallationID, b.in.InstallationID, observability.FieldError, err)
 		b.nextRefresh = now.Add(refreshRetry)
 		b.asked = true
 		return

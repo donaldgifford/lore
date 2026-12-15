@@ -13,6 +13,7 @@ import (
 	"github.com/donaldgifford/lore/internal/auth"
 	"github.com/donaldgifford/lore/internal/github/act"
 	"github.com/donaldgifford/lore/internal/github/user"
+	"github.com/donaldgifford/lore/internal/observability"
 	"github.com/donaldgifford/lore/internal/platform/github"
 	"github.com/donaldgifford/lore/internal/store"
 )
@@ -266,7 +267,7 @@ func (r *Review) record(ctx context.Context, a *attempt, detail map[string]any, 
 	defer cancel()
 	if cerr := r.act.Audit.Complete(ctx, a.row, res, r.now()); cerr != nil {
 		r.act.Logger.ErrorContext(ctx, "audit row not completed",
-			slog.Int64("audit_id", a.row), slog.String("outcome", res.Outcome), slog.Any("error", cerr))
+			slog.Int64("audit_id", a.row), slog.String(observability.FieldOutcome, res.Outcome), slog.Any(observability.FieldError, cerr))
 	}
 }
 
@@ -394,8 +395,16 @@ func (r *Review) after(ctx context.Context, a *attempt) {
 		Owner: a.pull.Owner, Repo: a.pull.Repo, Number: a.pull.Number,
 	}
 	if err := r.act.Hinter.Acted(ctx, ref); err != nil {
-		r.act.Logger.WarnContext(ctx, "thread not hinted after an action",
-			slog.Int64("repo_id", ref.RepoID), slog.Int("number", ref.Number), slog.Any("error", err))
+		r.act.Logger.WarnContext(
+			ctx,
+			"thread not hinted after an action",
+			slog.Int64(
+				observability.FieldRepoID,
+				ref.RepoID,
+			),
+			slog.Int(observability.FieldNumber, ref.Number),
+			slog.Any(observability.FieldError, err),
+		)
 	}
 }
 
@@ -448,7 +457,7 @@ func (r *Review) SubmitReview(ctx context.Context, p auth.Principal, ref PullRef
 	// which the person can see and clear; it does not undo the review.
 	key := store.ReviewKey{UserID: a.person.ID, RepoID: a.pull.RepoID, Number: a.pull.Number, HeadSHA: in.HeadSHA}
 	if err := r.state.SaveDraft(context.WithoutCancel(ctx), key, new(store.Draft), r.now()); err != nil {
-		r.act.Logger.WarnContext(ctx, "draft not removed after its review was sent", slog.Any("error", err))
+		r.act.Logger.WarnContext(ctx, "draft not removed after its review was sent", slog.Any(observability.FieldError, err))
 	}
 	r.after(ctx, a)
 	return &Sent{ID: out.ID, URL: out.URL, State: out.State, At: out.SubmittedAt}, nil

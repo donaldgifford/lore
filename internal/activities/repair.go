@@ -10,6 +10,7 @@ import (
 	"go.temporal.io/sdk/activity"
 
 	"github.com/donaldgifford/lore/internal/github/read"
+	"github.com/donaldgifford/lore/internal/observability"
 	"github.com/donaldgifford/lore/internal/platform/github"
 	"github.com/donaldgifford/lore/internal/store"
 	"github.com/donaldgifford/lore/internal/store/db"
@@ -195,8 +196,18 @@ func (a *Activities) RedeliverFailed(ctx context.Context, in *workflows.RepairIn
 		}
 		out.Redelivered++
 		mark = min(mark, d.first.ID-1)
-		a.log.InfoContext(ctx, "asked for a failed delivery again",
-			"app", in.App, "delivery_id", d.last.GUID, "event", d.last.Event, "status_code", d.last.StatusCode)
+		a.log.InfoContext(
+			ctx,
+			"asked for a failed delivery again",
+			observability.FieldApp,
+			in.App,
+			observability.FieldDeliveryID,
+			d.last.GUID,
+			observability.FieldEvent,
+			d.last.Event,
+			"status_code",
+			d.last.StatusCode,
+		)
 	}
 	for id := range held {
 		if err := a.store.SaveLastDelivery(ctx, id, mark); err != nil {
@@ -349,7 +360,7 @@ func (a *Activities) FindStaleThreads(ctx context.Context, in *workflows.RepairI
 			msg = err.Error()
 		}
 		if serr := a.store.SaveRepair(ctx, inst.ID, store.InstallationSync{}, msg); serr != nil {
-			a.log.WarnContext(ctx, "record failed repair", "installation_id", inst.ID, "error", serr)
+			a.log.WarnContext(ctx, "record failed repair", observability.FieldInstallationID, inst.ID, observability.FieldError, serr)
 		}
 		return res, err
 	}

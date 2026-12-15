@@ -197,8 +197,8 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, meta *Meta, got 
 	payload, err := verify(h.secrets[app.Name], r.Header.Get(HeaderSignature), r.Header.Get("Content-Type"), body)
 	if err != nil {
 		h.log.WarnContext(r.Context(), "rejected delivery",
-			"delivery_id", observability.LogSafe(meta.GUID), "app", app.Name,
-			"event", observability.LogSafe(meta.Event), "error", err)
+			observability.FieldDeliveryID, observability.LogSafe(meta.GUID), observability.FieldApp, app.Name,
+			observability.FieldEvent, observability.LogSafe(meta.Event), observability.FieldError, err)
 		return http.StatusUnauthorized, OutcomeUnverified
 	}
 	if meta.Event == eventPing {
@@ -232,7 +232,7 @@ func (h *Handler) record(ctx context.Context, meta *Meta, payload []byte, got *t
 		// What could be read of it is kept with the error, and nothing of
 		// it is applied.
 		h.log.WarnContext(ctx, "delivery not understood",
-			"delivery_id", observability.LogSafe(meta.GUID), "event", meta.Event, "error", terr)
+			observability.FieldDeliveryID, observability.LogSafe(meta.GUID), observability.FieldEvent, meta.Event, observability.FieldError, terr)
 		d.Error, d.Outbox, events = terr.Error(), nil, nil
 		// d.Access stands: it errs towards reading a listing again, and
 		// a revocation must not wait on the rest of the payload.
@@ -242,7 +242,7 @@ func (h *Handler) record(ctx context.Context, meta *Meta, payload []byte, got *t
 	switch {
 	case err != nil:
 		h.log.ErrorContext(ctx, "record delivery",
-			"delivery_id", observability.LogSafe(meta.GUID), "event", meta.Event, "error", err)
+			observability.FieldDeliveryID, observability.LogSafe(meta.GUID), observability.FieldEvent, meta.Event, observability.FieldError, err)
 		return http.StatusServiceUnavailable, OutcomeFailed
 	case res.Duplicate:
 		return http.StatusAccepted, OutcomeDuplicate

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/donaldgifford/lore/internal/observability"
 	"github.com/donaldgifford/lore/internal/store"
 	"github.com/donaldgifford/lore/internal/workflows"
 )
@@ -85,7 +86,7 @@ func (d *Dispatcher) Drain(ctx context.Context) {
 		n, err := d.outbox.DrainOutbox(ctx, batch, d.send)
 		if err != nil {
 			if ctx.Err() == nil {
-				d.log.ErrorContext(ctx, "drain outbox", "error", err)
+				d.log.ErrorContext(ctx, "drain outbox", observability.FieldError, err)
 			}
 			return
 		}
@@ -100,7 +101,7 @@ func (d *Dispatcher) send(ctx context.Context, row *store.OutboxRow) error {
 	err := d.dispatch(ctx, row)
 	if err != nil {
 		d.log.WarnContext(ctx, "outbox item not handed on",
-			"kind", string(row.Kind), "key", row.DedupeKey, "attempts", row.Attempts, "error", err)
+			"kind", string(row.Kind), "key", row.DedupeKey, "attempts", row.Attempts, observability.FieldError, err)
 	}
 	return err
 }

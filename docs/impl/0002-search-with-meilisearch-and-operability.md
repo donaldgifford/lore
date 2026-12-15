@@ -277,7 +277,7 @@ traces share field names, so they land together.
       API's request line ([question
       14](#14-what-identifies-a-person-in-the-logs)). Keep logging the route
       pattern and not the path
-- [ ] Write the log and span field names down once, in
+- [x] Write the log and span field names down once, in
       `internal/observability/doc.go`, and use the constants in every role
       and in the BFF
 - [ ] Traces: add a tracer provider to `internal/observability`, exporting

@@ -8,6 +8,7 @@ import (
 	apispec "github.com/donaldgifford/lore/api"
 	"github.com/donaldgifford/lore/internal/api/gen"
 	"github.com/donaldgifford/lore/internal/auth"
+	"github.com/donaldgifford/lore/internal/observability"
 )
 
 // BasePath is where the API is mounted.
@@ -78,7 +79,7 @@ func (s *Server) Handler() http.Handler {
 			WriteProblem(w, r, http.StatusBadRequest, CodeBadRequest, err.Error())
 		},
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-			s.log.ErrorContext(r.Context(), "handler error", "error", err, "request_id", requestIDFrom(r.Context()))
+			s.log.ErrorContext(r.Context(), "handler error", observability.FieldError, err, observability.FieldRequestID, requestIDFrom(r.Context()))
 			WriteProblem(w, r, http.StatusInternalServerError, CodeInternal, "")
 		},
 	})

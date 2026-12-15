@@ -13,6 +13,8 @@ import (
 
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/clientcredentials"
+
+	"github.com/donaldgifford/lore/internal/observability"
 )
 
 const (
@@ -136,7 +138,7 @@ func tokenCallback(ts oauth2.TokenSource, logger *slog.Logger) func(context.Cont
 		}
 
 		if r.err != nil {
-			logger.Warn("temporal: fetching OIDC access token failed", "error", r.err)
+			logger.Warn("temporal: fetching OIDC access token failed", observability.FieldError, r.err)
 
 			return "", fmt.Errorf("temporal: fetching OIDC access token: %w", r.err)
 		}

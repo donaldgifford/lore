@@ -26,6 +26,8 @@ import (
 	otelcontrib "go.temporal.io/sdk/contrib/opentelemetry"
 	tlog "go.temporal.io/sdk/log"
 	"golang.org/x/mod/semver"
+
+	"github.com/donaldgifford/lore/internal/observability"
 )
 
 // MinServerVersion is the oldest Temporal server lore runs against:
@@ -240,7 +242,7 @@ func Dial(ctx context.Context, cfg *Config, opts DialOptions) (client.Client, er
 			// _total, and rate() handles resets on these series either way.
 			// The contrib default panics on a meter error; a metrics
 			// fault must never take a worker down.
-			OnError: func(err error) { logger.Warn("temporal: SDK metric error", "error", err) },
+			OnError: func(err error) { logger.Warn("temporal: SDK metric error", observability.FieldError, err) },
 		})
 	}
 

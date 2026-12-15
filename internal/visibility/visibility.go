@@ -21,6 +21,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"github.com/donaldgifford/lore/internal/github/user"
+	"github.com/donaldgifford/lore/internal/observability"
 	"github.com/donaldgifford/lore/internal/store"
 	"github.com/donaldgifford/lore/internal/tokens"
 )
@@ -127,7 +128,7 @@ func (c *Cache) Ensure(ctx context.Context, userID int64) error {
 			bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), refreshTimeout)
 			defer cancel()
 			if err := c.refresh(bg, userID, false); err != nil && !errors.Is(err, tokens.ErrRevoked) {
-				c.log.WarnContext(bg, "background visibility refresh failed", "user_id", userID, "error", err)
+				c.log.WarnContext(bg, "background visibility refresh failed", observability.FieldUserID, userID, observability.FieldError, err)
 			}
 		})
 	}
@@ -166,7 +167,7 @@ func (c *Cache) read(ctx context.Context, userID int64, forced bool) error {
 		if err := c.tokens.Revoke(ctx, userID); err != nil {
 			return err
 		}
-		c.log.InfoContext(ctx, "signed a person out", "user_id", userID, "reason", "no longer on the sign-in list")
+		c.log.InfoContext(ctx, "signed a person out", observability.FieldUserID, userID, "reason", "no longer on the sign-in list")
 		return tokens.ErrRevoked
 	}
 	if err != nil {

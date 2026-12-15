@@ -7,6 +7,8 @@ import (
 	enumspb "go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
+
+	"github.com/donaldgifford/lore/internal/observability"
 )
 
 // What the steps of a repair may spend. The search is a GraphQL point a
@@ -35,7 +37,7 @@ func RepairWorkflow(ctx workflow.Context, in *RepairInput) error {
 	var errs []error
 	var red Redelivered
 	if err := workflow.ExecuteActivity(actx, RedeliverFailedActivity, in).Get(ctx, &red); err != nil {
-		log.Warn("repair: redelivery failed", "app", in.App, "error", err)
+		log.Warn("repair: redelivery failed", observability.FieldApp, in.App, observability.FieldError, err)
 		errs = append(errs, fmt.Errorf("redeliver failed deliveries of %s: %w", in.App, err))
 	}
 
@@ -56,7 +58,7 @@ func RepairWorkflow(ctx workflow.Context, in *RepairInput) error {
 		var running *temporal.ChildWorkflowExecutionAlreadyStartedError
 		switch {
 		case errors.As(err, &running):
-			log.Info("repair: the last repair is still running", "installation_id", inst.ID)
+			log.Info("repair: the last repair is still running", observability.FieldInstallationID, inst.ID)
 		case err != nil:
 			errs = append(errs, fmt.Errorf("start repair of installation %d: %w", inst.ID, err))
 		}
@@ -75,7 +77,7 @@ func RepairInstallation(ctx workflow.Context, in *RepairInstallationInput) error
 	step := func(name string, err error) {
 		if err != nil {
 			workflow.GetLogger(ctx).Warn("repair: step failed",
-				"installation_id", in.InstallationID, "step", name, "error", err)
+				observability.FieldInstallationID, in.InstallationID, "step", name, observability.FieldError, err)
 			errs = append(errs, fmt.Errorf("%s: %w", name, err))
 		}
 	}

@@ -11,6 +11,8 @@ import (
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/worker"
 	"golang.org/x/mod/semver"
+
+	"github.com/donaldgifford/lore/internal/observability"
 )
 
 // Promotion retry pacing. Temporal refuses SetCurrentVersion until the
@@ -95,9 +97,9 @@ func PromoteBuild(ctx context.Context, c client.Client, deployment, buildID stri
 
 		if attempt == promoteWarnAfter {
 			logger.Warn("temporal: still promoting build to the deployment's current version; no workflow tasks are dispatched until it lands",
-				"build_id", buildID, "attempt", attempt, "error", err)
+				"build_id", buildID, "attempt", attempt, observability.FieldError, err)
 		} else {
-			logger.Debug("temporal: promotion not accepted yet", "build_id", buildID, "attempt", attempt, "error", err)
+			logger.Debug("temporal: promotion not accepted yet", "build_id", buildID, "attempt", attempt, observability.FieldError, err)
 		}
 
 		select {

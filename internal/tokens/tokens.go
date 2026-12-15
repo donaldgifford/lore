@@ -25,6 +25,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"github.com/donaldgifford/lore/internal/github/user"
+	"github.com/donaldgifford/lore/internal/observability"
 	"github.com/donaldgifford/lore/internal/platform/github"
 	"github.com/donaldgifford/lore/internal/seal"
 	"github.com/donaldgifford/lore/internal/store"
@@ -286,6 +287,6 @@ func (s *Source) signOut(ctx context.Context, userID int64, why string) error {
 	if err := s.store.Revoke(context.WithoutCancel(ctx), userID); err != nil {
 		return err
 	}
-	s.log.InfoContext(ctx, "signed a person out", "user_id", userID, "reason", why)
+	s.log.InfoContext(ctx, "signed a person out", observability.FieldUserID, userID, "reason", why)
 	return ErrRevoked
 }

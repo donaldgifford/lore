@@ -14,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 	"github.com/pressly/goose/v3/lock"
+
+	"github.com/donaldgifford/lore/internal/observability"
 )
 
 // SchemaVersion is the schema this build of lore needs: the number of the
@@ -51,7 +53,7 @@ func Migrate(ctx context.Context, ownerDSN string, logger *slog.Logger) (Migrate
 	db := stdlib.OpenDB(*cfg)
 	defer func() {
 		if cerr := db.Close(); cerr != nil {
-			logger.WarnContext(ctx, "close migrate connection", slog.Any("error", cerr))
+			logger.WarnContext(ctx, "close migrate connection", slog.Any(observability.FieldError, cerr))
 		}
 	}()
 

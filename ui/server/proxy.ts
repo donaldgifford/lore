@@ -2,7 +2,7 @@ import type { Hono } from "hono";
 import type { StatusCode } from "hono/utils/http-status";
 
 import type { Config } from "./config";
-import type { Logger } from "./log";
+import { Field, type Logger } from "./log";
 import type { SealedCookie, Session } from "./session";
 import { apiBase, sessionPath, type UpstreamFetch } from "./upstream";
 
@@ -112,7 +112,7 @@ export function mountProxy(app: Hono, deps: ProxyDeps): void {
       const body = safeMethods.has(method) ? undefined : await c.req.arrayBuffer();
       upstream = await deps.fetch(target, { method, headers, redirect: "manual", ...(body ? { body } : {}) });
     } catch (err) {
-      deps.log("error", "api upstream unreachable", { request_id: requestId, error: String(err) });
+      deps.log("error", "api upstream unreachable", { [Field.requestId]: requestId, [Field.error]: String(err) });
       return problem(502, "Bad Gateway", "the API is unreachable");
     }
 

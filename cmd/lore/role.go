@@ -195,7 +195,7 @@ func startRole(ctx context.Context, name, path string, stdout, stderr io.Writer,
 	}
 	defer func() {
 		if err := mp.Shutdown(context.WithoutCancel(ctx)); err != nil {
-			r.log.Warn("meter provider shutdown", "error", err)
+			r.log.Warn("meter provider shutdown", observability.FieldError, err)
 		}
 	}()
 	return r.serve(ctx, fn)

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/donaldgifford/lore/internal/observability"
 	"github.com/donaldgifford/lore/internal/store"
 	"github.com/donaldgifford/lore/internal/workflows"
 )
@@ -56,7 +57,7 @@ func (a *Activities) Maintain(ctx context.Context) (*workflows.Maintained, error
 		}
 		if outcomes[0] == store.OutcomeApplied {
 			out.PurgedRepos++
-			a.log.InfoContext(ctx, "removed the threads of a repository out of scope", "repo_id", id)
+			a.log.InfoContext(ctx, "removed the threads of a repository out of scope", observability.FieldRepoID, id)
 		}
 	}
 	return out, nil
