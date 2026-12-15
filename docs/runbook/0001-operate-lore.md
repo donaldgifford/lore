@@ -38,21 +38,25 @@ created: 2026-12-13
     - [Steps](#steps-4)
     - [Verification](#verification-4)
     - [Rollback](#rollback-4)
+  - [Procedure 6: Log in to OpenBao as the api role](#procedure-6-log-in-to-openbao-as-the-api-role)
+    - [Steps](#steps-5)
+    - [Verification](#verification-5)
+    - [Rollback](#rollback-5)
 - [Troubleshooting](#troubleshooting)
   - [Scenario: a pull request is missing from the inbox, or stale](#scenario-a-pull-request-is-missing-from-the-inbox-or-stale)
-    - [Steps](#steps-5)
-  - [Scenario: following one delivery or one request](#scenario-following-one-delivery-or-one-request)
     - [Steps](#steps-6)
-  - [Scenario: webhooks are being refused](#scenario-webhooks-are-being-refused)
+  - [Scenario: following one delivery or one request](#scenario-following-one-delivery-or-one-request)
     - [Steps](#steps-7)
-  - [Scenario: work is piling up in the outbox](#scenario-work-is-piling-up-in-the-outbox)
+  - [Scenario: webhooks are being refused](#scenario-webhooks-are-being-refused)
     - [Steps](#steps-8)
-  - [Scenario: token refreshes are failing](#scenario-token-refreshes-are-failing)
+  - [Scenario: work is piling up in the outbox](#scenario-work-is-piling-up-in-the-outbox)
     - [Steps](#steps-9)
-  - [Scenario: visibility refreshes are failing](#scenario-visibility-refreshes-are-failing)
+  - [Scenario: token refreshes are failing](#scenario-token-refreshes-are-failing)
     - [Steps](#steps-10)
-  - [Scenario: a release will not roll out](#scenario-a-release-will-not-roll-out)
+  - [Scenario: visibility refreshes are failing](#scenario-visibility-refreshes-are-failing)
     - [Steps](#steps-11)
+  - [Scenario: a release will not roll out](#scenario-a-release-will-not-roll-out)
+    - [Steps](#steps-12)
 - [Escalation](#escalation)
 - [References](#references)
 <!-- markdownlint-restore -->
@@ -412,6 +416,89 @@ audit log.
 1. Put the login back in the values and upgrade the release. They sign
    in again and authorise nothing new: nothing of theirs was kept, so
    there is nothing else to restore.
+
+<!--docz:rollback:end-->
+<!--docz:procedure:end-->
+
+<!--docz:procedure:start-->
+### Procedure 6: Log in to OpenBao as the api role
+
+Let the api role log in through OpenBao's Kubernetes auth method as its
+own ServiceAccount, instead of reading a token from a Secret. Nobody is
+signed out: the transit key, and so every ciphertext, stays the same.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Give lore a policy that may seal and open with the key, and nothing
+   else:
+
+   ```sh
+   bao policy write lore-api - <<'HCL'
+   path "transit/encrypt/lore-tokens" { capabilities = ["update"] }
+   path "transit/decrypt/lore-tokens" { capabilities = ["update"] }
+   HCL
+   ```
+
+2. Enable the auth method once per cluster, if it is not already:
+
+   ```sh
+   bao auth enable kubernetes
+   bao write auth/kubernetes/config kubernetes_host=https://kubernetes.default.svc
+   ```
+
+3. Bind a role to the api role's ServiceAccount (`<release>-lore-api`,
+   or `serviceAccount.api.name`) and the audience the chart projects:
+
+   ```sh
+   bao write auth/kubernetes/role/lore-api \
+     bound_service_account_names=lore-api \
+     bound_service_account_namespaces=lore \
+     audience=openbao \
+     token_policies=lore-api token_ttl=1h token_max_ttl=4h
+   ```
+
+4. Upgrade the release with the login on and the token Secret off, in
+   one change:
+
+   ```yaml
+   lore:
+     tokens:
+       transit:
+         tokenSecret:
+           name: ""
+         kubernetes:
+           enabled: true
+           role: lore-api
+           audience: openbao
+   ```
+
+   The new api pods log in; the old ones keep their token until they
+   stop. `lore config validate` and the chart refuse a release that
+   sets both.
+
+5. Once the rollout is done, revoke the old token and delete its
+   Secret.
+
+<!--docz:steps:end-->
+
+<!--docz:verification:start-->
+#### Verification
+
+- The api pods are ready: `/readyz` seals and opens a value at start
+- `lore_openbao_logins_total{outcome="ok"}` rises on the dashboard's
+  **Token refreshes and OpenBao logins** panel, and `failed` does not
+- Signing in, and a page that reads GitHub as you, still work
+- `kubectl -n lore get secret` no longer lists an OpenBao token
+
+<!--docz:verification:end-->
+
+<!--docz:rollback:start-->
+#### Rollback
+
+1. Recreate the token Secret, and upgrade with `kubernetes.enabled:
+   false` and `tokenSecret.name` set again. Nobody is signed out either
+   way.
 
 <!--docz:rollback:end-->
 <!--docz:procedure:end-->
