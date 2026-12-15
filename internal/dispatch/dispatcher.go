@@ -107,6 +107,9 @@ func (d *Dispatcher) send(ctx context.Context, row *store.OutboxRow) error {
 
 func (d *Dispatcher) dispatch(ctx context.Context, row *store.OutboxRow) error {
 	hint := workflows.Hint{Class: workflows.ClassLive, At: row.CreatedAt}
+	if id := row.DeliveryID(); id != "" {
+		hint.DeliveryID, hint.Deliveries = id, 1
+	}
 	switch row.Kind {
 	case store.OutboxSyncThread:
 		var ref store.ThreadRef

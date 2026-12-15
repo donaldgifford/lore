@@ -23,6 +23,22 @@ type OutboxRow struct {
 	CreatedAt time.Time
 }
 
+// DeliveryIDField is the payload field that names the delivery an outbox
+// row came from, when one did.
+const DeliveryIDField = "delivery_id"
+
+// DeliveryID returns the delivery that asked for the row, or "" for work
+// that did not come from a webhook.
+func (r *OutboxRow) DeliveryID() string {
+	var v struct {
+		DeliveryID string `json:"delivery_id"`
+	}
+	if json.Unmarshal(r.Payload, &v) != nil {
+		return ""
+	}
+	return v.DeliveryID
+}
+
 // outboxHold is how long a claim keeps an item from other drains. A
 // drain that dies after claiming leaves its items to be offered again
 // once the hold runs out.

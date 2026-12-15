@@ -9,6 +9,7 @@ import (
 	"go.temporal.io/sdk/activity"
 
 	"github.com/donaldgifford/lore/internal/github/read"
+	"github.com/donaldgifford/lore/internal/observability"
 	"github.com/donaldgifford/lore/internal/store"
 	"github.com/donaldgifford/lore/internal/store/db"
 	"github.com/donaldgifford/lore/internal/workflows"
@@ -31,7 +32,38 @@ const mergeableUnknown = "UNKNOWN"
 // store (ADR-0006): the whole of its state in one query, the rest of its
 // changed files when the first page was full, and, for a deep sync,
 // everything written on it.
-func (a *Activities) SyncThreadOnce(ctx context.Context, in *workflows.SyncThreadRequest) (*workflows.SyncThreadResult, error) {
+func (a *Activities) SyncThreadOnce(ctx context.Context, in *workflows.SyncThreadRequest) (res *workflows.SyncThreadResult, err error) {
+	start := a.now()
+	defer func() { a.logSync(ctx, in, res, err, a.now().Sub(start)) }()
+	return a.syncThreadOnce(ctx, in)
+}
+
+// logSync writes the line each sync leaves, carrying the delivery that
+// caused it so the two can be found together.
+func (a *Activities) logSync(ctx context.Context, in *workflows.SyncThreadRequest, res *workflows.SyncThreadResult, err error, took time.Duration) {
+	attrs := []any{
+		observability.FieldRepoID, in.RepoID,
+		observability.FieldNumber, in.Number,
+		observability.FieldInstallationID, in.InstallationID,
+		"class", in.Class.String(),
+		observability.FieldDurationMS, took.Milliseconds(),
+	}
+	if in.DeliveryID != "" {
+		attrs = append(attrs, observability.FieldDeliveryID, observability.LogSafe(in.DeliveryID),
+			observability.FieldDeliveries, in.Deliveries)
+	}
+	if err != nil {
+		a.log.WarnContext(ctx, "sync", append(attrs, observability.FieldError, err)...)
+		return
+	}
+	outcome := res.Outcome
+	if res.Gone {
+		outcome = "gone"
+	}
+	a.log.InfoContext(ctx, "sync", append(attrs, observability.FieldOutcome, outcome)...)
+}
+
+func (a *Activities) syncThreadOnce(ctx context.Context, in *workflows.SyncThreadRequest) (*workflows.SyncThreadResult, error) {
 	res := new(workflows.SyncThreadResult)
 	repo, err := a.store.Repo(ctx, in.RepoID)
 	if errors.Is(err, store.ErrNotFound) || (err == nil && !syncable(&repo)) {

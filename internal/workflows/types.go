@@ -96,6 +96,11 @@ type Hint struct {
 	Deep bool
 	// At is when lore learned of the change, for the lag metric.
 	At time.Time
+	// DeliveryID is the webhook delivery that caused the hint, if one
+	// did. Of merged hints, the first one's is kept.
+	DeliveryID string
+	// Deliveries is how many hints from deliveries this one stands for.
+	Deliveries int
 	// Acted is set when the change is one a person made through lore.
 	// The thread is read without waiting for a burst to settle, and what
 	// is read is recorded as the action's (ADR-0005): the api role cannot
@@ -126,6 +131,10 @@ type SyncThreadRequest struct {
 	// Acted records the snapshot as following an action made through
 	// lore.
 	Acted bool
+	// DeliveryID is the first delivery the sync answers, and Deliveries
+	// how many it answers, for the log line.
+	DeliveryID string
+	Deliveries int
 }
 
 // SyncThreadResult is SyncThreadOnce's result.

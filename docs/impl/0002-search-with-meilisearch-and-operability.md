@@ -270,7 +270,7 @@ traces share field names, so they land together.
 - [x] Logs: write one `info` line for every delivery `ingest` answers, with
       delivery id, event, action, installation id, repository id, outcome
       and duration. Today a delivery that worked leaves no line
-- [ ] Logs: carry the delivery id through the outbox payload and the
+- [x] Logs: carry the delivery id through the outbox payload and the
       `SyncThread` hint into the worker's log lines. A sync that answers
       several hints logs the first id and how many there were
 - [ ] Logs: add the response size and the signed-in user's GitHub id to the

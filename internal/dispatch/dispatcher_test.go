@@ -108,7 +108,9 @@ func (f *fakeWork) synced() []store.ThreadRef {
 func TestDrain(t *testing.T) {
 	outbox := &fakeOutbox{heads: map[string][]int{"abc": {4, 9}}}
 	thread := store.ThreadRef{InstallationID: 7, RepoID: 1, Owner: "acme", Repo: "api", Number: 2}
-	outbox.add(t, store.OutboxSyncThread, thread)
+	outbox.add(t, store.OutboxSyncThread, map[string]any{
+		"installation_id": 7, "repo_id": 1, "owner": "acme", "repo": "api", "number": 2, "delivery_id": "d-1",
+	})
 	outbox.add(t, store.OutboxSyncHead, store.HeadRef{InstallationID: 7, RepoID: 1, Owner: "acme", Repo: "api", SHA: "abc"})
 	outbox.add(t, store.OutboxSyncHead, store.HeadRef{InstallationID: 7, RepoID: 1, Owner: "acme", Repo: "api", SHA: "nobody's head"})
 	outbox.add(t, store.OutboxReconcileInstallation, store.InstallationRef{InstallationID: 7})
@@ -121,6 +123,9 @@ func TestDrain(t *testing.T) {
 	want[1].Number, want[2].Number = 4, 9
 	if got := work.synced(); !slices.Equal(got, want) {
 		t.Errorf("threads hinted = %+v, want %+v", got, want)
+	}
+	if h := work.hints[0]; h.DeliveryID != "d-1" || h.Deliveries != 1 {
+		t.Errorf("first hint = %+v, want it to carry delivery d-1", h)
 	}
 	for _, h := range work.hints {
 		if h.Class != workflows.ClassLive || h.Deep || !h.At.Equal(time.Unix(1700000000, 0)) {

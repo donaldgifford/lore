@@ -3,6 +3,7 @@ package workflows
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -41,7 +42,10 @@ func TestSyncThreadCollapsesABurst(t *testing.T) {
 
 	hintAfter(env, 0, Hint{Class: ClassRepair, Deep: true, At: t0.Add(time.Second)})
 	for i := 1; i <= 4; i++ {
-		hintAfter(env, time.Duration(i)*time.Second, Hint{Class: ClassLive, At: t0.Add(time.Duration(i) * time.Minute)})
+		hintAfter(env, time.Duration(i)*time.Second, Hint{
+			Class: ClassLive, At: t0.Add(time.Duration(i) * time.Minute),
+			DeliveryID: fmt.Sprintf("d%d", i), Deliveries: 1,
+		})
 	}
 	env.ExecuteWorkflow(SyncThreadName, &threadInput)
 
@@ -51,7 +55,10 @@ func TestSyncThreadCollapsesABurst(t *testing.T) {
 	if len(reqs) != 1 {
 		t.Fatalf("SyncThreadOnce ran %d times for five hints, want 1", len(reqs))
 	}
-	want := SyncThreadRequest{InstallationID: 7, RepoID: 1, Number: 2, Class: ClassLive, Deep: true, HintedAt: t0.Add(time.Second)}
+	want := SyncThreadRequest{
+		InstallationID: 7, RepoID: 1, Number: 2, Class: ClassLive, Deep: true, HintedAt: t0.Add(time.Second),
+		DeliveryID: "d1", Deliveries: 4,
+	}
 	if reqs[0] != want {
 		t.Errorf("SyncThreadOnce request = %+v, want %+v", reqs[0], want)
 	}

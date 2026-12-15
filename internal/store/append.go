@@ -169,7 +169,7 @@ func recordDelivery(ctx context.Context, q *db.Queries, d *Delivery, events int)
 		return false, err
 	}
 	for i := range d.Outbox {
-		if err := insertOutbox(ctx, q, &d.Outbox[i]); err != nil {
+		if err := insertOutbox(ctx, q, &d.Outbox[i], d.GUID); err != nil {
 			return false, fmt.Errorf("outbox for delivery %s: %w", d.GUID, err)
 		}
 	}
@@ -266,7 +266,7 @@ func appendOne(ctx context.Context, q *db.Queries, e *Event, guid string) (Outco
 	}
 
 	for i := range e.Outbox {
-		if err := insertOutbox(ctx, q, &e.Outbox[i]); err != nil {
+		if err := insertOutbox(ctx, q, &e.Outbox[i], guid); err != nil {
 			return "", fmt.Errorf("outbox for %s: %w", e.Key, err)
 		}
 	}
@@ -358,8 +358,12 @@ func forget(ctx context.Context, q *db.Queries, repoID, purgeEventID int64) erro
 	return nil
 }
 
-func insertOutbox(ctx context.Context, q *db.Queries, item *OutboxItem) error {
-	payload, err := json.Marshal(item.Payload)
+// insertOutbox queues item. deliveryID, when not empty, is the delivery
+// that asked for it, and travels in the payload as "delivery_id" so the
+// work it causes can be found by it in the logs. Rows that collapse
+// keep the first delivery's id.
+func insertOutbox(ctx context.Context, q *db.Queries, item *OutboxItem, deliveryID string) error {
+	payload, err := outboxPayload(item.Payload, deliveryID)
 	if err != nil {
 		return fmt.Errorf("encode %s: %w", item.Kind, err)
 	}
@@ -368,6 +372,25 @@ func insertOutbox(ctx context.Context, q *db.Queries, item *OutboxItem) error {
 		DedupeKey: item.DedupeKey,
 		Payload:   payload,
 	})
+}
+
+// outboxPayload encodes payload, a JSON object, with deliveryID added
+// under DeliveryIDField.
+func outboxPayload(payload any, deliveryID string) ([]byte, error) {
+	b, err := json.Marshal(payload)
+	if err != nil || deliveryID == "" {
+		return b, err
+	}
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(b, &obj); err != nil {
+		return nil, fmt.Errorf("payload is not an object: %w", err)
+	}
+	id, err := json.Marshal(deliveryID)
+	if err != nil {
+		return nil, err
+	}
+	obj[DeliveryIDField] = id
+	return json.Marshal(obj)
 }
 
 // Advisory lock spaces: the first key of every lock lore takes, so they

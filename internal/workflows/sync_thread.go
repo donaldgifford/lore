@@ -76,6 +76,7 @@ func SyncThread(ctx workflow.Context, in *SyncThreadInput) error {
 		req := SyncThreadRequest{
 			InstallationID: in.InstallationID, RepoID: in.RepoID, Number: in.Number,
 			Class: cur.Class, Deep: cur.Deep, HintedAt: cur.At, Acted: cur.Acted,
+			DeliveryID: cur.DeliveryID, Deliveries: cur.Deliveries,
 		}
 		var res SyncThreadResult
 		err = leases.run(ctx, lease, cur.Class, SyncThreadOnceActivity, &req, &res)
@@ -133,5 +134,9 @@ func mergeHints(a, b *Hint) *Hint {
 	if out.At.IsZero() || (!b.At.IsZero() && b.At.Before(out.At)) {
 		out.At = b.At
 	}
+	if out.DeliveryID == "" {
+		out.DeliveryID = b.DeliveryID
+	}
+	out.Deliveries += b.Deliveries
 	return &out
 }
