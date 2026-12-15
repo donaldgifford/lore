@@ -605,7 +605,7 @@ for it. Nothing is indexed yet.
       volume claim named after Meilisearch's minor version ([question
       8](#8-what-happens-to-the-index-on-upgrade-or-loss)), keyed from an
       existing Secret
-- [ ] Chart, bundled: set `MEILI_MAX_INDEXING_MEMORY` and
+- [x] Chart, bundled: set `MEILI_MAX_INDEXING_MEMORY` and
       `MEILI_MAX_INDEXING_THREADS` from values, because Meilisearch
       otherwise sizes itself by the node and not by its limit. Analytics
       off, colours off, and the same security context as lore's pods

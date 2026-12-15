@@ -52,6 +52,55 @@ tests:
           path: spec.template.spec.volumes[0].persistentVolumeClaim.claimName
           value: RELEASE-NAME-lore-meilisearch-v1-60
 
+  - it: sizes Meilisearch by its pod, with analytics and colours off
+    template: templates/meilisearch.yaml
+    set:
+      search.mode: bundled
+      search.existingSecret: lore-search
+      search.bundled.maxIndexingMemory: 1 GiB
+      search.bundled.maxIndexingThreads: 4
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: MEILI_MAX_INDEXING_MEMORY, value: 1 GiB}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: MEILI_MAX_INDEXING_THREADS, value: "4"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: MEILI_NO_ANALYTICS, value: "true"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: MEILI_EXPERIMENTAL_LOGS_MODE, value: json}
+
+  - it: runs Meilisearch with lore's security context
+    template: templates/meilisearch.yaml
+    set:
+      search.mode: bundled
+      search.existingSecret: lore-search
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.securityContext.fsGroup
+          value: 65532
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.runAsUser
+          value: 65532
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: tmp, mountPath: /tmp}
+
   - it: names the volume claim after the minor version
     template: templates/meilisearch.yaml
     set:

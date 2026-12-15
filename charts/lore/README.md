@@ -215,6 +215,8 @@ dashboard select on.
 | search.bundled.image.pullPolicy | string | `"IfNotPresent"` | Pull policy |
 | search.bundled.image.repository | string | `"getmeili/meilisearch"` | The bundled Meilisearch's image |
 | search.bundled.image.tag | string | `"v1.60.1"` | Its tag. The volume is named after its minor version, so a new minor starts on an empty index, which lore rebuilds. renovate: datasource=docker depName=getmeili/meilisearch |
+| search.bundled.maxIndexingMemory | string | `"512 MiB"` | MEILI_MAX_INDEXING_MEMORY. Meilisearch otherwise takes two thirds of the node's memory, not of its own limit, and is killed for it. Keep it well under `resources.limits.memory`. |
+| search.bundled.maxIndexingThreads | int | `2` | MEILI_MAX_INDEXING_THREADS. Meilisearch otherwise takes half the node's cores, not its own CPU share. |
 | search.bundled.persistence.size | string | `"10Gi"` | Size of the index's volume claim |
 | search.bundled.persistence.storageClassName | string | `""` | Its StorageClass; empty takes the cluster's default |
 | search.bundled.resources | object | `{"limits":{"memory":"1Gi"},"requests":{"cpu":"100m","memory":"512Mi"}}` | Resources of the bundled Meilisearch |

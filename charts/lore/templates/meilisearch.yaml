@@ -60,10 +60,20 @@ spec:
     spec:
       automountServiceAccountToken: false
       enableServiceLinks: false
+      # lore's own security context: Meilisearch runs as the same nonroot
+      # user on a read-only root, writing only its volume and /tmp.
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: meilisearch
           image: "{{ $s.bundled.image.repository }}:{{ $s.bundled.image.tag }}"
           imagePullPolicy: {{ $s.bundled.image.pullPolicy }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
           ports:
             - name: http
               containerPort: 7700
@@ -78,6 +88,17 @@ spec:
               value: production
             - name: MEILI_DB_PATH
               value: /meili_data/data.ms
+            # Sized by the pod and not by the node, which Meilisearch
+            # would otherwise measure.
+            - name: MEILI_MAX_INDEXING_MEMORY
+              value: {{ $s.bundled.maxIndexingMemory | quote }}
+            - name: MEILI_MAX_INDEXING_THREADS
+              value: {{ $s.bundled.maxIndexingThreads | quote }}
+            - name: MEILI_NO_ANALYTICS
+              value: "true"
+            # One JSON object a line, without colour codes.
+            - name: MEILI_EXPERIMENTAL_LOGS_MODE
+              value: json
           livenessProbe:
             httpGet:
               path: /health
@@ -97,10 +118,14 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /meili_data
+            - name: tmp
+              mountPath: /tmp
       volumes:
         - name: data
           persistentVolumeClaim:
             claimName: {{ include "lore.search.claim" . }}
+        - name: tmp
+          emptyDir: {}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}

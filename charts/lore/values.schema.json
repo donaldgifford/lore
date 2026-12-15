@@ -517,6 +517,14 @@
                 }
               }
             },
+            "maxIndexingMemory": {
+              "type": "string",
+              "minLength": 1
+            },
+            "maxIndexingThreads": {
+              "type": "integer",
+              "minimum": 1
+            },
             "resources": {
               "type": "object"
             }

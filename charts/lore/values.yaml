@@ -219,6 +219,13 @@ search:
       size: 10Gi
       # -- Its StorageClass; empty takes the cluster's default
       storageClassName: ""
+    # -- MEILI_MAX_INDEXING_MEMORY. Meilisearch otherwise takes two
+    # thirds of the node's memory, not of its own limit, and is killed
+    # for it. Keep it well under `resources.limits.memory`.
+    maxIndexingMemory: 512 MiB
+    # -- MEILI_MAX_INDEXING_THREADS. Meilisearch otherwise takes half the
+    # node's cores, not its own CPU share.
+    maxIndexingThreads: 2
     # -- Resources of the bundled Meilisearch
     resources:
       requests:
