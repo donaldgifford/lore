@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -20,7 +21,7 @@ var allowedLabels = map[string]bool{
 	"result": true, "mode": true, "action": true, "le": true,
 }
 
-var seriesRE = regexp.MustCompile(`^(lore_[a-z_]+)\{([^}]*)\}`)
+var seriesRE = regexp.MustCompile(`^(lore_[a-z_]+)(?:\{([^}]*)\})?\s`)
 
 func TestNoLabelNamesAPersonOrRepository(t *testing.T) {
 	mp, handler, err := NewMeterProvider()
@@ -56,6 +57,7 @@ func TestNoLabelNamesAPersonOrRepository(t *testing.T) {
 			continue
 		}
 		seen[match[1]] = true
+		seen[strings.TrimSuffix(match[1], "_bucket")] = true
 		for pair := range strings.SplitSeq(match[2], ",") {
 			name, _, _ := strings.Cut(pair, "=")
 			if name != "" && !allowedLabels[name] {
@@ -63,11 +65,21 @@ func TestNoLabelNamesAPersonOrRepository(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range []string{
-		MetricWebhooks, MetricVisibilityLookups, MetricVisibilityRefreshes, MetricActions, MetricTokenRefreshes,
-	} {
-		if !seen[name] {
-			t.Errorf("%s was not exported", name)
+	// Every lore metric the chart's dashboard and alerts use is one this
+	// registry exports, or one the budget workflow publishes through the
+	// Temporal SDK (workflows.MetricBudget*).
+	fromWorkflows := map[string]bool{"lore_budget_limit": true, "lore_budget_remaining": true, "lore_budget_open_leases": true}
+	for _, file := range []string{"../../charts/lore/dashboards/lore.json", "../../charts/lore/templates/prometheusrule.yaml"} {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range usedRE.FindAllString(string(b), -1) {
+			if !seen[name] && !fromWorkflows[name] {
+				t.Errorf("%s uses %s, which nothing exports", file, name)
+			}
 		}
 	}
 }
+
+var usedRE = regexp.MustCompile(`lore_[a-z_]+`)

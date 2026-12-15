@@ -350,7 +350,7 @@ let the chart ship its dashboard to grafana-operator.
       race
 - [x] Keep repository, account and login out of every label, and hold it
       with a test over the registry
-- [ ] Dashboard: add a row for people (visibility, actions, tokens) to
+- [x] Dashboard: add a row for people (visibility, actions, tokens) to
       `charts/lore/dashboards/lore.json`
 - [ ] Alerts: token refresh failures, and visibility refresh failures, each
       with a runbook entry in RUNBOOK-0001
