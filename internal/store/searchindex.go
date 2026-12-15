@@ -224,3 +224,25 @@ func (w *Writer) OutboxDepthByKind(ctx context.Context) (map[string]int64, error
 	}
 	return out, nil
 }
+
+// QueueIndex queues index work for refs, outside any event, as a check
+// of the index does for what it finds different. It returns how many of
+// them had no work waiting or queued since since: for a check, each of
+// those is a bug.
+func (w *Writer) QueueIndex(ctx context.Context, refs []IndexRef, since time.Time) (unexpected int, err error) {
+	q := db.New(w.pool)
+	for _, ref := range refs {
+		item := IndexItem(ref)
+		known, err := q.IndexRowSince(ctx, db.IndexRowSinceParams{DedupeKey: item.DedupeKey, Since: since})
+		if err != nil {
+			return unexpected, fmt.Errorf("look for index work on %s: %w", item.DedupeKey, err)
+		}
+		if !known {
+			unexpected++
+		}
+		if err := insertOutbox(ctx, q, &item, ""); err != nil {
+			return unexpected, fmt.Errorf("queue index work on %s: %w", item.DedupeKey, err)
+		}
+	}
+	return unexpected, nil
+}

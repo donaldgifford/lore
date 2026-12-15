@@ -67,6 +67,33 @@ func (s *Starter) Reconcile(ctx context.Context, installationID int64) error {
 	return nil
 }
 
+// IndexBatch starts the one IndexBatch. One already running is left to
+// it: it takes every row waiting before it ends.
+func (s *Starter) IndexBatch(ctx context.Context) error {
+	_, err := s.Client.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
+		ID:                       workflows.IndexBatchID,
+		TaskQueue:                s.TaskQueue,
+		WorkflowIDConflictPolicy: enumspb.WORKFLOW_ID_CONFLICT_POLICY_USE_EXISTING,
+	}, workflows.IndexBatchName)
+	if err != nil {
+		return fmt.Errorf("start %s: %w", workflows.IndexBatchID, err)
+	}
+	return nil
+}
+
+// Reindex starts the one ReindexAll. One already running is left to it.
+func (s *Starter) Reindex(ctx context.Context) error {
+	_, err := s.Client.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
+		ID:                       workflows.ReindexAllID,
+		TaskQueue:                s.TaskQueue,
+		WorkflowIDConflictPolicy: enumspb.WORKFLOW_ID_CONFLICT_POLICY_USE_EXISTING,
+	}, workflows.ReindexAllName, &workflows.ReindexInput{})
+	if err != nil {
+		return fmt.Errorf("start %s: %w", workflows.ReindexAllID, err)
+	}
+	return nil
+}
+
 // Backfill starts a repository's BackfillRepo. One already running is
 // left to it; one that finished starts again and, finding nothing to do,
 // ends.

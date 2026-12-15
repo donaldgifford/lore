@@ -178,6 +178,27 @@ func (q *Queries) IndexOutboxWaiting(ctx context.Context) (bool, error) {
 	return column_1, err
 }
 
+const indexRowSince = `-- name: IndexRowSince :one
+SELECT EXISTS (
+    SELECT 1 FROM outbox
+    WHERE kind = 'index' AND dedupe_key = $1 AND (done_at IS NULL OR created_at >= $2)
+)::bool
+`
+
+type IndexRowSinceParams struct {
+	DedupeKey string
+	Since     time.Time
+}
+
+// Whether a thread's index work is waiting, or was queued at or after
+// since: a difference a check finds is expected then, and a bug if not.
+func (q *Queries) IndexRowSince(ctx context.Context, arg IndexRowSinceParams) (bool, error) {
+	row := q.db.QueryRow(ctx, indexRowSince, arg.DedupeKey, arg.Since)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const indexThreads = `-- name: IndexThreads :many
 SELECT t.repo_id, t.number, t.kind, t.title, t.body, t.state, t.author_login,
        coalesce(u.is_bot OR u.type = 'Bot', false)::bool AS author_is_bot,

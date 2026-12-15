@@ -157,3 +157,68 @@ func (c *Client) KeepEnsured(ctx context.Context, log *slog.Logger, indexes ...I
 	<-ctx.Done()
 	return ctx.Err()
 }
+
+// Exists reports whether an index exists. Meilisearch being unreachable
+// is an error, not a missing index.
+func (c *Client) Exists(ctx context.Context, uid string) (bool, error) {
+	_, err := c.svc.GetIndex(ctx, uid)
+	if err == nil {
+		return true, nil
+	}
+	var me *meilisearch.Error
+	if errors.As(err, &me) && me.StatusCode == http.StatusNotFound {
+		return false, nil
+	}
+	return false, fmt.Errorf("read index %q: %w", uid, err)
+}
+
+// DeleteIndex deletes an index and every document in it, and blocks
+// until it is gone. An index that is not there is already gone.
+func (c *Client) DeleteIndex(ctx context.Context, uid string) error {
+	task, err := c.svc.DeleteIndex(ctx, uid)
+	if err != nil {
+		return fmt.Errorf("delete index %q: %w", uid, err)
+	}
+	t, err := c.svc.WaitForTask(ctx, task.TaskUID, taskPollInterval)
+	if err != nil {
+		return fmt.Errorf("wait for task %d: %w", task.TaskUID, err)
+	}
+	if t.Status != meilisearch.TaskStatusSucceeded && t.Error.Code != "index_not_found" {
+		return fmt.Errorf("meilisearch task %d ended %s: %s", task.TaskUID, t.Status, t.Error.Message)
+	}
+	return nil
+}
+
+// Stored is what an index holds for one document: enough to compare it
+// with what the store would build, and to find its thread.
+type Stored struct {
+	ID     string `json:"id"`
+	Digest string `json:"digest"`
+	RepoID int64  `json:"repo_id"`
+	Number int    `json:"number"`
+}
+
+// storedPage is how many documents one read of an index takes.
+const storedPage = 1000
+
+// Stored reads every document of an index, its id, digest and thread
+// only, a page at a time.
+func (c *Client) Stored(ctx context.Context, uid string) ([]Stored, error) {
+	var out []Stored
+	for offset := int64(0); ; offset += storedPage {
+		var res meilisearch.DocumentsResult
+		if err := c.svc.Index(uid).GetDocuments(ctx, &meilisearch.DocumentsQuery{
+			Offset: offset, Limit: storedPage, Fields: []string{primaryKey, "digest", attrRepoID, attrNumber},
+		}, &res); err != nil {
+			return nil, fmt.Errorf("read documents of %q: %w", uid, err)
+		}
+		var page []Stored
+		if err := res.Results.DecodeInto(&page); err != nil {
+			return nil, fmt.Errorf("decode documents of %q: %w", uid, err)
+		}
+		out = append(out, page...)
+		if int64(len(page)) < storedPage {
+			return out, nil
+		}
+	}
+}

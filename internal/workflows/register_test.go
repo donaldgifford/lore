@@ -26,10 +26,14 @@ func newEnv(t *testing.T) *testsuite.TestWorkflowEnvironment {
 	env := suite.NewTestWorkflowEnvironment()
 	Register(env)
 	for name, fn := range map[string]any{
-		AcquireBudgetActivity:  func(context.Context, *AcquireInput) (*AcquireResult, error) { return nil, errStub },
-		ReadRateLimitActivity:  func(context.Context, *ReadRateLimitInput) (*Readings, error) { return nil, errStub },
-		SyncThreadOnceActivity: func(context.Context, *SyncThreadRequest) (*SyncThreadResult, error) { return nil, errStub },
-		BackfillPageActivity:   func(context.Context, *BackfillInput) (*BackfillResult, error) { return nil, errStub },
+		AcquireBudgetActivity:   func(context.Context, *AcquireInput) (*AcquireResult, error) { return nil, errStub },
+		ReadRateLimitActivity:   func(context.Context, *ReadRateLimitInput) (*Readings, error) { return nil, errStub },
+		SyncThreadOnceActivity:  func(context.Context, *SyncThreadRequest) (*SyncThreadResult, error) { return nil, errStub },
+		BackfillPageActivity:    func(context.Context, *BackfillInput) (*BackfillResult, error) { return nil, errStub },
+		WriteIndexBatchActivity: func(context.Context) (IndexBatchResult, error) { return IndexBatchResult{}, errStub },
+		BeginReindexActivity:    func(context.Context, string) error { return errStub },
+		ReindexPageActivity:     func(context.Context, *ReindexInput) (ReindexPageResult, error) { return ReindexPageResult{}, errStub },
+		GoLiveActivity:          func(context.Context, string) (int64, error) { return 0, errStub },
 	} {
 		env.RegisterActivityWithOptions(fn, activity.RegisterOptions{Name: name})
 	}

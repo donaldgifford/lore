@@ -27,12 +27,25 @@ type Metrics interface {
 	Synced(class string, lag time.Duration)
 	// GraphQL records the points one query cost.
 	GraphQL(operation string, points int)
+	// IndexWritten records a write to the search index, and how long
+	// each change it carried had waited.
+	IndexWritten(operation string, documents int, lags []time.Duration)
+	// IndexFailed records a failed write to or check of the index.
+	IndexFailed(operation string)
+	// IndexRebuilt records a pair going live.
+	IndexRebuilt(at time.Time)
+	// IndexVerified records what a check of the index found.
+	IndexVerified(missing, extra, different, unexpected int)
 }
 
 type nopMetrics struct{}
 
-func (nopMetrics) Synced(string, time.Duration) {}
-func (nopMetrics) GraphQL(string, int)          {}
+func (nopMetrics) Synced(string, time.Duration)              {}
+func (nopMetrics) GraphQL(string, int)                       {}
+func (nopMetrics) IndexWritten(string, int, []time.Duration) {}
+func (nopMetrics) IndexFailed(string)                        {}
+func (nopMetrics) IndexRebuilt(time.Time)                    {}
+func (nopMetrics) IndexVerified(int, int, int, int)          {}
 
 // Options configure the Activities.
 type Options struct {
@@ -42,6 +55,8 @@ type Options struct {
 	// Starter starts and signals workflows: the budget, and the
 	// SyncThread of each thread repair finds stale.
 	Starter *dispatch.Starter
+	// Search writes the search index; nil without a search block.
+	Search SearchIndex
 	// Metrics may be nil.
 	Metrics Metrics
 	Logger  *slog.Logger
@@ -55,6 +70,7 @@ type Activities struct {
 	store   *store.Writer
 	gh      *Clients
 	start   *dispatch.Starter
+	search  SearchIndex
 	metrics Metrics
 	log     *slog.Logger
 	now     func() time.Time
@@ -67,6 +83,7 @@ func New(opts *Options) *Activities {
 		store:   opts.Store,
 		gh:      opts.GitHub,
 		start:   opts.Starter,
+		search:  opts.Search,
 		metrics: opts.Metrics,
 		log:     opts.Logger,
 		now:     opts.Now,
@@ -101,6 +118,11 @@ func (a *Activities) Register(r Registry) {
 		workflows.FindStaleThreadsActivity:      a.FindStaleThreads,
 		workflows.RefreshTeamsActivity:          a.RefreshTeams,
 		workflows.MaintainActivity:              a.Maintain,
+		workflows.WriteIndexBatchActivity:       a.WriteIndexBatch,
+		workflows.BeginReindexActivity:          a.BeginReindex,
+		workflows.ReindexPageActivity:           a.ReindexPage,
+		workflows.GoLiveActivity:                a.GoLiveIndex,
+		workflows.VerifyIndexActivity:           a.VerifyIndex,
 	} {
 		r.RegisterActivityWithOptions(fn, activity.RegisterOptions{Name: name})
 	}

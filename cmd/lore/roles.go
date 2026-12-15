@@ -130,9 +130,17 @@ func runWorker(args []string, stdout, stderr io.Writer) int {
 		if err != nil {
 			return err
 		}
-		w := worker.New(&worker.Options{
+		opts := &worker.Options{
 			Config: r.cfg, Temporal: c, Worker: wc, Store: r.writer(), Metrics: metrics, Logger: r.log,
-		})
+		}
+		var sc *search.Client
+		if r.cfg.Search.Enabled() {
+			if sc, err = r.searchClient(r.cfg.Search.IndexKeyFile); err != nil {
+				return err
+			}
+			opts.Search = sc
+		}
+		w := worker.New(opts)
 		r.health.Add(observability.Check{Name: "worker", Check: func(context.Context) error {
 			if !w.Started() {
 				return errors.New("not started")
@@ -140,11 +148,7 @@ func runWorker(args []string, stdout, stderr io.Writer) int {
 			return nil
 		}})
 		r.background("worker", w.Run)
-		if r.cfg.Search.Enabled() {
-			sc, err := r.searchClient(r.cfg.Search.IndexKeyFile)
-			if err != nil {
-				return err
-			}
+		if sc != nil {
 			r.background("search indexes", func(ctx context.Context) error {
 				return sc.KeepEnsured(ctx, r.log, search.Indexes()...)
 			})

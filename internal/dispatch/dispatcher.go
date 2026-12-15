@@ -28,6 +28,8 @@ const (
 type Outbox interface {
 	DrainOutbox(ctx context.Context, batch int, send func(context.Context, *store.OutboxRow) error) (int, error)
 	OpenThreadsByHead(ctx context.Context, repoID int64, sha string) ([]int, error)
+	// IndexWaiting reports whether index rows wait for IndexBatch.
+	IndexWaiting(ctx context.Context) (bool, error)
 }
 
 // Work is what a Dispatcher turns outbox rows into. *Starter implements
@@ -35,6 +37,8 @@ type Outbox interface {
 type Work interface {
 	SyncThread(ctx context.Context, ref store.ThreadRef, hint *workflows.Hint) error
 	Reconcile(ctx context.Context, installationID int64) error
+	// IndexBatch starts the one IndexBatch, if it is not running.
+	IndexBatch(ctx context.Context) error
 }
 
 // Dispatcher drains the outbox into Temporal.
@@ -83,8 +87,30 @@ func (d *Dispatcher) Run(ctx context.Context) error {
 
 // Drain hands on everything that is waiting now. An item that could not
 // be handed on stays in the outbox and is offered again later; an error
-// claiming is logged and left to the next drain.
+// claiming is logged and left to the next drain. Index rows are not
+// handed on one by one: while any wait, the one IndexBatch is started,
+// and it claims them itself (IMPL-0002 question 5).
 func (d *Dispatcher) Drain(ctx context.Context) {
+	d.drain(ctx)
+	d.index(ctx)
+}
+
+// index starts IndexBatch while index rows wait. Starting it when it
+// runs already does nothing.
+func (d *Dispatcher) index(ctx context.Context) {
+	waiting, err := d.outbox.IndexWaiting(ctx)
+	if err != nil || !waiting {
+		if err != nil && ctx.Err() == nil {
+			d.log.ErrorContext(ctx, "look for index rows", observability.FieldError, err)
+		}
+		return
+	}
+	if err := d.work.IndexBatch(ctx); err != nil && ctx.Err() == nil {
+		d.log.WarnContext(ctx, "index batch not started", observability.FieldError, err)
+	}
+}
+
+func (d *Dispatcher) drain(ctx context.Context) {
 	for ctx.Err() == nil {
 		n, err := d.outbox.DrainOutbox(ctx, batch, d.send)
 		if err != nil {

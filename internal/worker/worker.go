@@ -37,6 +37,8 @@ type Options struct {
 	Store *store.Writer
 	// GitHub overrides the clients built from Config (tests).
 	GitHub *activities.Clients
+	// Search writes the search index; nil without a search block.
+	Search activities.SearchIndex
 	// Metrics may be nil.
 	Metrics activities.Metrics
 	Logger  *slog.Logger
@@ -80,6 +82,7 @@ func (w *Worker) Run(ctx context.Context) error {
 		Starter: &dispatch.Starter{
 			Client: o.Temporal, TaskQueue: o.Worker.TaskQueue, Debounce: o.Config.Sync.Debounce,
 		},
+		Search:  o.Search,
 		Metrics: o.Metrics,
 		Logger:  w.log,
 		Now:     o.Now,

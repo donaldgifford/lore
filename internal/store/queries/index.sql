@@ -120,3 +120,11 @@ ORDER BY b.suffix;
 
 -- name: DeleteSearchIndex :exec
 DELETE FROM search_index WHERE suffix = @suffix;
+
+-- name: IndexRowSince :one
+-- Whether a thread's index work is waiting, or was queued at or after
+-- since: a difference a check finds is expected then, and a bug if not.
+SELECT EXISTS (
+    SELECT 1 FROM outbox
+    WHERE kind = 'index' AND dedupe_key = @dedupe_key AND (done_at IS NULL OR created_at >= @since)
+)::bool;

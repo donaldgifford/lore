@@ -20,7 +20,11 @@ type fakeOutbox struct {
 	rows  []store.OutboxRow
 	heads map[string][]int
 	err   error
+	// index is whether index rows wait.
+	index bool
 }
+
+func (f *fakeOutbox) IndexWaiting(context.Context) (bool, error) { return f.index, nil }
 
 func (f *fakeOutbox) add(t *testing.T, kind store.OutboxKind, payload any) {
 	t.Helper()
@@ -76,6 +80,15 @@ type fakeWork struct {
 	hints      []workflows.Hint
 	reconciled []int64
 	err        error
+	// batches is how many times IndexBatch was started.
+	batches int
+}
+
+func (f *fakeWork) IndexBatch(context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.batches++
+	return nil
 }
 
 func (f *fakeWork) SyncThread(_ context.Context, ref store.ThreadRef, hint *workflows.Hint) error {
@@ -186,5 +199,19 @@ func TestRun(t *testing.T) {
 	cancel()
 	if err := <-done; err != nil {
 		t.Errorf("Run() = %v, want nil when its context ends", err)
+	}
+}
+
+func TestDrainStartsIndexBatchWhileRowsWait(t *testing.T) {
+	outbox, work := new(fakeOutbox), new(fakeWork)
+	d := NewDispatcher(outbox, work, nil, 0)
+	d.Drain(t.Context())
+	if work.batches != 0 {
+		t.Errorf("IndexBatch started %d times with no index rows, want none", work.batches)
+	}
+	outbox.index = true
+	d.Drain(t.Context())
+	if work.batches != 1 {
+		t.Errorf("IndexBatch started %d times with index rows waiting, want once", work.batches)
 	}
 }

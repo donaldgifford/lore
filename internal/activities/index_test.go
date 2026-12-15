@@ -9,6 +9,7 @@ import (
 
 	"github.com/donaldgifford/lore/internal/search"
 	"github.com/donaldgifford/lore/internal/store"
+	"github.com/donaldgifford/lore/internal/workflows"
 )
 
 func snapThread(repo int64, number int, state string, entries ...store.IndexEntry) store.IndexThread {
@@ -96,5 +97,28 @@ func TestIndexChangeWrite(t *testing.T) {
 	}
 	if !slices.Equal(r.calls, want) {
 		t.Errorf("writes:\n%v\nwant:\n%v", r.calls, want)
+	}
+}
+
+func TestCompareIndex(t *testing.T) {
+	want := map[string]expected{
+		"1-1":       {digest: "a", thread: store.IndexRef{RepoID: 1, Number: 1}},
+		"comment-1": {digest: "b", thread: store.IndexRef{RepoID: 1, Number: 1}},
+		"1-2":       {digest: "c", thread: store.IndexRef{RepoID: 1, Number: 2}},
+		"1-3":       {digest: "d", thread: store.IndexRef{RepoID: 1, Number: 3}},
+	}
+	threads := []search.Stored{
+		{ID: "1-1", Digest: "a", RepoID: 1, Number: 1},
+		{ID: "1-2", Digest: "old", RepoID: 1, Number: 2},
+		{ID: "2-9", Digest: "x", RepoID: 2, Number: 9},
+	}
+	entries := []search.Stored{{ID: "comment-1", Digest: "b", RepoID: 1, Number: 1}}
+	var res workflows.VerifyIndexResult
+	refs := compareIndex(&res, want, threads, entries)
+	if res.Missing != 1 || res.Extra != 1 || res.Different != 1 {
+		t.Errorf("found %+v, want one of each", res)
+	}
+	if w := []store.IndexRef{{RepoID: 1, Number: 2}, {RepoID: 1, Number: 3}, {RepoID: 2, Number: 9}}; !slices.Equal(refs, w) {
+		t.Errorf("queued %v, want %v", refs, w)
 	}
 }

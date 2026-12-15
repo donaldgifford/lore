@@ -668,15 +668,15 @@ than none.
       and every entry's, so that closing a pull request also updates the
       copies on its comments. Deleted entries leave a row behind in the
       store, and their documents are deleted from it
-- [ ] `ingest`'s dispatcher does not hand `index` rows over one by one.
+- [x] `ingest`'s dispatcher does not hand `index` rows over one by one.
       While any are waiting it starts the `IndexBatch` workflow, under one
       fixed workflow id, doing nothing if it is already running
-- [ ] `IndexBatch` ([question 5](#5-what-writes-to-the-index)): an activity
+- [x] `IndexBatch` ([question 5](#5-what-writes-to-the-index)): an activity
       claims a batch of rows, writes both indexes, waits for both of
       Meilisearch's tasks and only then completes the rows. The workflow
       repeats it until none are waiting, and then ends. Batches are limited
       by size in bytes as well as by count
-- [ ] One workflow id means one writer, so an older document cannot
+- [x] One workflow id means one writer, so an older document cannot
       overwrite a newer one. An activity stops its requests before its
       timeout, so that a retry never overlaps it
 - [x] Make `lore_outbox_depth` a gauge per kind, and keep
