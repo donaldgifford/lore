@@ -39,13 +39,16 @@ const (
 type InboxReader interface {
 	InboxView(ctx context.Context, set store.RepoSet, view store.InboxView, q *store.InboxQuery) ([]store.InboxRecord, error)
 	InboxCounts(ctx context.Context, set store.RepoSet, q *store.InboxQuery) (map[store.InboxView]int, error)
+	InboxRepositories(ctx context.Context, set store.RepoSet, view store.InboxView, q *store.InboxQuery) ([]store.InboxRepository, error)
 }
 
-// Filter narrows the inbox to an account's repositories, and to one of
-// them by name. The zero value does not narrow.
+// Filter narrows the inbox to an account's repositories, to one of them
+// by name, and to what people or bots opened. The zero value does not
+// narrow.
 type Filter struct {
-	Owner string
-	Repo  string
+	Owner  string
+	Repo   string
+	Author store.AuthorKind
 }
 
 // ViewCount is a view and how many pull requests it holds.
@@ -95,7 +98,7 @@ func (i *Inbox) query(ctx context.Context, p auth.Principal, f Filter) (store.Re
 		return store.RepoSet{}, nil, err
 	}
 	return set, &store.InboxQuery{
-		UserID: id, Login: p.Login(), Owner: f.Owner, Repo: f.Repo, DoneSince: i.now().Add(-DoneWindow),
+		UserID: id, Login: p.Login(), Owner: f.Owner, Repo: f.Repo, Author: f.Author, DoneSince: i.now().Add(-DoneWindow),
 	}, nil
 }
 
@@ -158,6 +161,20 @@ func (i *Inbox) View(ctx context.Context, p auth.Principal, view store.InboxView
 		page.Rows = append(page.Rows, Row{InboxRecord: recs[k], Reason: reason(view, &recs[k], now)})
 	}
 	return page, nil
+}
+
+// Repositories returns the repositories a view holds pull requests of
+// for p, by name: what the view can be narrowed to. It is always the
+// whole view's, so a picker offers the way out of a narrowing too.
+func (i *Inbox) Repositories(ctx context.Context, p auth.Principal, view store.InboxView) ([]store.InboxRepository, error) {
+	if !knownView(view) {
+		return nil, ErrUnknownView
+	}
+	set, q, err := i.query(ctx, p, Filter{})
+	if err != nil {
+		return nil, err
+	}
+	return i.reader.InboxRepositories(ctx, set, view, q)
 }
 
 func knownView(view store.InboxView) bool {

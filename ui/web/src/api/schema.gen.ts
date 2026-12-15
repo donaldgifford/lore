@@ -110,6 +110,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/inbox/{view}/repositories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The repositories one inbox view holds pull requests of.
+         * @description What the view can be narrowed to, by name, with how many pull
+         *     requests people and bots opened in each. Always the whole view's,
+         *     whatever the caller has narrowed it to.
+         */
+        get: operations["listViewRepositories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/repos/{owner}/{repo}/pulls/{number}": {
         parameters: {
             query?: never;
@@ -325,6 +347,17 @@ export interface components {
             id: components["schemas"]["ViewID"];
             /** @description Pull requests in the view that the person can see. */
             count: number;
+        };
+        InboxRepositories: {
+            items: components["schemas"]["InboxRepository"][];
+        };
+        /** @description A repository with pull requests in a view. */
+        InboxRepository: {
+            repository: components["schemas"]["RepositoryRef"];
+            /** @description Pull requests in the view that a person opened. */
+            people: number;
+            /** @description Pull requests in the view that a bot opened. */
+            bots: number;
         };
         InboxPage: {
             items: components["schemas"]["InboxRow"][];
@@ -603,6 +636,8 @@ export interface components {
         Owner: string;
         /** @description Narrow to the repository of this name. Meant to be used with owner. */
         Repo: string;
+        /** @description Narrow to pull requests opened by people, or by bots such as Dependabot and Renovate. */
+        Author: "people" | "bots";
         /** @description The next_page_token of the page before. Opaque. */
         PageToken: string;
         /** @description The most items to answer with. */
@@ -710,6 +745,8 @@ export interface operations {
                 owner?: components["parameters"]["Owner"];
                 /** @description Narrow to the repository of this name. Meant to be used with owner. */
                 repo?: components["parameters"]["Repo"];
+                /** @description Narrow to pull requests opened by people, or by bots such as Dependabot and Renovate. */
+                author?: components["parameters"]["Author"];
             };
             header?: never;
             path?: never;
@@ -736,6 +773,8 @@ export interface operations {
                 owner?: components["parameters"]["Owner"];
                 /** @description Narrow to the repository of this name. Meant to be used with owner. */
                 repo?: components["parameters"]["Repo"];
+                /** @description Narrow to pull requests opened by people, or by bots such as Dependabot and Renovate. */
+                author?: components["parameters"]["Author"];
                 /** @description The next_page_token of the page before. Opaque. */
                 page_token?: components["parameters"]["PageToken"];
                 /** @description The most items to answer with. */
@@ -756,6 +795,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InboxPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listViewRepositories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                view: components["schemas"]["ViewID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The repositories, in order of name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxRepositories"];
                 };
             };
             default: components["responses"]["Error"];

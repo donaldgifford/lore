@@ -102,8 +102,19 @@ func inboxFixture() []store.Event {
 		inboxPull(publicRepoID, 15, 33, func(m *store.ThreadSynced) { m.Draft, m.ReviewRequests = true, []store.ReviewRequest{askBob} }),
 		// needs-review, in the private repository.
 		inboxPull(privateRepoID, 1, 34, ask(askBob)),
+		// needs-review, opened by bots: one GitHub says is a bot, and one
+		// known only by its login.
+		inboxPull(publicRepoID, 16, 35, by(store.User{ID: 901, Login: "renovate-app", Type: "Bot"}, askBob)),
+		inboxPull(publicRepoID, 17, 36, by(store.User{ID: 902, Login: "dependabot[bot]"}, askBob)),
 	}
 }
+
+func by(author store.User, who ...store.ReviewRequest) func(*store.ThreadSynced) {
+	return func(m *store.ThreadSynced) { m.Author, m.ReviewRequests = &author, who }
+}
+
+// botOpened is the fixture's pull requests that a bot opened.
+func botOpened(k pullKey) bool { return k.repo == publicRepoID && (k.number == 16 || k.number == 17) }
 
 type pullKey struct {
 	repo   int64
@@ -165,7 +176,7 @@ INSERT INTO user_access (user_id, refreshed_at) VALUES (12, now())`); err != nil
 	}
 	// Newest activity first.
 	want := map[store.InboxView][]pullKey{
-		store.ViewNeedsReview:   append([]pullKey{{privateRepoID, 1}}, pub(5, 2, 1)...),
+		store.ViewNeedsReview:   slices.Concat(pub(17, 16), []pullKey{{privateRepoID, 1}}, pub(5, 2, 1)),
 		store.ViewChangedSince:  pub(4),
 		store.ViewMineAttention: pub(7, 6),
 		store.ViewMineWaiting:   pub(9),
@@ -201,6 +212,18 @@ INSERT INTO user_access (user_id, refreshed_at) VALUES (12, now())`); err != nil
 			name: "narrowed to a repository that does not exist", set: everything, keep: func(pullKey) bool { return false },
 			narrow: func(q *store.InboxQuery) { q.Repo = "nope" },
 		},
+		{
+			name: "narrowed to people", set: everything, keep: func(k pullKey) bool { return !botOpened(k) },
+			narrow: func(q *store.InboxQuery) { q.Author = store.AuthorPeople },
+		},
+		{
+			name: "narrowed to bots", set: everything, keep: botOpened,
+			narrow: func(q *store.InboxQuery) { q.Author = store.AuthorBots },
+		},
+		{
+			name: "narrowed to bots in a repository with none", set: everything, keep: func(pullKey) bool { return false },
+			narrow: func(q *store.InboxQuery) { q.Owner, q.Repo, q.Author = "acme", "secrets", store.AuthorBots },
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -233,6 +256,36 @@ INSERT INTO user_access (user_id, refreshed_at) VALUES (12, now())`); err != nil
 			}
 		})
 	}
+
+	t.Run("the repositories of a view are its rows', counted", func(t *testing.T) {
+		for name, set := range map[string]store.RepoSet{"everything": everything, "public": publicOnly, "nothing": {}} {
+			for _, view := range store.InboxViews() {
+				wantRepos := make(map[int64]store.InboxRepository)
+				for _, r := range e.pageThrough(t, set, view, query) {
+					w := wantRepos[r.RepoID]
+					w.RepoID, w.Owner, w.Repo = r.RepoID, r.Owner, r.Repo
+					if r.AuthorIsBot {
+						w.Bots++
+					} else {
+						w.People++
+					}
+					wantRepos[r.RepoID] = w
+				}
+				got, err := e.reader.InboxRepositories(ctx, set, view, &query)
+				if err != nil {
+					t.Fatalf("InboxRepositories(%s) = %v", view, err)
+				}
+				if len(got) != len(wantRepos) {
+					t.Errorf("%s of %s: %d repositories, want %d", view, name, len(got), len(wantRepos))
+				}
+				for _, r := range got {
+					if r != wantRepos[r.RepoID] {
+						t.Errorf("%s of %s: %+v, want %+v", view, name, r, wantRepos[r.RepoID])
+					}
+				}
+			}
+		}
+	})
 
 	t.Run("the facts a reason is made from", func(t *testing.T) {
 		rows := make(map[pullKey]store.InboxRecord)

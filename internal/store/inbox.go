@@ -30,6 +30,26 @@ func InboxViews() []InboxView {
 	}
 }
 
+// AuthorKind is who opened a pull request: a person or a bot. Empty is
+// either.
+type AuthorKind string
+
+// The kinds of author an inbox can be narrowed to.
+const (
+	AuthorPeople AuthorKind = "people"
+	AuthorBots   AuthorKind = "bots"
+)
+
+// InboxRepository is a repository with pull requests in a view, and how
+// many of them people opened and how many bots did.
+type InboxRepository struct {
+	RepoID int64
+	Owner  string
+	Repo   string
+	People int
+	Bots   int
+}
+
 // InboxCursor is where a page of a view ended: the last row's place in
 // the order (updated_at, repo_id, number), all descending.
 type InboxCursor struct {
@@ -50,6 +70,8 @@ type InboxQuery struct {
 	// does.
 	Owner string
 	Repo  string
+	// Author narrows to what people opened or what bots did.
+	Author AuthorKind
 	// DoneSince is how far back ViewDone looks.
 	DoneSince time.Time
 	// After is the cursor of the page before, or nil for the first.
@@ -145,37 +167,37 @@ func (r *Reader) inboxKeys(ctx context.Context, set RepoSet, view InboxView, q *
 	switch view {
 	case ViewNeedsReview:
 		return inboxKeys(d.InboxNeedsReview(ctx, db.InboxNeedsReviewParams{
-			UserID: q.UserID, Login: q.Login, Allowed: allowed, Owner: q.Owner, Repo: q.Repo,
+			UserID: q.UserID, Login: q.Login, Allowed: allowed, Owner: q.Owner, Repo: q.Repo, Author: string(q.Author),
 			Paged: paged, AfterAt: after.UpdatedAt, AfterRepo: after.RepoID, AfterNumber: number, PageSize: limit,
 		}))
 	case ViewChangedSince:
 		return inboxKeys(d.InboxChangedSince(ctx, db.InboxChangedSinceParams{
-			UserID: q.UserID, Allowed: allowed, Owner: q.Owner, Repo: q.Repo,
+			UserID: q.UserID, Allowed: allowed, Owner: q.Owner, Repo: q.Repo, Author: string(q.Author),
 			Paged: paged, AfterAt: after.UpdatedAt, AfterRepo: after.RepoID, AfterNumber: number, PageSize: limit,
 		}))
 	case ViewMineAttention:
 		return inboxKeys(d.InboxMineAttention(ctx, db.InboxMineAttentionParams{
-			UserID: q.UserID, Allowed: allowed, Owner: q.Owner, Repo: q.Repo,
+			UserID: q.UserID, Allowed: allowed, Owner: q.Owner, Repo: q.Repo, Author: string(q.Author),
 			Paged: paged, AfterAt: after.UpdatedAt, AfterRepo: after.RepoID, AfterNumber: number, PageSize: limit,
 		}))
 	case ViewMineWaiting:
 		return inboxKeys(d.InboxMineWaiting(ctx, db.InboxMineWaitingParams{
-			UserID: q.UserID, Allowed: allowed, Owner: q.Owner, Repo: q.Repo,
+			UserID: q.UserID, Allowed: allowed, Owner: q.Owner, Repo: q.Repo, Author: string(q.Author),
 			Paged: paged, AfterAt: after.UpdatedAt, AfterRepo: after.RepoID, AfterNumber: number, PageSize: limit,
 		}))
 	case ViewMineReady:
 		return inboxKeys(d.InboxMineReady(ctx, db.InboxMineReadyParams{
-			UserID: q.UserID, Allowed: allowed, Owner: q.Owner, Repo: q.Repo,
+			UserID: q.UserID, Allowed: allowed, Owner: q.Owner, Repo: q.Repo, Author: string(q.Author),
 			Paged: paged, AfterAt: after.UpdatedAt, AfterRepo: after.RepoID, AfterNumber: number, PageSize: limit,
 		}))
 	case ViewMineDrafts:
 		return inboxKeys(d.InboxMineDrafts(ctx, db.InboxMineDraftsParams{
-			UserID: q.UserID, Allowed: allowed, Owner: q.Owner, Repo: q.Repo,
+			UserID: q.UserID, Allowed: allowed, Owner: q.Owner, Repo: q.Repo, Author: string(q.Author),
 			Paged: paged, AfterAt: after.UpdatedAt, AfterRepo: after.RepoID, AfterNumber: number, PageSize: limit,
 		}))
 	case ViewDone:
 		return inboxKeys(d.InboxDone(ctx, db.InboxDoneParams{
-			UserID: q.UserID, Login: q.Login, Since: q.DoneSince, Allowed: allowed, Owner: q.Owner, Repo: q.Repo,
+			UserID: q.UserID, Login: q.Login, Since: q.DoneSince, Allowed: allowed, Owner: q.Owner, Repo: q.Repo, Author: string(q.Author),
 			Paged: paged, AfterAt: after.UpdatedAt, AfterRepo: after.RepoID, AfterNumber: number, PageSize: limit,
 		}))
 	}
@@ -251,7 +273,7 @@ func inboxRecord(k *inboxKey, row *db.InboxThreadsRow) (InboxRecord, error) {
 // not used.
 func (r *Reader) InboxCounts(ctx context.Context, set RepoSet, q *InboxQuery) (map[InboxView]int, error) {
 	row, err := db.New(r.pool).InboxCounts(ctx, db.InboxCountsParams{
-		Allowed: set.allowed(), Owner: q.Owner, Repo: q.Repo, UserID: q.UserID, Login: q.Login, Since: q.DoneSince,
+		Allowed: set.allowed(), Owner: q.Owner, Repo: q.Repo, Author: string(q.Author), UserID: q.UserID, Login: q.Login, Since: q.DoneSince,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("count inbox of user %d: %w", q.UserID, err)
@@ -261,4 +283,24 @@ func (r *Reader) InboxCounts(ctx context.Context, set RepoSet, q *InboxQuery) (m
 		ViewMineAttention: int(row.MineAttention), ViewMineWaiting: int(row.MineWaiting),
 		ViewMineReady: int(row.MineReady), ViewMineDrafts: int(row.MineDrafts), ViewDone: int(row.Done),
 	}, nil
+}
+
+// InboxRepositories returns the repositories in set that a view of a
+// person's inbox holds pull requests of, by name. It answers for the
+// whole view: q's narrowing, After and Limit are not used.
+func (r *Reader) InboxRepositories(ctx context.Context, set RepoSet, view InboxView, q *InboxQuery) ([]InboxRepository, error) {
+	rows, err := db.New(r.pool).InboxRepositories(ctx, db.InboxRepositoriesParams{
+		Allowed: set.allowed(), View: string(view), UserID: q.UserID, Login: q.Login, Since: q.DoneSince,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read repositories of inbox view %s: %w", view, err)
+	}
+	out := make([]InboxRepository, len(rows))
+	for i := range rows {
+		out[i] = InboxRepository{
+			RepoID: rows[i].RepoID, Owner: rows[i].OwnerLogin, Repo: rows[i].RepoName,
+			People: int(rows[i].People), Bots: int(rows[i].Bots),
+		}
+	}
+	return out, nil
 }

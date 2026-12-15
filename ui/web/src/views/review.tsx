@@ -34,6 +34,7 @@ import {
   useReviewComments,
   useSetViewed,
 } from "../api/review";
+import { type Narrow, parseNarrow } from "../api/inbox";
 import { ChecksBadge, Delta, ReviewBadge, StateBadge } from "../components/badges";
 import { type DiffLineAnnotation, DiffScroller, type DiffStyle, DiffWorkers, type FileDiffMetadata, filesOf, PatchFile, type SelectedLineRange } from "../components/diff";
 import { Markdown } from "../components/markdown";
@@ -51,9 +52,10 @@ import { type ViewId, VIEWS } from "./views";
 // reviewed pull request stays in place instead of the list shifting
 // under the reader.
 export function ReviewView() {
-  const { view, at, only } = useSearch({ from: "/shell/review" });
+  const { view, at, only, owner, repo, author } = useSearch({ from: "/shell/review" });
+  const narrow = parseNarrow({ owner, repo, author });
   const navigate = useNavigate();
-  const queue = useQueue(view, only, at);
+  const queue = useQueue(view, narrow, only, at);
   const prefetch = usePrefetchPull();
   const workers = use(WorkerFactoryContext);
 
@@ -73,7 +75,7 @@ export function ReviewView() {
 
   const go = (to: number) => {
     const target = queue.items[to];
-    if (target) void navigate({ to: "/review", search: { view, at: target.id, ...(only ? { only } : {}) } });
+    if (target) void navigate({ to: "/review", search: { view, ...narrow, at: target.id, ...(only ? { only } : {}) } });
   };
 
   if (queue.isPending) {
@@ -89,7 +91,7 @@ export function ReviewView() {
         title="Nothing to review"
         description={`${label} is empty.`}
         action={
-          <Button variant="outline" size="sm" nativeButton={false} render={<Link to="/" search={{ view }} />}>
+          <Button variant="outline" size="sm" nativeButton={false} render={<Link to="/" search={{ view, ...narrow }} />}>
             Back to the inbox
           </Button>
         }
@@ -100,7 +102,7 @@ export function ReviewView() {
   return (
     <DiffWorkers factory={workers}>
       <div className="space-y-4">
-        <QueueBar label={label} view={view} index={index} length={queue.items.length} go={go} />
+        <QueueBar label={label} view={view} narrow={narrow} index={index} length={queue.items.length} go={go} />
         {/* Keyed by the pull request, so a draft, a selection or an open editor never carries over. */}
         <Review key={item.id} id={item.id} reason={item.reason} onPrevious={() => go(index - 1)} onNext={() => go(index + 1)} />
       </div>
@@ -108,10 +110,10 @@ export function ReviewView() {
   );
 }
 
-function QueueBar({ label, view, index, length, go }: { label: string; view: ViewId; index: number; length: number; go: (to: number) => void }) {
+function QueueBar({ label, view, narrow, index, length, go }: { label: string; view: ViewId; narrow: Narrow; index: number; length: number; go: (to: number) => void }) {
   return (
       <div className="flex items-center gap-3 text-xs text-muted-foreground">
-        <Button variant="ghost" size="sm" nativeButton={false} render={<Link to="/" search={{ view }} />}>
+        <Button variant="ghost" size="sm" nativeButton={false} render={<Link to="/" search={{ view, ...narrow }} />}>
           <IconArrowLeft aria-hidden="true" className="size-3.5" />
           {label}
         </Button>

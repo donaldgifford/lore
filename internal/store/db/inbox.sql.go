@@ -23,6 +23,7 @@ WHERE t.repo_id = ANY ($2::bigint[])
   AND t.kind = 'pull'
   AND ($3::text = '' OR lower(r.owner_login) = lower($3::text))
   AND ($4::text = '' OR lower(r.name) = lower($4::text))
+  AND ($5::text = '' OR ($5::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
   AND t.state = 'open'
   AND t.author_id IS DISTINCT FROM $1::bigint
   AND (
@@ -37,10 +38,10 @@ WHERE t.repo_id = ANY ($2::bigint[])
         AND ((q.reviewer_kind = 'user' AND q.reviewer_id = $1::bigint)
           OR (q.reviewer_kind = 'team' AND EXISTS (
               SELECT 1 FROM team_members m WHERE m.team_id = q.reviewer_id AND m.user_id = $1::bigint))))
-  AND (NOT $5::boolean
-    OR (t.updated_at, t.repo_id, t.number) < ($6::timestamptz, $7::bigint, $8::integer))
+  AND (NOT $6::boolean
+    OR (t.updated_at, t.repo_id, t.number) < ($7::timestamptz, $8::bigint, $9::integer))
 ORDER BY t.updated_at DESC, t.repo_id DESC, t.number DESC
-LIMIT $9
+LIMIT $10
 `
 
 type InboxChangedSinceParams struct {
@@ -48,6 +49,7 @@ type InboxChangedSinceParams struct {
 	Allowed     []int64
 	Owner       string
 	Repo        string
+	Author      string
 	Paged       bool
 	AfterAt     time.Time
 	AfterRepo   int64
@@ -72,6 +74,7 @@ func (q *Queries) InboxChangedSince(ctx context.Context, arg InboxChangedSincePa
 		arg.Allowed,
 		arg.Owner,
 		arg.Repo,
+		arg.Author,
 		arg.Paged,
 		arg.AfterAt,
 		arg.AfterRepo,
@@ -113,18 +116,19 @@ SELECT
       AND t.kind = 'pull'
       AND ($2::text = '' OR lower(r.owner_login) = lower($2::text))
       AND ($3::text = '' OR lower(r.name) = lower($3::text))
+      AND ($4::text = '' OR ($4::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
       AND t.state = 'open'
       AND NOT p.draft
-      AND t.author_id IS DISTINCT FROM $4::bigint
+      AND t.author_id IS DISTINCT FROM $5::bigint
       AND EXISTS (
           SELECT 1
           FROM review_requests q
           WHERE q.repo_id = t.repo_id
             AND q.number = t.number
-            AND ((q.reviewer_kind = 'user' AND q.reviewer_id = $4::bigint)
+            AND ((q.reviewer_kind = 'user' AND q.reviewer_id = $5::bigint)
               OR (q.reviewer_kind = 'team' AND EXISTS (
-                  SELECT 1 FROM team_members m WHERE m.team_id = q.reviewer_id AND m.user_id = $4::bigint))))
-      AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.kind = 'review' AND e.author_id = $4::bigint AND e.repo_id = t.repo_id AND e.number = t.number AND e.deleted_at IS NULL AND e.state IN ('APPROVED', 'CHANGES_REQUESTED', 'COMMENTED') AND e.commit_sha = p.head_sha)) AS needs_review,
+                  SELECT 1 FROM team_members m WHERE m.team_id = q.reviewer_id AND m.user_id = $5::bigint))))
+      AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.kind = 'review' AND e.author_id = $5::bigint AND e.repo_id = t.repo_id AND e.number = t.number AND e.deleted_at IS NULL AND e.state IN ('APPROVED', 'CHANGES_REQUESTED', 'COMMENTED') AND e.commit_sha = p.head_sha)) AS needs_review,
     (SELECT count(*)
     FROM threads t
     JOIN pulls p USING (repo_id, number)
@@ -133,20 +137,21 @@ SELECT
       AND t.kind = 'pull'
       AND ($2::text = '' OR lower(r.owner_login) = lower($2::text))
       AND ($3::text = '' OR lower(r.name) = lower($3::text))
+      AND ($4::text = '' OR ($4::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
       AND t.state = 'open'
-      AND t.author_id IS DISTINCT FROM $4::bigint
+      AND t.author_id IS DISTINCT FROM $5::bigint
       AND (
           SELECT e.commit_sha FROM entries e
-          WHERE e.kind = 'review' AND e.author_id = $4::bigint AND e.repo_id = t.repo_id AND e.number = t.number AND e.deleted_at IS NULL AND e.state IN ('APPROVED', 'CHANGES_REQUESTED', 'COMMENTED')
+          WHERE e.kind = 'review' AND e.author_id = $5::bigint AND e.repo_id = t.repo_id AND e.number = t.number AND e.deleted_at IS NULL AND e.state IN ('APPROVED', 'CHANGES_REQUESTED', 'COMMENTED')
           ORDER BY e.created_at DESC LIMIT 1) <> p.head_sha
       AND NOT EXISTS (
           SELECT 1
           FROM review_requests q
           WHERE q.repo_id = t.repo_id
             AND q.number = t.number
-            AND ((q.reviewer_kind = 'user' AND q.reviewer_id = $4::bigint)
+            AND ((q.reviewer_kind = 'user' AND q.reviewer_id = $5::bigint)
               OR (q.reviewer_kind = 'team' AND EXISTS (
-                  SELECT 1 FROM team_members m WHERE m.team_id = q.reviewer_id AND m.user_id = $4::bigint))))) AS changed_since,
+                  SELECT 1 FROM team_members m WHERE m.team_id = q.reviewer_id AND m.user_id = $5::bigint))))) AS changed_since,
     (SELECT count(*)
     FROM threads t
     JOIN pulls p USING (repo_id, number)
@@ -155,8 +160,9 @@ SELECT
       AND t.kind = 'pull'
       AND ($2::text = '' OR lower(r.owner_login) = lower($2::text))
       AND ($3::text = '' OR lower(r.name) = lower($3::text))
+      AND ($4::text = '' OR ($4::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
       AND t.state = 'open'
-      AND t.author_id = $4::bigint
+      AND t.author_id = $5::bigint
       AND NOT p.draft
       AND (p.review_decision = 'CHANGES_REQUESTED' OR p.checks_state IN ('FAILURE', 'ERROR') OR p.mergeable = 'CONFLICTING')) AS mine_attention,
     (SELECT count(*)
@@ -167,8 +173,9 @@ SELECT
       AND t.kind = 'pull'
       AND ($2::text = '' OR lower(r.owner_login) = lower($2::text))
       AND ($3::text = '' OR lower(r.name) = lower($3::text))
+      AND ($4::text = '' OR ($4::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
       AND t.state = 'open'
-      AND t.author_id = $4::bigint
+      AND t.author_id = $5::bigint
       AND NOT p.draft
       AND NOT (p.review_decision = 'CHANGES_REQUESTED' OR p.checks_state IN ('FAILURE', 'ERROR') OR p.mergeable = 'CONFLICTING')
       AND NOT (p.review_decision = 'APPROVED' AND p.checks_state IN ('SUCCESS', ''))) AS mine_waiting,
@@ -180,8 +187,9 @@ SELECT
       AND t.kind = 'pull'
       AND ($2::text = '' OR lower(r.owner_login) = lower($2::text))
       AND ($3::text = '' OR lower(r.name) = lower($3::text))
+      AND ($4::text = '' OR ($4::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
       AND t.state = 'open'
-      AND t.author_id = $4::bigint
+      AND t.author_id = $5::bigint
       AND NOT p.draft
       AND NOT (p.review_decision = 'CHANGES_REQUESTED' OR p.checks_state IN ('FAILURE', 'ERROR') OR p.mergeable = 'CONFLICTING')
       AND (p.review_decision = 'APPROVED' AND p.checks_state IN ('SUCCESS', ''))) AS mine_ready,
@@ -193,8 +201,9 @@ SELECT
       AND t.kind = 'pull'
       AND ($2::text = '' OR lower(r.owner_login) = lower($2::text))
       AND ($3::text = '' OR lower(r.name) = lower($3::text))
+      AND ($4::text = '' OR ($4::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
       AND t.state = 'open'
-      AND t.author_id = $4::bigint
+      AND t.author_id = $5::bigint
       AND p.draft) AS mine_drafts,
     (SELECT count(*)
     FROM threads t
@@ -204,15 +213,17 @@ SELECT
       AND t.kind = 'pull'
       AND ($2::text = '' OR lower(r.owner_login) = lower($2::text))
       AND ($3::text = '' OR lower(r.name) = lower($3::text))
-      AND ((t.state = 'merged' AND lower(p.merged_by_login) = lower($5::text) AND p.merged_at > $6::timestamptz)
-        OR (t.state = 'closed' AND t.author_id = $4::bigint AND t.closed_at > $6::timestamptz)
-        OR EXISTS (SELECT 1 FROM entries e WHERE e.kind = 'review' AND e.author_id = $4::bigint AND e.repo_id = t.repo_id AND e.number = t.number AND e.deleted_at IS NULL AND e.state = 'APPROVED' AND e.created_at > $6::timestamptz AND (t.state <> 'open' OR e.commit_sha = p.head_sha)))) AS done
+      AND ($4::text = '' OR ($4::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
+      AND ((t.state = 'merged' AND lower(p.merged_by_login) = lower($6::text) AND p.merged_at > $7::timestamptz)
+        OR (t.state = 'closed' AND t.author_id = $5::bigint AND t.closed_at > $7::timestamptz)
+        OR EXISTS (SELECT 1 FROM entries e WHERE e.kind = 'review' AND e.author_id = $5::bigint AND e.repo_id = t.repo_id AND e.number = t.number AND e.deleted_at IS NULL AND e.state = 'APPROVED' AND e.created_at > $7::timestamptz AND (t.state <> 'open' OR e.commit_sha = p.head_sha)))) AS done
 `
 
 type InboxCountsParams struct {
 	Allowed []int64
 	Owner   string
 	Repo    string
+	Author  string
 	UserID  int64
 	Login   string
 	Since   time.Time
@@ -234,6 +245,7 @@ func (q *Queries) InboxCounts(ctx context.Context, arg InboxCountsParams) (Inbox
 		arg.Allowed,
 		arg.Owner,
 		arg.Repo,
+		arg.Author,
 		arg.UserID,
 		arg.Login,
 		arg.Since,
@@ -267,13 +279,14 @@ WHERE t.repo_id = ANY ($4::bigint[])
   AND t.kind = 'pull'
   AND ($5::text = '' OR lower(r.owner_login) = lower($5::text))
   AND ($6::text = '' OR lower(r.name) = lower($6::text))
+  AND ($7::text = '' OR ($7::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
   AND ((t.state = 'merged' AND lower(p.merged_by_login) = lower($1::text) AND p.merged_at > $2::timestamptz)
     OR (t.state = 'closed' AND t.author_id = $3::bigint AND t.closed_at > $2::timestamptz)
     OR EXISTS (SELECT 1 FROM entries e WHERE e.kind = 'review' AND e.author_id = $3::bigint AND e.repo_id = t.repo_id AND e.number = t.number AND e.deleted_at IS NULL AND e.state = 'APPROVED' AND e.created_at > $2::timestamptz AND (t.state <> 'open' OR e.commit_sha = p.head_sha)))
-  AND (NOT $7::boolean
-    OR (t.updated_at, t.repo_id, t.number) < ($8::timestamptz, $9::bigint, $10::integer))
+  AND (NOT $8::boolean
+    OR (t.updated_at, t.repo_id, t.number) < ($9::timestamptz, $10::bigint, $11::integer))
 ORDER BY t.updated_at DESC, t.repo_id DESC, t.number DESC
-LIMIT $11
+LIMIT $12
 `
 
 type InboxDoneParams struct {
@@ -283,6 +296,7 @@ type InboxDoneParams struct {
 	Allowed     []int64
 	Owner       string
 	Repo        string
+	Author      string
 	Paged       bool
 	AfterAt     time.Time
 	AfterRepo   int64
@@ -308,6 +322,7 @@ func (q *Queries) InboxDone(ctx context.Context, arg InboxDoneParams) ([]InboxDo
 		arg.Allowed,
 		arg.Owner,
 		arg.Repo,
+		arg.Author,
 		arg.Paged,
 		arg.AfterAt,
 		arg.AfterRepo,
@@ -351,20 +366,22 @@ WHERE t.repo_id = ANY ($1::bigint[])
   AND t.kind = 'pull'
   AND ($2::text = '' OR lower(r.owner_login) = lower($2::text))
   AND ($3::text = '' OR lower(r.name) = lower($3::text))
+  AND ($4::text = '' OR ($4::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
   AND t.state = 'open'
-  AND t.author_id = $4::bigint
+  AND t.author_id = $5::bigint
   AND NOT p.draft
   AND (p.review_decision = 'CHANGES_REQUESTED' OR p.checks_state IN ('FAILURE', 'ERROR') OR p.mergeable = 'CONFLICTING')
-  AND (NOT $5::boolean
-    OR (t.updated_at, t.repo_id, t.number) < ($6::timestamptz, $7::bigint, $8::integer))
+  AND (NOT $6::boolean
+    OR (t.updated_at, t.repo_id, t.number) < ($7::timestamptz, $8::bigint, $9::integer))
 ORDER BY t.updated_at DESC, t.repo_id DESC, t.number DESC
-LIMIT $9
+LIMIT $10
 `
 
 type InboxMineAttentionParams struct {
 	Allowed     []int64
 	Owner       string
 	Repo        string
+	Author      string
 	UserID      int64
 	Paged       bool
 	AfterAt     time.Time
@@ -388,6 +405,7 @@ func (q *Queries) InboxMineAttention(ctx context.Context, arg InboxMineAttention
 		arg.Allowed,
 		arg.Owner,
 		arg.Repo,
+		arg.Author,
 		arg.UserID,
 		arg.Paged,
 		arg.AfterAt,
@@ -432,19 +450,21 @@ WHERE t.repo_id = ANY ($1::bigint[])
   AND t.kind = 'pull'
   AND ($2::text = '' OR lower(r.owner_login) = lower($2::text))
   AND ($3::text = '' OR lower(r.name) = lower($3::text))
+  AND ($4::text = '' OR ($4::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
   AND t.state = 'open'
-  AND t.author_id = $4::bigint
+  AND t.author_id = $5::bigint
   AND p.draft
-  AND (NOT $5::boolean
-    OR (t.updated_at, t.repo_id, t.number) < ($6::timestamptz, $7::bigint, $8::integer))
+  AND (NOT $6::boolean
+    OR (t.updated_at, t.repo_id, t.number) < ($7::timestamptz, $8::bigint, $9::integer))
 ORDER BY t.updated_at DESC, t.repo_id DESC, t.number DESC
-LIMIT $9
+LIMIT $10
 `
 
 type InboxMineDraftsParams struct {
 	Allowed     []int64
 	Owner       string
 	Repo        string
+	Author      string
 	UserID      int64
 	Paged       bool
 	AfterAt     time.Time
@@ -468,6 +488,7 @@ func (q *Queries) InboxMineDrafts(ctx context.Context, arg InboxMineDraftsParams
 		arg.Allowed,
 		arg.Owner,
 		arg.Repo,
+		arg.Author,
 		arg.UserID,
 		arg.Paged,
 		arg.AfterAt,
@@ -512,21 +533,23 @@ WHERE t.repo_id = ANY ($1::bigint[])
   AND t.kind = 'pull'
   AND ($2::text = '' OR lower(r.owner_login) = lower($2::text))
   AND ($3::text = '' OR lower(r.name) = lower($3::text))
+  AND ($4::text = '' OR ($4::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
   AND t.state = 'open'
-  AND t.author_id = $4::bigint
+  AND t.author_id = $5::bigint
   AND NOT p.draft
   AND NOT (p.review_decision = 'CHANGES_REQUESTED' OR p.checks_state IN ('FAILURE', 'ERROR') OR p.mergeable = 'CONFLICTING')
   AND (p.review_decision = 'APPROVED' AND p.checks_state IN ('SUCCESS', ''))
-  AND (NOT $5::boolean
-    OR (t.updated_at, t.repo_id, t.number) < ($6::timestamptz, $7::bigint, $8::integer))
+  AND (NOT $6::boolean
+    OR (t.updated_at, t.repo_id, t.number) < ($7::timestamptz, $8::bigint, $9::integer))
 ORDER BY t.updated_at DESC, t.repo_id DESC, t.number DESC
-LIMIT $9
+LIMIT $10
 `
 
 type InboxMineReadyParams struct {
 	Allowed     []int64
 	Owner       string
 	Repo        string
+	Author      string
 	UserID      int64
 	Paged       bool
 	AfterAt     time.Time
@@ -550,6 +573,7 @@ func (q *Queries) InboxMineReady(ctx context.Context, arg InboxMineReadyParams) 
 		arg.Allowed,
 		arg.Owner,
 		arg.Repo,
+		arg.Author,
 		arg.UserID,
 		arg.Paged,
 		arg.AfterAt,
@@ -599,21 +623,23 @@ WHERE t.repo_id = ANY ($1::bigint[])
   AND t.kind = 'pull'
   AND ($2::text = '' OR lower(r.owner_login) = lower($2::text))
   AND ($3::text = '' OR lower(r.name) = lower($3::text))
+  AND ($4::text = '' OR ($4::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
   AND t.state = 'open'
-  AND t.author_id = $4::bigint
+  AND t.author_id = $5::bigint
   AND NOT p.draft
   AND NOT (p.review_decision = 'CHANGES_REQUESTED' OR p.checks_state IN ('FAILURE', 'ERROR') OR p.mergeable = 'CONFLICTING')
   AND NOT (p.review_decision = 'APPROVED' AND p.checks_state IN ('SUCCESS', ''))
-  AND (NOT $5::boolean
-    OR (t.updated_at, t.repo_id, t.number) < ($6::timestamptz, $7::bigint, $8::integer))
+  AND (NOT $6::boolean
+    OR (t.updated_at, t.repo_id, t.number) < ($7::timestamptz, $8::bigint, $9::integer))
 ORDER BY t.updated_at DESC, t.repo_id DESC, t.number DESC
-LIMIT $9
+LIMIT $10
 `
 
 type InboxMineWaitingParams struct {
 	Allowed     []int64
 	Owner       string
 	Repo        string
+	Author      string
 	UserID      int64
 	Paged       bool
 	AfterAt     time.Time
@@ -637,6 +663,7 @@ func (q *Queries) InboxMineWaiting(ctx context.Context, arg InboxMineWaitingPara
 		arg.Allowed,
 		arg.Owner,
 		arg.Repo,
+		arg.Author,
 		arg.UserID,
 		arg.Paged,
 		arg.AfterAt,
@@ -690,6 +717,7 @@ WHERE t.repo_id = ANY ($3::bigint[])
   AND t.kind = 'pull'
   AND ($4::text = '' OR lower(r.owner_login) = lower($4::text))
   AND ($5::text = '' OR lower(r.name) = lower($5::text))
+  AND ($6::text = '' OR ($6::text = 'bots') = (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)))
   AND t.state = 'open'
   AND NOT p.draft
   AND t.author_id IS DISTINCT FROM $1::bigint
@@ -702,10 +730,10 @@ WHERE t.repo_id = ANY ($3::bigint[])
           OR (q.reviewer_kind = 'team' AND EXISTS (
               SELECT 1 FROM team_members m WHERE m.team_id = q.reviewer_id AND m.user_id = $1::bigint))))
   AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.kind = 'review' AND e.author_id = $1::bigint AND e.repo_id = t.repo_id AND e.number = t.number AND e.deleted_at IS NULL AND e.state IN ('APPROVED', 'CHANGES_REQUESTED', 'COMMENTED') AND e.commit_sha = p.head_sha)
-  AND (NOT $6::boolean
-    OR (t.updated_at, t.repo_id, t.number) < ($7::timestamptz, $8::bigint, $9::integer))
+  AND (NOT $7::boolean
+    OR (t.updated_at, t.repo_id, t.number) < ($8::timestamptz, $9::bigint, $10::integer))
 ORDER BY t.updated_at DESC, t.repo_id DESC, t.number DESC
-LIMIT $10
+LIMIT $11
 `
 
 type InboxNeedsReviewParams struct {
@@ -714,6 +742,7 @@ type InboxNeedsReviewParams struct {
 	Allowed     []int64
 	Owner       string
 	Repo        string
+	Author      string
 	Paged       bool
 	AfterAt     time.Time
 	AfterRepo   int64
@@ -731,8 +760,8 @@ type InboxNeedsReviewRow struct {
 }
 
 // The inbox (DESIGN-0001): one query per view, each over the repositories
-// the caller may see (@allowed, ADR-0004), narrowed by @owner and @repo
-// when they are not empty, newest activity first, keyset-paged on
+// the caller may see (@allowed, ADR-0004), narrowed by @owner, @repo and
+// @author ('people' or 'bots') when they are not empty, newest activity first, keyset-paged on
 // (updated_at, repo_id, number).
 //
 // A view answers with the threads in it and three facts the reason is
@@ -748,6 +777,7 @@ func (q *Queries) InboxNeedsReview(ctx context.Context, arg InboxNeedsReviewPara
 		arg.Allowed,
 		arg.Owner,
 		arg.Repo,
+		arg.Author,
 		arg.Paged,
 		arg.AfterAt,
 		arg.AfterRepo,
@@ -768,6 +798,117 @@ func (q *Queries) InboxNeedsReview(ctx context.Context, arg InboxNeedsReviewPara
 			&i.Who,
 			&i.At,
 			&i.What,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const inboxRepositories = `-- name: InboxRepositories :many
+SELECT r.id AS repo_id, r.owner_login, r.name AS repo_name,
+       count(*) FILTER (WHERE NOT (t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot))) AS people,
+       count(*) FILTER (WHERE t.author_login LIKE '%[bot]' OR EXISTS (SELECT 1 FROM users u WHERE u.id = t.author_id AND u.is_bot)) AS bots
+FROM threads t
+JOIN pulls p USING (repo_id, number)
+JOIN repos r ON r.id = t.repo_id
+WHERE t.repo_id = ANY ($1::bigint[])
+  AND t.kind = 'pull'
+  AND (($2::text = 'needs-review' AND t.state = 'open'
+      AND NOT p.draft
+      AND t.author_id IS DISTINCT FROM $3::bigint
+      AND EXISTS (
+          SELECT 1
+          FROM review_requests q
+          WHERE q.repo_id = t.repo_id
+            AND q.number = t.number
+            AND ((q.reviewer_kind = 'user' AND q.reviewer_id = $3::bigint)
+              OR (q.reviewer_kind = 'team' AND EXISTS (
+                  SELECT 1 FROM team_members m WHERE m.team_id = q.reviewer_id AND m.user_id = $3::bigint))))
+      AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.kind = 'review' AND e.author_id = $3::bigint AND e.repo_id = t.repo_id AND e.number = t.number AND e.deleted_at IS NULL AND e.state IN ('APPROVED', 'CHANGES_REQUESTED', 'COMMENTED') AND e.commit_sha = p.head_sha))
+    OR ($2::text = 'changed-since' AND t.state = 'open'
+      AND t.author_id IS DISTINCT FROM $3::bigint
+      AND (
+          SELECT e.commit_sha FROM entries e
+          WHERE e.kind = 'review' AND e.author_id = $3::bigint AND e.repo_id = t.repo_id AND e.number = t.number AND e.deleted_at IS NULL AND e.state IN ('APPROVED', 'CHANGES_REQUESTED', 'COMMENTED')
+          ORDER BY e.created_at DESC LIMIT 1) <> p.head_sha
+      AND NOT EXISTS (
+          SELECT 1
+          FROM review_requests q
+          WHERE q.repo_id = t.repo_id
+            AND q.number = t.number
+            AND ((q.reviewer_kind = 'user' AND q.reviewer_id = $3::bigint)
+              OR (q.reviewer_kind = 'team' AND EXISTS (
+                  SELECT 1 FROM team_members m WHERE m.team_id = q.reviewer_id AND m.user_id = $3::bigint)))))
+    OR ($2::text = 'mine-attention' AND t.state = 'open'
+      AND t.author_id = $3::bigint
+      AND NOT p.draft
+      AND (p.review_decision = 'CHANGES_REQUESTED' OR p.checks_state IN ('FAILURE', 'ERROR') OR p.mergeable = 'CONFLICTING'))
+    OR ($2::text = 'mine-waiting' AND t.state = 'open'
+      AND t.author_id = $3::bigint
+      AND NOT p.draft
+      AND NOT (p.review_decision = 'CHANGES_REQUESTED' OR p.checks_state IN ('FAILURE', 'ERROR') OR p.mergeable = 'CONFLICTING')
+      AND NOT (p.review_decision = 'APPROVED' AND p.checks_state IN ('SUCCESS', '')))
+    OR ($2::text = 'mine-ready' AND t.state = 'open'
+      AND t.author_id = $3::bigint
+      AND NOT p.draft
+      AND NOT (p.review_decision = 'CHANGES_REQUESTED' OR p.checks_state IN ('FAILURE', 'ERROR') OR p.mergeable = 'CONFLICTING')
+      AND (p.review_decision = 'APPROVED' AND p.checks_state IN ('SUCCESS', '')))
+    OR ($2::text = 'mine-drafts' AND t.state = 'open'
+      AND t.author_id = $3::bigint
+      AND p.draft)
+    OR ($2::text = 'done' AND ((t.state = 'merged' AND lower(p.merged_by_login) = lower($4::text) AND p.merged_at > $5::timestamptz)
+        OR (t.state = 'closed' AND t.author_id = $3::bigint AND t.closed_at > $5::timestamptz)
+        OR EXISTS (SELECT 1 FROM entries e WHERE e.kind = 'review' AND e.author_id = $3::bigint AND e.repo_id = t.repo_id AND e.number = t.number AND e.deleted_at IS NULL AND e.state = 'APPROVED' AND e.created_at > $5::timestamptz AND (t.state <> 'open' OR e.commit_sha = p.head_sha)))))
+GROUP BY r.id, r.owner_login, r.name
+ORDER BY lower(r.owner_login), lower(r.name), r.id
+`
+
+type InboxRepositoriesParams struct {
+	Allowed []int64
+	View    string
+	UserID  int64
+	Login   string
+	Since   time.Time
+}
+
+type InboxRepositoriesRow struct {
+	RepoID     int64
+	OwnerLogin string
+	RepoName   string
+	People     int64
+	Bots       int64
+}
+
+// The repositories one view holds threads of, and how many of those a
+// person opened and how many a bot did: what the view can be narrowed
+// to. It repeats each view's predicate, as InboxCounts does, and the same
+// store test holds it to the rows the view pages through.
+func (q *Queries) InboxRepositories(ctx context.Context, arg InboxRepositoriesParams) ([]InboxRepositoriesRow, error) {
+	rows, err := q.db.Query(ctx, inboxRepositories,
+		arg.Allowed,
+		arg.View,
+		arg.UserID,
+		arg.Login,
+		arg.Since,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InboxRepositoriesRow
+	for rows.Next() {
+		var i InboxRepositoriesRow
+		if err := rows.Scan(
+			&i.RepoID,
+			&i.OwnerLogin,
+			&i.RepoName,
+			&i.People,
+			&i.Bots,
 		); err != nil {
 			return nil, err
 		}

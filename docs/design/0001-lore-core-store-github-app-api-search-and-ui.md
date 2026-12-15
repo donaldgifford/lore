@@ -609,6 +609,12 @@ Each row shows why it is in that view (for example "requested from
 narrowed by organisation, repository, author and label, and the narrowing
 lives in the URL.
 
+As built, the author narrowing is by kind (people or bots), because what
+fills an inbox is Dependabot and Renovate. A bot is an account GitHub
+types as one, or a login ending in `[bot]`. The review screen carries the
+narrowing, so its queue is the list the person was looking at. Narrowing
+by one author or by label is not built.
+
 Each view is one query, and the sidebar's counts are one more that
 repeats the seven predicates; a store test holds every count to the rows
 its view pages through. A view answers with the facts its reason is made
@@ -835,7 +841,7 @@ Operations are grouped by tag. The names below are operation ids.
 | Tag | Operations |
 | --- | ---------- |
 | `meta` | `getMe`, `listOwners`, `listRepos`, `getConfig` |
-| `inbox` | `getInbox` (counts per view), `listView` |
+| `inbox` | `getInbox` (counts per view), `listView`, `listViewRepositories` (what a view can be narrowed to) |
 | `threads` | `listThreads`, `getThread`, `listEntries` |
 | `search` | `search`, `parseQuery` |
 | `review` | `getPull`, `getDiff`, `listReviewComments`, `getDraft`, `saveDraft`, `submitReview`, `setViewed` |

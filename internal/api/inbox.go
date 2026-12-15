@@ -16,6 +16,7 @@ import (
 type Inbox interface {
 	Counts(ctx context.Context, p auth.Principal, f service.Filter) ([]service.ViewCount, error)
 	View(ctx context.Context, p auth.Principal, view store.InboxView, f service.Filter, token string, limit int) (service.Page, error)
+	Repositories(ctx context.Context, p auth.Principal, view store.InboxView) ([]store.InboxRepository, error)
 }
 
 // GitHub's computed answers, as the projections keep them, and what the
@@ -83,6 +84,20 @@ func (s *Server) inboxFailure(ctx context.Context, err error) (status int, code 
 	return status, code, ""
 }
 
+// inboxFilter is the narrowing a request asks for, or false when its
+// author is not a kind there is: an inbox that ignored it would show
+// what the caller asked to leave out.
+func inboxFilter(owner, repo *string, author string) (service.Filter, bool) {
+	f := service.Filter{Owner: val(owner), Repo: val(repo), Author: store.AuthorKind(author)}
+	switch f.Author {
+	case "", store.AuthorPeople, store.AuthorBots:
+		return f, true
+	}
+	return service.Filter{}, false
+}
+
+const badAuthor = "author is people or bots"
+
 // inboxFor returns the inbox service and who is asking, or false when
 // either is missing.
 func (s *Server) inboxFor(ctx context.Context) (Inbox, auth.Principal, bool) {
@@ -99,7 +114,11 @@ func (s *Server) GetInbox(ctx context.Context, req gen.GetInboxRequestObject) (g
 	if !ok {
 		return fail(http.StatusServiceUnavailable, CodeUnavailable, "")
 	}
-	counts, err := inbox.Counts(ctx, p, service.Filter{Owner: val(req.Params.Owner), Repo: val(req.Params.Repo)})
+	filter, ok := inboxFilter(req.Params.Owner, req.Params.Repo, string(val(req.Params.Author)))
+	if !ok {
+		return fail(http.StatusBadRequest, CodeBadRequest, badAuthor)
+	}
+	counts, err := inbox.Counts(ctx, p, filter)
 	if err != nil {
 		return fail(s.inboxFailure(ctx, err))
 	}
@@ -119,7 +138,10 @@ func (s *Server) ListView(ctx context.Context, req gen.ListViewRequestObject) (g
 	if !ok {
 		return fail(http.StatusServiceUnavailable, CodeUnavailable, "")
 	}
-	filter := service.Filter{Owner: val(req.Params.Owner), Repo: val(req.Params.Repo)}
+	filter, ok := inboxFilter(req.Params.Owner, req.Params.Repo, string(val(req.Params.Author)))
+	if !ok {
+		return fail(http.StatusBadRequest, CodeBadRequest, badAuthor)
+	}
 	page, err := inbox.View(ctx, p, store.InboxView(req.View), filter, val(req.Params.PageToken), val(req.Params.Limit))
 	if err != nil {
 		return fail(s.inboxFailure(ctx, err))
@@ -132,6 +154,31 @@ func (s *Server) ListView(ctx context.Context, req gen.ListViewRequestObject) (g
 		out.NextPageToken = &page.Next
 	}
 	return gen.ListView200JSONResponse(out), nil
+}
+
+// ListViewRepositories implements listViewRepositories.
+func (s *Server) ListViewRepositories(
+	ctx context.Context, req gen.ListViewRepositoriesRequestObject,
+) (gen.ListViewRepositoriesResponseObject, error) {
+	fail := func(status int, code Code, detail string) (gen.ListViewRepositoriesResponseObject, error) {
+		return gen.ListViewRepositoriesdefaultApplicationProblemPlusJSONResponse{Body: problem(ctx, status, code, detail), StatusCode: status}, nil
+	}
+	inbox, p, ok := s.inboxFor(ctx)
+	if !ok {
+		return fail(http.StatusServiceUnavailable, CodeUnavailable, "")
+	}
+	repos, err := inbox.Repositories(ctx, p, store.InboxView(req.View))
+	if err != nil {
+		return fail(s.inboxFailure(ctx, err))
+	}
+	out := gen.InboxRepositories{Items: make([]gen.InboxRepository, 0, len(repos))}
+	for i := range repos {
+		r := &repos[i]
+		out.Items = append(out.Items, gen.InboxRepository{
+			Repository: gen.RepositoryRef{Id: r.RepoID, Owner: r.Owner, Name: r.Repo}, People: r.People, Bots: r.Bots,
+		})
+	}
+	return gen.ListViewRepositories200JSONResponse(out), nil
 }
 
 func inboxRow(r *service.Row) gen.InboxRow {

@@ -20,10 +20,9 @@ import { IconEyeOff, IconLogout } from "@tabler/icons-react";
 import { Link, Outlet, useLocation, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 
-import { useInboxCounts } from "../api/inbox";
+import { parseNarrow, useInboxCounts } from "../api/inbox";
 import { APPS } from "./config";
 import { SessionGate, useMe, useSignOut } from "../session";
-import { narrowSearch } from "../views/inbox";
 import { DEFAULT_VIEW, isViewId, VIEWS } from "../views/views";
 import { labelFor, VIEW_GROUPS, VIEW_ICONS } from "./nav";
 
@@ -62,11 +61,11 @@ function Frame() {
 // entry, on the inbox and on the review screen walking that view.
 function AppSidebar() {
   const { pathname } = useLocation();
-  const search: { view?: unknown; owner?: unknown; repo?: unknown } = useSearch({ strict: false });
+  const search: { view?: unknown; owner?: unknown; repo?: unknown; author?: unknown } = useSearch({ strict: false });
   const active = pathname === "/" || pathname === "/review" ? (isViewId(search.view) ? search.view : DEFAULT_VIEW) : undefined;
   // The counts are of what the inbox is narrowed to, and moving between
-  // views keeps the narrowing.
-  const narrow = pathname === "/" ? narrowSearch({ owner: text(search.owner), repo: text(search.repo) }) : {};
+  // views keeps the narrowing, from the review screen too.
+  const narrow = active ? parseNarrow(search) : {};
   const counts = useInboxCounts(narrow).data;
   const { isMobile, setOpenMobile } = useSidebar();
   const chosen = () => {
@@ -99,8 +98,6 @@ function AppSidebar() {
     </ShellSidebar>
   );
 }
-
-const text = (v: unknown) => (typeof v === "string" && v !== "" ? v : undefined);
 
 // AccountMenu is the sidebar's foot: who is signed in, and the way out.
 // The mark is initials, not the GitHub avatar: the page loads nothing

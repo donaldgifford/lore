@@ -13,8 +13,9 @@ import { IconInbox } from "@tabler/icons-react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
-import { type InboxRow, type Narrow, rowId, useInboxView } from "../api/inbox";
+import { type InboxRow, type Narrow, parseNarrow, rowId, useInboxView } from "../api/inbox";
 import { ChecksBadge, Delta, ReviewBadge, StateBadge } from "../components/badges";
+import { InboxFilters } from "../components/inbox-filters";
 import { useKeys } from "../lib/keys";
 import { DEFAULT_VIEW, isViewId, type ViewId, VIEWS } from "./views";
 
@@ -25,18 +26,14 @@ export interface InboxSearch extends Narrow {
 // parseInboxSearch reads the view and the narrowing from the URL. An
 // unknown view is the first one.
 export function parseInboxSearch(search: Record<string, unknown>): InboxSearch {
-  const text = (v: unknown) => (typeof v === "string" && v !== "" ? v : undefined);
-  const owner = text(search.owner);
-  // A repository name alone is not a narrowing anyone can make here.
-  const repo = owner ? text(search.repo) : undefined;
-  return { view: isViewId(search.view) ? search.view : DEFAULT_VIEW, ...(owner ? { owner } : {}), ...(repo ? { repo } : {}) };
+  return { view: isViewId(search.view) ? search.view : DEFAULT_VIEW, ...parseNarrow(search) };
 }
 
 // InboxView is the landing page: the pull requests of the view chosen in
 // the sidebar, each with why it is there.
 export function InboxView() {
-  const { view, owner, repo } = useSearch({ from: "/shell/" });
-  const narrow: Narrow = { owner, repo };
+  const { view, owner, repo, author } = useSearch({ from: "/shell/" });
+  const narrow = parseNarrow({ owner, repo, author });
   const navigate = useNavigate();
   const query = useInboxView(view, narrow);
   const rows: readonly InboxRow[] = query.data?.pages.flatMap((p) => p.items) ?? [];
@@ -48,7 +45,7 @@ export function InboxView() {
   useEffect(() => {
     setCursor(0);
     setSelected(new Set());
-  }, [view, owner, repo]);
+  }, [view, owner, repo, author]);
 
   const at = rows[Math.min(cursor, rows.length - 1)];
   const toggle = (id: string) =>
@@ -58,7 +55,7 @@ export function InboxView() {
       return next;
     });
   const open = (row: InboxRow, queue?: readonly string[]) =>
-    void navigate({ to: "/review", search: { view, at: rowId(row), ...(queue && queue.length > 0 ? { only: queue.join(",") } : {}) } });
+    void navigate({ to: "/review", search: { view, ...narrow, at: rowId(row), ...(queue && queue.length > 0 ? { only: queue.join(",") } : {}) } });
   const openSelected = () => {
     const queue = rows.filter((r) => selected.has(rowId(r)));
     if (queue[0]) open(queue[0], queue.map(rowId));
@@ -66,7 +63,7 @@ export function InboxView() {
   const step = (by: number) => {
     const order = VIEWS.map((v) => v.id);
     const next = order[(order.indexOf(view) + by + order.length) % order.length];
-    if (next) void navigate({ to: "/", search: { view: next, ...narrowSearch(narrow) } });
+    if (next) void navigate({ to: "/", search: { view: next, ...narrow } });
   };
 
   useKeys({
@@ -114,6 +111,8 @@ export function InboxView() {
         }
       />
 
+      <InboxFilters view={view} narrow={narrow} onChange={(n) => void navigate({ to: "/", search: { view, ...n } })} />
+
       {query.isPending ? (
         <ul role="status" aria-label="Loading" className="overflow-hidden rounded-lg border bg-card">
           {[0, 1, 2].map((i) => (
@@ -132,13 +131,13 @@ export function InboxView() {
           onRetry={() => void query.refetch()}
         />
       ) : rows.length === 0 ? (
-        <EmptyState icon={IconInbox} title="Nothing here" description={owner ? `${current?.empty} Narrowed to ${narrowLabel(narrow)}.` : current?.empty} />
+        <EmptyState icon={IconInbox} title="Nothing here" description={owner || author ? `${current?.empty} Narrowed to ${narrowedTo(narrow)}.` : current?.empty} />
       ) : (
         <>
           <ul className="overflow-hidden rounded-lg border bg-card">
             {rows.map((r, i) => {
               const id = rowId(r);
-              return <InboxRowItem key={id} row={r} active={at !== undefined && id === rowId(at)} selected={selected.has(id)} onSelect={() => toggle(id)} onHover={() => setCursor(i)} view={view} />;
+              return <InboxRowItem key={id} row={r} active={at !== undefined && id === rowId(at)} selected={selected.has(id)} onSelect={() => toggle(id)} onHover={() => setCursor(i)} view={view} narrow={narrow} />;
             })}
           </ul>
           {query.hasNextPage ? (
@@ -161,16 +160,18 @@ export function InboxView() {
 
 const narrowLabel = (n: Narrow) => (n.repo ? `${n.owner}/${n.repo}` : `${n.owner}`);
 
-// narrowSearch is the narrowing as search parameters, with nothing for
-// what is not narrowed.
-export function narrowSearch(n: Narrow): Narrow {
-  return { ...(n.owner ? { owner: n.owner } : {}), ...(n.owner && n.repo ? { repo: n.repo } : {}) };
+// narrowedTo is the whole narrowing in words.
+function narrowedTo(n: Narrow): string {
+  const who = n.author === "bots" ? "pull requests from bots" : "pull requests from people";
+  if (!n.author) return narrowLabel(n);
+  return n.owner ? `${who} in ${narrowLabel(n)}` : who;
 }
 
-// Narrowed says what the view is narrowed to, and is the way back.
+// Narrowed says which repositories the view is narrowed to, and is the
+// way back to all of them.
 function Narrowed({ view, narrow }: { view: ViewId; narrow: Narrow }) {
   return (
-    <Badge variant="outline" render={<Link to="/" search={{ view }} aria-label={`Showing ${narrowLabel(narrow)} only. Show every repository`} />}>
+    <Badge variant="outline" render={<Link to="/" search={{ view, ...parseNarrow({ author: narrow.author }) }} aria-label={`Showing ${narrowLabel(narrow)} only. Show every repository`} />}>
       {narrowLabel(narrow)} ×
     </Badge>
   );
@@ -179,14 +180,16 @@ function Narrowed({ view, narrow }: { view: ViewId; narrow: Narrow }) {
 interface RowProps {
   row: InboxRow;
   view: ViewId;
+  narrow: Narrow;
   active: boolean;
   selected: boolean;
   onSelect: () => void;
   onHover: () => void;
 }
 
-function InboxRowItem({ row, view, active, selected, onSelect, onHover }: RowProps) {
+function InboxRowItem({ row, view, narrow, active, selected, onSelect, onHover }: RowProps) {
   const { owner, name } = row.repository;
+  const narrowTo = (o: string, r?: string) => parseNarrow({ owner: o, repo: r, author: narrow.author });
   return (
     <li
       data-active={active || undefined}
@@ -199,11 +202,11 @@ function InboxRowItem({ row, view, active, selected, onSelect, onHover }: RowPro
         <div className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
           {/* The names narrow the inbox; they sit above the row's link. */}
           <span className="relative z-10 truncate">
-            <Link to="/" search={{ view, owner }} className="hover:underline" aria-label={`Only ${owner}`}>
+            <Link to="/" search={{ view, ...narrowTo(owner) }} className="hover:underline" aria-label={`Only ${owner}`}>
               {owner}
             </Link>
             /
-            <Link to="/" search={{ view, owner, repo: name }} className="hover:underline" aria-label={`Only ${owner}/${name}`}>
+            <Link to="/" search={{ view, ...narrowTo(owner, name) }} className="hover:underline" aria-label={`Only ${owner}/${name}`}>
               {name}
             </Link>
             <span className="text-foreground">#{row.number}</span>
@@ -213,7 +216,7 @@ function InboxRowItem({ row, view, active, selected, onSelect, onHover }: RowPro
           {row.author.bot ? <Badge variant="outline">bot</Badge> : null}
         </div>
         {/* The title is the row's link, stretched over it; the checkbox sits above. */}
-        <Link to="/review" search={{ view, at: rowId(row) }} className="block truncate text-sm font-medium after:absolute after:inset-0 hover:underline">
+        <Link to="/review" search={{ view, ...narrow, at: rowId(row) }} className="block truncate text-sm font-medium after:absolute after:inset-0 hover:underline">
           {row.title}
         </Link>
         <div className="text-xs text-muted-foreground">{row.reason}</div>
