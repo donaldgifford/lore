@@ -147,7 +147,7 @@ tests:
           value: LoreWebhooksNotStored
       - matchRegex:
           path: spec.groups[1].rules[3].expr
-          pattern: 'lore_outbox_depth\{namespace="NAMESPACE"\}\) > 0$'
+          pattern: 'lore_outbox_depth\{namespace="NAMESPACE",kind!="index"\}\)\) > 0$'
 
   - it: alerts on failing token and visibility refreshes
     set:

@@ -96,7 +96,7 @@ func runIngest(args []string, stdout, stderr io.Writer) int {
 			return err
 		}
 		w := r.writer()
-		if err := metrics.ObserveOutbox(w.OutboxDepth); err != nil {
+		if err := metrics.ObserveOutbox(w.OutboxDepthByKind); err != nil {
 			return err
 		}
 		d := dispatch.NewDispatcher(w,

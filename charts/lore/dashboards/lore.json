@@ -251,8 +251,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max(lore_outbox_depth{namespace=\"$namespace\"})",
-          "legendFormat": "rows waiting",
+          "expr": "max by (kind) (lore_outbox_depth{namespace=\"$namespace\"})",
+          "legendFormat": "{{kind}}",
           "refId": "A"
         }
       ],

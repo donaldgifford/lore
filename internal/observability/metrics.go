@@ -20,6 +20,13 @@ const (
 	MetricGraphQLPoints  = "lore_graphql_points_total"
 	MetricOutboxDepth    = "lore_outbox_depth"
 
+	MetricIndexLag        = "lore_index_lag_seconds"
+	MetricIndexDocuments  = "lore_index_documents_total"
+	MetricIndexFailures   = "lore_index_failures_total"
+	MetricIndexRebuilt    = "lore_index_rebuilt_timestamp_seconds"
+	MetricIndexDiffs      = "lore_index_verify_differences"
+	MetricIndexUnexpected = "lore_index_unexpected_total"
+
 	MetricVisibilityLookups   = "lore_visibility_lookups_total"
 	MetricVisibilityRefreshes = "lore_visibility_refreshes_total"
 	MetricVisibilityRefresh   = "lore_visibility_refresh_seconds"
@@ -59,6 +66,13 @@ type Metrics struct {
 	pauses    metric.Int64Counter
 	tokens    metric.Int64Counter
 	logins    metric.Int64Counter
+
+	indexLag        metric.Float64Histogram
+	indexDocs       metric.Int64Counter
+	indexFailures   metric.Int64Counter
+	indexRebuilt    metric.Float64Gauge
+	indexDiffs      metric.Int64Gauge
+	indexUnexpected metric.Int64Counter
 }
 
 // NewMetrics creates the instruments on mp.
@@ -91,11 +105,73 @@ func NewMetrics(mp metric.MeterProvider) (*Metrics, error) {
 	if err := m.people(); err != nil {
 		return nil, err
 	}
+	if err := m.index(); err != nil {
+		return nil, fmt.Errorf("observability: index metrics: %w", err)
+	}
 	return m, nil
 }
 
 // people creates the instruments about people: their visibility, their
 // actions and their tokens. No label names a person or a repository.
+func (m *Metrics) index() error {
+	var err error
+	if m.indexLag, err = m.meter.Float64Histogram(MetricIndexLag,
+		metric.WithDescription("Seconds from a change recorded in the store to it written to the search index."),
+		metric.WithUnit("s"), metric.WithExplicitBucketBoundaries(lagBuckets...)); err != nil {
+		return err
+	}
+	if m.indexDocs, err = m.meter.Int64Counter(MetricIndexDocuments,
+		metric.WithDescription("Search documents written or deleted, by operation (batch, rebuild).")); err != nil {
+		return err
+	}
+	if m.indexFailures, err = m.meter.Int64Counter(MetricIndexFailures,
+		metric.WithDescription("Failed index writes, by operation (batch, rebuild, verify).")); err != nil {
+		return err
+	}
+	if m.indexRebuilt, err = m.meter.Float64Gauge(MetricIndexRebuilt,
+		metric.WithDescription("When the live pair of indexes went live, Unix seconds."), metric.WithUnit("s")); err != nil {
+		return err
+	}
+	if m.indexDiffs, err = m.meter.Int64Gauge(MetricIndexDiffs,
+		metric.WithDescription("What the last check of the index found, by result (missing, extra, different).")); err != nil {
+		return err
+	}
+	if m.indexUnexpected, err = m.meter.Int64Counter(MetricIndexUnexpected,
+		metric.WithDescription("Differences a check of the index found that were not already waiting to be written: each is a bug.")); err != nil {
+		return err
+	}
+	return nil
+}
+
+// IndexWritten records a write to the search index: the documents it
+// wrote or deleted, and how long each change it carried had waited.
+func (m *Metrics) IndexWritten(operation string, documents int, lags []time.Duration) {
+	ctx := context.Background()
+	m.indexDocs.Add(ctx, int64(documents), metric.WithAttributes(attribute.String("operation", operation)))
+	for _, lag := range lags {
+		m.indexLag.Record(ctx, lag.Seconds())
+	}
+}
+
+// IndexFailed records a failed write to or check of the index.
+func (m *Metrics) IndexFailed(operation string) {
+	m.indexFailures.Add(context.Background(), 1, metric.WithAttributes(attribute.String("operation", operation)))
+}
+
+// IndexRebuilt records a pair going live.
+func (m *Metrics) IndexRebuilt(at time.Time) {
+	m.indexRebuilt.Record(context.Background(), float64(at.Unix()))
+}
+
+// IndexVerified records what a check of the index found.
+func (m *Metrics) IndexVerified(missing, extra, different, unexpected int) {
+	ctx := context.Background()
+	for result, n := range map[string]int{"missing": missing, "extra": extra, "different": different} {
+		m.indexDiffs.Record(ctx, int64(n), metric.WithAttributes(attribute.String("result", result)))
+	}
+	m.indexUnexpected.Add(ctx, int64(unexpected))
+}
+
 func (m *Metrics) people() error {
 	var err error
 	if m.lookups, err = m.meter.Int64Counter(MetricVisibilityLookups,
@@ -195,18 +271,21 @@ func (m *Metrics) GraphQL(operation string, points int) {
 	m.graphql.Add(context.Background(), int64(points), metric.WithAttributes(attribute.String("operation", operation)))
 }
 
-// ObserveOutbox publishes the outbox's depth, read with depth each time
-// the metrics are collected. A depth that keeps growing means Temporal
-// is not taking what ingest hands it.
-func (m *Metrics) ObserveOutbox(depth func(context.Context) (int64, error)) error {
+// ObserveOutbox publishes the outbox's depth by kind, read with depth
+// each time the metrics are collected. A depth of a kind ingest hands on
+// that keeps growing means Temporal is not taking it; the index kind
+// grows with a backfill or a rebuild, and is IndexBatch's to drain.
+func (m *Metrics) ObserveOutbox(depth func(context.Context) (map[string]int64, error)) error {
 	_, err := m.meter.Int64ObservableGauge(MetricOutboxDepth,
-		metric.WithDescription("Outbox items waiting to be handed to Temporal."),
+		metric.WithDescription("Outbox items waiting, by kind."),
 		metric.WithInt64Callback(func(ctx context.Context, o metric.Int64Observer) error {
-			n, err := depth(ctx)
+			kinds, err := depth(ctx)
 			if err != nil {
 				return err
 			}
-			o.Observe(n)
+			for kind, n := range kinds {
+				o.Observe(n, metric.WithAttributes(attribute.String("kind", kind)))
+			}
 			return nil
 		}),
 	)

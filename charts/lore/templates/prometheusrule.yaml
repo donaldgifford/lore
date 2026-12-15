@@ -146,7 +146,7 @@ spec:
         {{- if $a.enabled }}
         - alert: LoreOutboxBacklog
           expr: >-
-            max(lore_outbox_depth{ {{- $ns }}}) > {{ $a.threshold }}
+            sum(max by (kind) (lore_outbox_depth{ {{- $ns }},kind!="index"})) > {{ $a.threshold }}
           for: {{ $a.for }}
           labels:
             severity: {{ $a.severity }}
@@ -155,7 +155,9 @@ spec:
             description: >-
               More than {{ $a.threshold }} outbox rows have waited for
               {{ $a.for }}. The ingest role cannot reach Temporal;
-              webhooks are still recorded, and nothing is lost.
+              webhooks are still recorded, and nothing is lost. Index
+              rows are left out: a backfill or a rebuild queues many,
+              and IndexBatch drains them.
         {{- end }}
         {{- $a = include "lore.alert" (list $alerts "budgetLow" (dict "for" "15m" "severity" "warning" "threshold" 0.1)) | fromJson }}
         {{- if $a.enabled }}

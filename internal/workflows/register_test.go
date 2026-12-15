@@ -46,6 +46,7 @@ func TestRegister(t *testing.T) {
 	for _, name := range []string{
 		InstallationWorkflowName, SyncThreadName, ScopeWorkflowName, BackfillRepoName,
 		RepairWorkflowName, RepairInstallationName, MaintenanceWorkflowName,
+		IndexBatchName, ReindexAllName, VerifyIndexName,
 	} {
 		if !got[name] {
 			t.Errorf("Register() did not register %s", name)

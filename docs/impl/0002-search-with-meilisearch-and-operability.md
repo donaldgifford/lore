@@ -679,7 +679,7 @@ than none.
 - [ ] One workflow id means one writer, so an older document cannot
       overwrite a newer one. An activity stops its requests before its
       timeout, so that a retry never overlaps it
-- [ ] Make `lore_outbox_depth` a gauge per kind, and keep
+- [x] Make `lore_outbox_depth` a gauge per kind, and keep
       `LoreOutboxBacklog` on the kinds that only need handing over.
       Otherwise a backfill would raise an alert that blames Temporal
 - [x] A `search_index` table naming the live pair of indexes, their version

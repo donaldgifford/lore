@@ -212,15 +212,15 @@ func (w *Writer) IndexWaiting(ctx context.Context) (bool, error) {
 	return ok, nil
 }
 
-// OutboxDepthByKind is how many items of each kind wait to be handed on.
-func (w *Writer) OutboxDepthByKind(ctx context.Context) (map[OutboxKind]int64, error) {
+// OutboxDepthByKind is how many items of each kind are waiting.
+func (w *Writer) OutboxDepthByKind(ctx context.Context) (map[string]int64, error) {
 	rows, err := db.New(w.pool).OutboxDepthByKind(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("count outbox: %w", err)
 	}
-	out := make(map[OutboxKind]int64, len(rows))
+	out := make(map[string]int64, len(rows))
 	for _, r := range rows {
-		out[OutboxKind(r.Kind)] = r.Depth
+		out[r.Kind] = r.Depth
 	}
 	return out, nil
 }

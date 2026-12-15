@@ -18,7 +18,7 @@ import (
 // on purpose.
 var allowedLabels = map[string]bool{
 	"app": true, "event": true, "outcome": true, "class": true, "operation": true,
-	"result": true, "mode": true, "action": true, "le": true,
+	"result": true, "mode": true, "action": true, "le": true, "kind": true,
 }
 
 var seriesRE = regexp.MustCompile(`^(lore_[a-z_]+)(?:\{([^}]*)\})?\s`)
@@ -43,7 +43,13 @@ func TestNoLabelNamesAPersonOrRepository(t *testing.T) {
 	m.SecondaryPause()
 	m.TokenRefresh("refreshed")
 	m.OpenBaoLogin("ok")
-	if err := m.ObserveOutbox(func(context.Context) (int64, error) { return 0, nil }); err != nil {
+	m.IndexWritten("batch", 1, []time.Duration{time.Second})
+	m.IndexFailed("batch")
+	m.IndexRebuilt(time.Now())
+	m.IndexVerified(0, 0, 0, 0)
+	if err := m.ObserveOutbox(func(context.Context) (map[string]int64, error) {
+		return map[string]int64{"sync_thread": 0}, nil
+	}); err != nil {
 		t.Fatal(err)
 	}
 
