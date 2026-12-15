@@ -3,6 +3,7 @@
 package e2e_test
 
 import (
+	"github.com/donaldgifford/lore/internal/observability"
 	"context"
 	"fmt"
 	"io"
@@ -155,9 +156,9 @@ func start(t *testing.T) *stack {
 		t.Fatalf("read webhook secrets: %v", err)
 	}
 	mux := http.NewServeMux()
-	mux.Handle(ingest.Path, ingest.NewHandler(&ingest.Options{
+	mux.Handle(ingest.Path, observability.ServerSpans(ingest.Path, ingest.NewHandler(&ingest.Options{
 		Config: cfg, Secrets: secrets, Store: writer, Logger: quiet, Wake: dispatcher.Wake,
-	}))
+	})))
 	hook := httptest.NewServer(mux)
 	t.Cleanup(hook.Close)
 	gh.SetWebhookURL(hook.URL + ingest.Path)

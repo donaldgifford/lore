@@ -3,6 +3,9 @@
 package e2e_test
 
 import (
+	"strings"
+	"github.com/donaldgifford/lore/internal/ingest"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"errors"
 	"fmt"
 	"testing"
@@ -177,6 +180,61 @@ func TestBurstIsOneSync(t *testing.T) {
 	}
 	if got := query[string](s, `SELECT title FROM threads WHERE repo_id = $1 AND number = 1`, api.ID); got != last {
 		t.Errorf("title of #1 = %q, want %q", got, last)
+	}
+}
+
+// TestDeliveryIsOneTrace: one webhook delivery is one trace, from ingest
+// through the outbox and Temporal to the sync's write to the store
+// (IMPL-0002 Phase 2). It does not run in parallel: it owns the global
+// tracer provider while it runs.
+func TestDeliveryIsOneTrace(t *testing.T) {
+	spans := recordSpans(t)
+	s := start(t)
+	now := time.Now()
+	s.install(pulls(now)...)
+	synced := func() int {
+		return s.count(`SELECT count(*) FROM events WHERE source = 'sync' AND kind = 'thread.synced' AND repo_id = $1`, api.ID)
+	}
+	before := synced()
+
+	s.gh.UpdatePull(api.ID, 1, func(pr *fakegithub.PR) {
+		pr.Title = "Add the widget, traced"
+		pr.UpdatedAt = now.Truncate(time.Second)
+	})
+	pr, _ := s.gh.Pull(api.ID, 1)
+	s.accepted("pull_request", fakegithub.PullRequestEvent("edited", &api, installation.ID, &pr, alice))
+	s.eventually("the delivery to be synced", func() bool { return s.settled(api.ID, 1) && synced() > before })
+
+	var delivery sdktrace.ReadOnlySpan
+	for _, sp := range spans.Ended() {
+		if sp.Name() == "POST "+ingest.Path {
+			delivery = sp
+		}
+	}
+	if delivery == nil {
+		t.Fatal("no span for the delivery")
+	}
+	trace := delivery.SpanContext().TraceID()
+	names := map[string]bool{}
+	s.eventually("the sync's spans to end", func() bool {
+		for _, sp := range spans.Ended() {
+			if sp.SpanContext().TraceID() == trace {
+				names[sp.Name()] = true
+			}
+		}
+		return names["sync"]
+	})
+	for _, want := range []string{"db InsertOutbox", "dispatch sync_thread", "sync", "db UpsertThread"} {
+		if !names[want] {
+			t.Errorf("the delivery's trace has no %q span; it has %v", want, names)
+		}
+	}
+	read := false
+	for name := range names {
+		read = read || strings.HasPrefix(name, "github POST") && strings.HasSuffix(name, "graphql")
+	}
+	if !read {
+		t.Errorf("the delivery's trace has no GraphQL read; it has %v", names)
 	}
 }
 
