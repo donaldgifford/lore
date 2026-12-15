@@ -1373,6 +1373,15 @@ func TestPayloads(t *testing.T) {
 	t.Parallel()
 	repo := &fakegithub.Repo{ID: 10, Owner: "acme", OwnerID: 1000, Name: "api", Private: true, DefaultBranch: "main"}
 	pr := thread()
+	closedAt := at(3)
+	issue := fakegithub.Issue{
+		RepoID: 10, Number: 12, Title: "It wobbles", Author: alice, State: fakegithub.StateClosed,
+		StateReason: fakegithub.ReasonNotPlanned, CreatedAt: at(1), UpdatedAt: at(3), ClosedAt: &closedAt,
+		Labels: []fakegithub.Label{{Name: "bug", Color: "d73a4a"}}, Assignees: []fakegithub.User{bob},
+		Comments: []fakegithub.Comment{{ID: 70, Author: bob, Body: "Seen.", CreatedAt: at(2), UpdatedAt: at(2)}},
+	}
+	moved := fakegithub.Issue{RepoID: 11, Number: 3, Title: "It wobbles", CreatedAt: at(1), UpdatedAt: at(4)}
+	web := &fakegithub.Repo{ID: 11, Owner: "acme", OwnerID: 1000, Name: "web"}
 	team := &fakegithub.Team{ID: 900, Org: "acme", Slug: "backend", Name: "Backend"}
 	org := fakegithub.User{ID: 1000, Login: "acme", Type: fakegithub.TypeOrganization}
 	in := &fakegithub.Installation{ID: 1, Account: "acme", AccountID: 1000}
@@ -1497,9 +1506,32 @@ func TestPayloads(t *testing.T) {
 		},
 		{
 			name:    "issues",
-			payload: fakegithub.IssuesEvent("closed", repo, 1, 12, bob),
+			payload: fakegithub.IssuesEvent("closed", repo, 1, &issue, bob),
 			common:  onRepo,
-			want:    map[string]string{"action": "closed", "issue.number": "12", "issue.state": "closed"},
+			want: map[string]string{
+				"action": "closed", "issue.number": "12", "issue.state": "closed", "issue.state_reason": "not_planned",
+				"issue.comments": "1", "issue.updated_at": "2026-03-01T15:00:00Z",
+			},
+		},
+		{
+			name:    "issue labeled",
+			payload: fakegithub.IssuesEvent("labeled", repo, 1, &issue, bob),
+			common:  onRepo,
+			want:    map[string]string{"action": "labeled", "label.name": "bug"},
+		},
+		{
+			name:    "issue transferred",
+			payload: fakegithub.IssuesEvent("transferred", repo, 1, &issue, bob, fakegithub.WithTransfer(web, &moved)),
+			common:  onRepo,
+			want: map[string]string{
+				"changes.new_issue.number": "3", "changes.new_repository.id": "11", "changes.new_repository.name": "web",
+			},
+		},
+		{
+			name:    "comment on an issue",
+			payload: fakegithub.IssueCommentOnIssueEvent("created", repo, 1, &issue, &issue.Comments[0], bob),
+			common:  onRepo,
+			want:    map[string]string{"issue.number": "12", "comment.id": "70", "comment.body": "Seen."},
 		},
 		{
 			name:    "label renamed",
@@ -1582,9 +1614,13 @@ func TestPayloads(t *testing.T) {
 
 	t.Run("an issue is not a pull request", func(t *testing.T) {
 		t.Parallel()
-		issue := keys(t, roundTrip(t, fakegithub.IssuesEvent("opened", repo, 1, 12, bob)), "issue")
-		if slices.Contains(issue, "pull_request") {
-			t.Errorf("issue keys = %v, want no pull_request", issue)
+		for _, payload := range []map[string]any{
+			fakegithub.IssuesEvent("opened", repo, 1, &issue, bob),
+			fakegithub.IssueCommentOnIssueEvent("created", repo, 1, &issue, &issue.Comments[0], bob),
+		} {
+			if got := keys(t, roundTrip(t, payload), "issue"); slices.Contains(got, "pull_request") {
+				t.Errorf("issue keys = %v, want no pull_request", got)
+			}
 		}
 		comment := keys(t, roundTrip(t, fakegithub.IssueCommentEvent("created", repo, 1, &pr, &pr.Comments[0], bob)), "issue")
 		if !slices.Contains(comment, "pull_request") {

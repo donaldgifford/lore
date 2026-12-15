@@ -36,6 +36,7 @@ const (
 	actionAssigned             = "assigned"
 	actionUnassigned           = "unassigned"
 	actionClosed               = "closed"
+	actionTransferred          = "transferred"
 	actionRemoved              = "removed"
 )
 
@@ -48,6 +49,14 @@ type eventOptions struct {
 	reviewer *User
 	team     *Team
 	before   string
+	toRepo   *Repo
+	toIssue  *Issue
+}
+
+// WithTransfer names where a transferred issue went: the repository and
+// the issue as it is numbered there.
+func WithTransfer(repo *Repo, issue *Issue) EventOption {
+	return func(o *eventOptions) { o.toRepo, o.toIssue = repo, issue }
 }
 
 // WithLabel names the label of a labeled or unlabeled event. Without it a
@@ -223,7 +232,7 @@ func PullRequestReviewCommentEvent(
 func IssueCommentEvent(action string, repo *Repo, installationID int64, pr *PR, comment *Comment, sender User) map[string]any {
 	p := base(action, repo, installationID, sender)
 	number := strconv.Itoa(pr.Number)
-	p["issue"] = map[string]any{
+	p[keyIssue] = map[string]any{
 		keyNumber: pr.Number, keyTitle: pr.Title, keyState: pr.restState(), keyUser: userJSON(pr.Author),
 		keyUpdatedAt: formatTime(pr.UpdatedAt),
 		keyPull: map[string]any{
@@ -236,17 +245,66 @@ func IssueCommentEvent(action string, repo *Repo, installationID int64, pr *PR, 
 	return p
 }
 
-// IssuesEvent is an issues event (opened, edited, closed, ...) on a plain
-// issue, which is not a pull request: its issue has no pull_request key.
-func IssuesEvent(action string, repo *Repo, installationID int64, number int, sender User) map[string]any {
+// issueJSON is the issue object of an issues or issue_comment event: a
+// plain issue has no pull_request key. Its state reason is lower case, as
+// REST has it.
+func issueJSON(is *Issue) map[string]any {
+	labels := make([]map[string]any, 0, len(is.Labels))
+	for _, l := range is.Labels {
+		labels = append(labels, labelJSON(l))
+	}
+	return map[string]any{
+		"id": is.databaseID(), keyNodeID: is.nodeID(), keyNumber: is.Number,
+		keyTitle: is.Title, keyBody: stringOrNil(is.Body), keyState: strings.ToLower(is.state()),
+		"state_reason": stringOrNil(strings.ToLower(is.StateReason)),
+		"locked":       is.Locked, keyUser: userJSON(is.Author), "comments": len(is.Comments),
+		keyCreatedAt: formatTime(is.CreatedAt), keyUpdatedAt: formatTime(is.UpdatedAt),
+		"closed_at": timeOrNil(is.ClosedAt), "labels": labels, "assignees": usersJSON(is.Assignees),
+	}
+}
+
+// IssuesEvent is an issues event (opened, edited, closed, reopened,
+// labeled, assigned, deleted, transferred, ...) on a plain issue, which
+// is not a pull request. A labeled or unlabeled event also carries label
+// and an assigned or unassigned one assignee, as for PullRequestEvent; a
+// transferred one carries changes.new_issue and changes.new_repository,
+// from WithTransfer.
+func IssuesEvent(action string, repo *Repo, installationID int64, is *Issue, sender User, opts ...EventOption) map[string]any {
+	var o eventOptions
+	for _, opt := range opts {
+		opt(&o)
+	}
 	p := base(action, repo, installationID, sender)
-	state := "open"
-	if action == actionClosed {
-		state = actionClosed
+	p[keyIssue] = issueJSON(is)
+	switch action {
+	case actionLabeled, actionUnlabeled:
+		if o.label == nil && action == actionLabeled && len(is.Labels) > 0 {
+			o.label = &is.Labels[len(is.Labels)-1]
+		}
+		if o.label != nil {
+			p[keyLabel] = labelJSON(*o.label)
+		}
+	case actionAssigned, actionUnassigned:
+		if o.assignee == nil && action == actionAssigned && len(is.Assignees) > 0 {
+			o.assignee = &is.Assignees[len(is.Assignees)-1]
+		}
+		if o.assignee != nil {
+			p["assignee"] = userJSON(*o.assignee)
+		}
+	case actionTransferred:
+		if o.toRepo != nil && o.toIssue != nil {
+			p[keyChanges] = map[string]any{"new_issue": issueJSON(o.toIssue), "new_repository": repoJSON(o.toRepo)}
+		}
 	}
-	p["issue"] = map[string]any{
-		keyNumber: number, keyTitle: "Issue " + strconv.Itoa(number), keyState: state, keyUser: userJSON(sender),
-	}
+	return p
+}
+
+// IssueCommentOnIssueEvent is an issue_comment event (created, edited,
+// deleted) on a plain issue: the whole issue, and the comment.
+func IssueCommentOnIssueEvent(action string, repo *Repo, installationID int64, is *Issue, comment *Comment, sender User) map[string]any {
+	p := base(action, repo, installationID, sender)
+	p[keyIssue] = issueJSON(is)
+	p[keyComment] = commentJSON(comment)
 	return p
 }
 

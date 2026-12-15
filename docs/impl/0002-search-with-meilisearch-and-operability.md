@@ -462,7 +462,7 @@ has a `kind`. INV-0001 counted 348 issues, beside 3,552 pull requests.
       run, inside the same windows and the same rate budget
 - [x] Store: check every query that assumes a pull request. The inbox, the
       review operations and the review queue must never show an issue
-- [ ] `test/fakegithub`: issues in GraphQL, search, webhooks and comments
+- [x] `test/fakegithub`: issues in GraphQL, search, webhooks and comments
 - [ ] Tests: install and backfill, open, edit, comment, close, reopen,
       delete and transfer, an outage repaired, and a rebuild that gives the
       same rows
