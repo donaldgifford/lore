@@ -566,7 +566,7 @@ for it. Nothing is indexed yet.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] Local stack: Meilisearch in `dev/compose.yaml` at a pinned version
+- [x] Local stack: Meilisearch in `dev/compose.yaml` at a pinned version
       with a Renovate annotation, and the same pin used by the tests and the
       chart
 - [ ] Config: an optional `search` block in `lore.hcl` with `url`,

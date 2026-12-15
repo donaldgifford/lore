@@ -8,7 +8,7 @@ dev_config  := "dev/lore.hcl"
 [group('dev')]
 dev-up:
     @{{ dev_compose }} up --detach --wait
-    @echo "✓ Postgres on 127.0.0.1:${LORE_DEV_PG_PORT:-5433}, Temporal on 127.0.0.1:${LORE_DEV_TEMPORAL_PORT:-7233} (UI http://127.0.0.1:${LORE_DEV_TEMPORAL_UI_PORT:-8233})"
+    @echo "✓ Postgres on 127.0.0.1:${LORE_DEV_PG_PORT:-5433}, Temporal on 127.0.0.1:${LORE_DEV_TEMPORAL_PORT:-7233} (UI http://127.0.0.1:${LORE_DEV_TEMPORAL_UI_PORT:-8233}), Meilisearch on http://127.0.0.1:${LORE_DEV_MEILI_PORT:-7700}"
 
 # Stop the local stack, keeping its data
 [group('dev')]
