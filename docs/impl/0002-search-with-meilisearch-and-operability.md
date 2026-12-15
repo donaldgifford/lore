@@ -280,7 +280,7 @@ traces share field names, so they land together.
 - [x] Write the log and span field names down once, in
       `internal/observability/doc.go`, and use the constants in every role
       and in the BFF
-- [ ] Traces: add a tracer provider to `internal/observability`, exporting
+- [x] Traces: add a tracer provider to `internal/observability`, exporting
       OTLP over HTTP and configured only by the standard `OTEL_*` variables.
       With no endpoint set nothing is exported. The W3C propagator is always
       installed

@@ -185,6 +185,12 @@ func startRole(ctx context.Context, name, path string, stdout, stderr io.Writer,
 	if err != nil {
 		return err
 	}
+	tracing, err := observability.NewTracing(ctx, &observability.TracingOptions{
+		Service: "lore-" + name, Version: version,
+	})
+	if err != nil {
+		return err
+	}
 	r := &role{
 		name:           name,
 		cfg:            cfg,
@@ -196,6 +202,9 @@ func startRole(ctx context.Context, name, path string, stdout, stderr io.Writer,
 	defer func() {
 		if err := mp.Shutdown(context.WithoutCancel(ctx)); err != nil {
 			r.log.Warn("meter provider shutdown", observability.FieldError, err)
+		}
+		if err := tracing.Shutdown(context.WithoutCancel(ctx)); err != nil {
+			r.log.Warn("tracer provider shutdown", observability.FieldError, err)
 		}
 	}()
 	return r.serve(ctx, fn)
