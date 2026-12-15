@@ -147,7 +147,8 @@ func (a *Activities) RedeliverFailed(ctx context.Context, in *workflows.RepairIn
 	// page of deliveries, and each redelivery is a call of its own, so a
 	// heartbeat between steps is not enough: the first two repair runs
 	// of the first deployment timed out here.
-	defer keepAlive(ctx)()
+	stop := keepAlive(ctx)
+	defer stop()
 
 	app, err := a.gh.App(in.App)
 	if err != nil {
