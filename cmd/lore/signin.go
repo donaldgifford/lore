@@ -82,7 +82,7 @@ func (r *role) signIn(ctx context.Context, metrics *observability.Metrics) (*sig
 	if err != nil {
 		return nil, fmt.Errorf("app %s: %w", app.Name, err)
 	}
-	sl, err := sealer(ctx, &r.cfg.Tokens, nil)
+	sl, err := sealer(ctx, &r.cfg.Tokens, metrics)
 	if err != nil {
 		return nil, err
 	}

@@ -942,7 +942,8 @@ OpenTelemetry traces and Prometheus metrics, set up as in boop's
   (`lore_secondary_rate_limit_pauses_total`);
 - token refreshes by result, failures included
   (`lore_token_refreshes_total{result}`: refreshed, raced, spent or
-  failed).
+  failed), and the api role's logins to OpenBao
+  (`lore_openbao_logins_total{outcome}`).
 
 No label names a repository, an owner, an account or a login: a test
 over the registry holds every series to a list of labels, and fails when

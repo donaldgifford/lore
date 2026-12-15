@@ -42,6 +42,7 @@ func TestNoLabelNamesAPersonOrRepository(t *testing.T) {
 	m.Action("comment", "done")
 	m.SecondaryPause()
 	m.TokenRefresh("refreshed")
+	m.OpenBaoLogin("ok")
 	if err := m.ObserveOutbox(func(context.Context) (int64, error) { return 0, nil }); err != nil {
 		t.Fatal(err)
 	}

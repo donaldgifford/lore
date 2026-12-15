@@ -402,7 +402,7 @@ ship on its own.
 - [x] `lore.hcl`: a `kubernetes` block inside `tokens.transit` with `mount`,
       `role` and `jwt_file`, as an alternative to `token_file`. Naming both
       is a validation error
-- [ ] Count logins and their failures beside the token metrics of Phase 3
+- [x] Count logins and their failures beside the token metrics of Phase 3
 - [ ] Chart: a separate ServiceAccount for `api`. The other roles keep the
       shared one
 - [ ] Chart: a projected token volume with an audience and an expiry, on the

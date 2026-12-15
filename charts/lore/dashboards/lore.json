@@ -715,8 +715,8 @@
     {
       "id": 21,
       "type": "timeseries",
-      "title": "Token refreshes",
-      "description": "People's GitHub token refreshes by result. raced is another caller having refreshed first; spent is a person signed out; failed is GitHub or OpenBao not answering.",
+      "title": "Token refreshes and OpenBao logins",
+      "description": "People's GitHub token refreshes by result. raced is another caller having refreshed first; spent is a person signed out; failed is GitHub or OpenBao not answering. OpenBao logins are the api role logging in as its ServiceAccount; failed is OpenBao refusing or not answering.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -736,6 +736,15 @@
           "expr": "sum by (result) (rate(lore_token_refreshes_total{namespace=\"$namespace\"}[$__rate_interval]))",
           "legendFormat": "{{result}}",
           "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum by (outcome) (rate(lore_openbao_logins_total{namespace=\"$namespace\"}[$__rate_interval]))",
+          "legendFormat": "openbao login {{outcome}}",
+          "refId": "B"
         }
       ],
       "fieldConfig": {
@@ -747,7 +756,7 @@
             "lineWidth": 1,
             "showPoints": "never",
             "stacking": {
-              "mode": "normal"
+              "mode": "none"
             }
           }
         },

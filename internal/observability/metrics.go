@@ -26,6 +26,7 @@ const (
 	MetricActions             = "lore_actions_total"
 	MetricSecondaryPauses     = "lore_secondary_rate_limit_pauses_total"
 	MetricTokenRefreshes      = "lore_token_refreshes_total" //nolint:gosec // G101: a metric name, not a credential.
+	MetricOpenBaoLogins       = "lore_openbao_logins_total"
 )
 
 // applyBuckets suit the time a delivery takes to commit: milliseconds,
@@ -57,6 +58,7 @@ type Metrics struct {
 	actions   metric.Int64Counter
 	pauses    metric.Int64Counter
 	tokens    metric.Int64Counter
+	logins    metric.Int64Counter
 }
 
 // NewMetrics creates the instruments on mp.
@@ -130,7 +132,17 @@ func (m *Metrics) people() error {
 	); err != nil {
 		return fmt.Errorf("observability: %s: %w", MetricTokenRefreshes, err)
 	}
+	if m.logins, err = m.meter.Int64Counter(MetricOpenBaoLogins,
+		metric.WithDescription("Logins to OpenBao through its Kubernetes auth method, by outcome (ok or failed)."),
+	); err != nil {
+		return fmt.Errorf("observability: %s: %w", MetricOpenBaoLogins, err)
+	}
 	return nil
+}
+
+// OpenBaoLogin counts one login to OpenBao by its outcome.
+func (m *Metrics) OpenBaoLogin(outcome string) {
+	m.logins.Add(context.Background(), 1, metric.WithAttributes(attribute.String("outcome", outcome)))
 }
 
 // VisibilityLookup counts one lookup of a person's repositories.
