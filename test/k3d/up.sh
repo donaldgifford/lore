@@ -50,6 +50,7 @@ make_secret() {
   openssl rand -hex 24 > "${dir}/webhook-secret"
   openssl rand -hex 32 > "${dir}/session-keys"
   printf 'fake-client-secret' > "${dir}/client-secret"
+  openssl rand -hex 24 > "${dir}/master-key"
 
   local role
   for role in owner:migrator writer:writer api:api; do

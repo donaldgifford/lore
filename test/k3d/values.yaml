@@ -40,6 +40,14 @@ store:
 temporal:
   address: temporal:7233
 
+# The chart's own Meilisearch, keyed by the master key in the Secret.
+search:
+  mode: bundled
+  existingSecret: lore-e2e
+  bundled:
+    persistence:
+      size: 1Gi
+
 ui:
   image:
     tag: dev

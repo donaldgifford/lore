@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -124,4 +125,35 @@ func (c *Client) waitTask(ctx context.Context, taskUID int64) error {
 		return fmt.Errorf("meilisearch task %d ended %s: %s", taskUID, task.Status, task.Error.Message)
 	}
 	return nil
+}
+
+// Ensure's retry backoff, while Meilisearch does not answer.
+const (
+	ensureFirstRetry = time.Second
+	ensureMaxRetry   = time.Minute
+)
+
+// KeepEnsured runs Ensure until it succeeds, backing off while
+// Meilisearch is unreachable, then waits for ctx to end. It is a role's
+// background task: search being down leaves the role ready and every
+// other part of it working, and the indexes appear when Meilisearch
+// does.
+func (c *Client) KeepEnsured(ctx context.Context, log *slog.Logger, indexes ...Index) error {
+	wait := ensureFirstRetry
+	for {
+		err := c.Ensure(ctx, indexes...)
+		if err == nil {
+			log.InfoContext(ctx, "search indexes ensured", "version", Version)
+			break
+		}
+		log.WarnContext(ctx, "search indexes not ensured; retrying", "error", err, "retry_in", wait)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(wait):
+		}
+		wait = min(2*wait, ensureMaxRetry)
+	}
+	<-ctx.Done()
+	return ctx.Err()
 }

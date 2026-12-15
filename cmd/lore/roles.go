@@ -18,6 +18,7 @@ import (
 	"github.com/donaldgifford/lore/internal/github/act"
 	"github.com/donaldgifford/lore/internal/ingest"
 	"github.com/donaldgifford/lore/internal/observability"
+	"github.com/donaldgifford/lore/internal/search"
 	"github.com/donaldgifford/lore/internal/service"
 	"github.com/donaldgifford/lore/internal/store"
 	"github.com/donaldgifford/lore/internal/temporal"
@@ -139,6 +140,15 @@ func runWorker(args []string, stdout, stderr io.Writer) int {
 			return nil
 		}})
 		r.background("worker", w.Run)
+		if r.cfg.Search.Enabled() {
+			sc, err := r.searchClient(r.cfg.Search.IndexKeyFile)
+			if err != nil {
+				return err
+			}
+			r.background("search indexes", func(ctx context.Context) error {
+				return sc.KeepEnsured(ctx, r.log, search.Indexes()...)
+			})
+		}
 		return nil
 	})
 }

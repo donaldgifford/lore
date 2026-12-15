@@ -4,7 +4,9 @@ package search
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"slices"
 	"testing"
@@ -165,5 +167,42 @@ func TestUnreachable(t *testing.T) {
 	defer cancel()
 	if err := c.Health(ctx); err == nil {
 		t.Error("Health of nothing succeeded")
+	}
+}
+
+func TestKeepEnsured(t *testing.T) {
+	c, ixs := isolated(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- c.KeepEnsured(ctx, slog.New(slog.DiscardHandler), ixs...) }()
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		if _, err := c.Settings(t.Context(), ixs[1].UID); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("KeepEnsured made no indexes")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	select {
+	case err := <-done:
+		t.Fatalf("KeepEnsured returned %v after ensuring, want it to wait out the role", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	cancel()
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Errorf("KeepEnsured returned %v at the end of the role, want context.Canceled", err)
+	}
+}
+
+// TestKeepEnsuredWhileDown: an unreachable Meilisearch keeps it retrying
+// until the role ends, and fails nothing.
+func TestKeepEnsuredWhileDown(t *testing.T) {
+	c := New("http://127.0.0.1:1", "", nil)
+	ctx, cancel := context.WithTimeout(t.Context(), 2500*time.Millisecond)
+	defer cancel()
+	if err := c.KeepEnsured(ctx, slog.New(slog.DiscardHandler), Indexes()...); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("KeepEnsured returned %v, want it to retry until the role ends", err)
 	}
 }

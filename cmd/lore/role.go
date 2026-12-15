@@ -20,6 +20,7 @@ import (
 
 	"github.com/donaldgifford/lore/internal/config"
 	"github.com/donaldgifford/lore/internal/observability"
+	"github.com/donaldgifford/lore/internal/search"
 	"github.com/donaldgifford/lore/internal/store"
 	"github.com/donaldgifford/lore/internal/temporal"
 )
@@ -89,6 +90,23 @@ func (r *role) background(name string, run func(context.Context) error) {
 
 // onStop registers f to run once the role has stopped serving.
 func (r *role) onStop(f func()) { r.stops = append(r.stops, f) }
+
+// searchClient is a client for the configured Meilisearch, with the key
+// in keyFile (the role's own: search_key_file or index_key_file). The
+// caller checks cfg.Search.Enabled first. An empty keyFile is a
+// Meilisearch with no master key, for local development.
+func (r *role) searchClient(keyFile string) (*search.Client, error) {
+	var key string
+	if keyFile != "" {
+		s, err := config.ReadSecret(keyFile, "search key")
+		if err != nil {
+			return nil, err
+		}
+		key = s.Reveal()
+	}
+	hc := &http.Client{Transport: observability.ClientTransport(nil, "meilisearch", nil, true)}
+	return search.New(r.cfg.Search.URL, key, hc), nil
+}
 
 // dialTemporal connects to the cluster named by the TEMPORAL_* variables.
 // A role that cannot work without Temporal requires it: the connection
