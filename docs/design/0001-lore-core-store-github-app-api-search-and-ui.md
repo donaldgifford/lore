@@ -696,6 +696,19 @@ comment links into the review screen at its file and line.
 - Ranking puts `sort` first when a sort is requested, as docz-api
   DESIGN-0005 does, so a requested order is a total order.
 
+As built (IMPL-0002 Phase 7), `internal/search` holds the client, copied
+from docz, and builds both documents and both indexes' settings, under
+one `search.Version`. Times are Unix seconds. Every document carries the
+SHA-256 of its own JSON for the nightly check. An entry's copy holds the
+first 300 of its thread's paths and all of their directories (INV-0002).
+Both indexes keep the default tokenizer with typos off on `paths` and
+`dirs`, and count up to 1,000 values of a facet. The worker creates the
+indexes at start and keeps retrying while Meilisearch is down, and no
+role's readiness depends on it. The chart runs no Meilisearch, one of its
+own (`search.mode=bundled`, its volume named after the minor version so
+that an upgrade starts empty and is rebuilt), or none and points at
+another (`external`).
+
 **The search key stays in the API.** Browsers and agents never talk to
 Meilisearch. The API holds the key and adds the visibility filter, which is
 the docz-api decision and the reason this endpoint is safe to put behind

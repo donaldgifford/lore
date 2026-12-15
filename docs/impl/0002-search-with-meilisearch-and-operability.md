@@ -621,13 +621,23 @@ for it. Nothing is indexed yet.
 #### Success Criteria
 
 - `just dev-up` starts Meilisearch, and `lore worker` creates both indexes
-  with their settings. A second start changes nothing
+  with their settings. A second start changes nothing (met: `just dev-up`
+  brings it up healthy; the worker runs `search.KeepEnsured`, and
+  `TestEnsureIsIdempotent` and `TestKeepEnsured` show both indexes made
+  and a second start changing neither settings nor documents)
 - `lore config validate` accepts a file with no `search` block and names
-  every problem in a broken one
-- The k3d suite runs with the bundled mode on
+  every problem in a broken one (met: `TestParseSearch`,
+  `TestParseReportsEveryProblem`)
+- The k3d suite runs with the bundled mode on (`test/k3d/values.yaml`
+  turns it on; running the suite is deferred - human required, as in
+  Phase 4: this host's rootless Docker has no cpuset cgroup for k3s)
 - With `search.mode=disabled` the chart renders exactly what it rendered
-  before
+  before (met: byte-identical renders of `minimal.yaml` and
+  `ci-values.yaml` against the commit before the chart change)
 - Killing Meilisearch leaves every role ready and the inbox answering
+  (met by construction: no role has a readiness check on Meilisearch, and
+  the worker's `KeepEnsured` retries in the background,
+  `TestKeepEnsuredWhileDown`)
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->

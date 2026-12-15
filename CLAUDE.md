@@ -30,6 +30,7 @@ internal/                 # library code; not importable outside this module
   observability/          # slog JSON, OTel metrics to Prometheus, health
   platform/github/        # App and token clients, rate limits, error classes
   service/                # what lore does for a principal, apart from HTTP: the inbox, the review screen, review actions
+  search/                 # Meilisearch (ADR-0009): the client, the threads and entries documents, the index settings
   seal/                   # Sealer: OpenBao transit, or a key file for local development
   store/                  # Postgres: event log, projections, migrations; db/ is sqlc-generated
   temporal/               # Temporal config, dial, worker options
@@ -110,6 +111,11 @@ The chart manages the container environment — the service must honor:
   start without them. Transit gets its token from `token_file`, or by
   logging in as the `api` role's own ServiceAccount (a `kubernetes`
   block; the chart projects the token into the `api` pods only).
+- A `search` block in `lore.hcl` names Meilisearch: the `api` role reads
+  `search_key_file` and the `worker` `index_key_file`. The chart's
+  `search.mode` is `disabled` (the default: no block, no Meilisearch),
+  `bundled` (one Meilisearch of the chart's, its volume named after its
+  minor version) or `external`. No role's readiness depends on it.
 - `actions { enabled = false }` in `lore.hcl` makes the service read
   only: nothing is written to GitHub from any path. `review_footer` is
   the last line of a review sent through lore. The `api` role reads the
