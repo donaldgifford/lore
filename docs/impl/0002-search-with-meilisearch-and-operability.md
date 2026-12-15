@@ -346,7 +346,7 @@ let the chart ship its dashboard to grafana-operator.
       and failures, and time the refresh
 - [x] Actions: count by action and outcome, using the outcomes `audit_log`
       already records, and count secondary rate limit pauses
-- [ ] Token refreshes: count by result, including the loser of a refresh
+- [x] Token refreshes: count by result, including the loser of a refresh
       race
 - [ ] Keep repository, account and login out of every label, and hold it
       with a test over the registry

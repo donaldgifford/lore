@@ -77,6 +77,7 @@ func (r *role) signIn(ctx context.Context, metrics *observability.Metrics) (*sig
 	accounts := store.NewAccounts(r.store)
 	source := tokens.New(&tokens.Options{
 		Store: accounts, Sealer: sl, OAuth: oauth, App: app.Name, Endpoint: app.Endpoint, Logger: r.log,
+		Metrics: metrics,
 	})
 	gate := auth.NewGate(r.cfg)
 	cache := visibility.New(&visibility.Options{

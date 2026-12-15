@@ -75,7 +75,9 @@ type Options struct {
 	// ClientOptions tune the clients Do builds, in tests.
 	ClientOptions []github.ClientOption
 	Logger        *slog.Logger
-	Now           func() time.Time
+	// Metrics may be nil.
+	Metrics Metrics
+	Now     func() time.Time
 }
 
 // Source stores people's tokens and lends out clients built on them.
@@ -87,6 +89,7 @@ type Source struct {
 	endpoint string
 	opts     []github.ClientOption
 	log      *slog.Logger
+	metrics  Metrics
 	now      func() time.Time
 	// refreshes collapses the refreshes of one person in this process,
 	// so the row lock only has to arbitrate between replicas.
@@ -97,10 +100,13 @@ type Source struct {
 func New(opts *Options) *Source {
 	s := &Source{
 		store: opts.Store, sealer: opts.Sealer, oauth: opts.OAuth, app: opts.App, endpoint: opts.Endpoint,
-		opts: opts.ClientOptions, log: opts.Logger, now: opts.Now,
+		opts: opts.ClientOptions, log: opts.Logger, metrics: opts.Metrics, now: opts.Now,
 	}
 	if s.log == nil {
 		s.log = slog.Default()
+	}
+	if s.metrics == nil {
+		s.metrics = nopMetrics{}
 	}
 	if s.now == nil {
 		s.now = time.Now
@@ -242,8 +248,10 @@ func (s *Source) refresh(ctx context.Context, userID int64, refused []byte) (sto
 }
 
 // renew runs with the row locked. It returns nil to keep the row, which
-// some other caller renewed, or the next pair.
-func (s *Source) renew(ctx context.Context, cur *store.TokenRow, refused []byte) (*store.TokenRow, error) {
+// some other caller renewed, or the next pair. Every call is counted by
+// its result.
+func (s *Source) renew(ctx context.Context, cur *store.TokenRow, refused []byte) (next *store.TokenRow, err error) {
+	defer func() { s.metrics.TokenRefresh(refreshResult(next, err)) }()
 	switch {
 	case refused != nil && !bytes.Equal(cur.Access, refused):
 		// A newer token was stored after the refused one was read.
@@ -261,7 +269,7 @@ func (s *Source) renew(ctx context.Context, cur *store.TokenRow, refused []byte)
 	}
 	callCtx, cancel := context.WithTimeout(ctx, refreshTimeout)
 	defer cancel()
-	next, err := s.oauth.Refresh(callCtx, string(refresh))
+	pair, err := s.oauth.Refresh(callCtx, string(refresh))
 	if errors.Is(err, user.ErrGrantRefused) {
 		return nil, fmt.Errorf("%w: github refused the refresh token", errSpent)
 	}
@@ -271,15 +279,53 @@ func (s *Source) renew(ctx context.Context, cur *store.TokenRow, refused []byte)
 	}
 	// From here the old refresh token is spent: the new pair has to be
 	// stored whatever happens to the request that wanted it.
-	access, sealedRefresh, err := s.sealPair(ctx, cur.UserID, next)
+	access, sealedRefresh, err := s.sealPair(ctx, cur.UserID, pair)
 	if err != nil {
 		return nil, err
 	}
 	return &store.TokenRow{
 		Access: access, Refresh: sealedRefresh,
-		AccessExpiresAt: next.AccessExpiresAt, RefreshExpiresAt: next.RefreshExpiresAt,
+		AccessExpiresAt: pair.AccessExpiresAt, RefreshExpiresAt: pair.RefreshExpiresAt,
 	}, nil
 }
+
+// The results a refresh is counted by.
+const (
+	// RefreshRefreshed: GitHub issued the next pair.
+	RefreshRefreshed = "refreshed"
+	// RefreshRaced: another caller had already refreshed, and its pair
+	// was used. The loser of a race between two processes.
+	RefreshRaced = "raced"
+	// RefreshSpent: the authorisation is gone and the person was signed
+	// out.
+	RefreshSpent = "spent"
+	// RefreshFailed: GitHub or the sealer could not be reached; nothing
+	// about the token is known.
+	RefreshFailed = "failed"
+)
+
+func refreshResult(next *store.TokenRow, err error) string {
+	switch {
+	case errors.Is(err, errSpent):
+		return RefreshSpent
+	case err != nil:
+		return RefreshFailed
+	case next == nil:
+		return RefreshRaced
+	}
+	return RefreshRefreshed
+}
+
+// Metrics is what a Source records. *observability.Metrics implements
+// it.
+type Metrics interface {
+	// TokenRefresh counts a refresh by its result.
+	TokenRefresh(result string)
+}
+
+type nopMetrics struct{}
+
+func (nopMetrics) TokenRefresh(string) {}
 
 // signOut removes everything of a person's that depended on their
 // authorisation and returns ErrRevoked.
