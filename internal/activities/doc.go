@@ -25,6 +25,16 @@
 // each pass with its own cursor. FindStaleThreads' search finds both
 // kinds in one query.
 //
+// The index activities (index.go) write the search index and spend no
+// rate limit. WriteIndexBatch claims index rows, reads their threads
+// from one snapshot of the store, and writes the change to the live pair
+// (planIndex, then write), completing the rows only once Meilisearch has
+// finished: a failure leaves them to the next attempt. Its requests end
+// before its timeout and its rows are held past it, so a retry never
+// overlaps an attempt still writing. BeginReindex, ReindexPage and
+// GoLiveIndex are ReindexAll's steps, and VerifyIndex the check. With no
+// search block they refuse, as nothing should start them.
+//
 // The clients cache (github.go) follows boop's
 // internal/activities/github.go.
 package activities

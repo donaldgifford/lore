@@ -104,6 +104,8 @@ namespace `lore` in the examples)
 - A release note says to rebuild the projections, or the inbox is wrong
   in a way the event log is not
 - Someone should no longer have access
+- Search is wrong or behind, or a release note says to rebuild the
+  search index
 - One of the chart's alerts fires (`prometheusRule.enabled`)
 
 <!--docz:when:end-->
@@ -337,7 +339,9 @@ event is applied will say to do it.
    kubectl -n lore exec deployment/lore-worker -- lore admin rebuild
    ```
 
-   **Expected:** `rebuilt the projections from <n> events`
+   **Expected:** `rebuilt the projections from <n> events`, and with
+   search on, that the search index rebuild started: the index was
+   built from the projections just replaced (procedure 7)
 
 <!--docz:steps:end-->
 
@@ -503,6 +507,66 @@ signed out: the transit key, and so every ciphertext, stays the same.
 <!--docz:rollback:end-->
 <!--docz:procedure:end-->
 
+<!--docz:procedure:start-->
+### Procedure 7: Rebuild or check the search index
+
+The search index is derived from the store and can be rebuilt from it
+at any time. A rebuild fills a new pair of indexes while the old pair
+answers, and switches in one step; changes made meanwhile reach the new
+pair. The worker starts one by itself when there is no index, when a
+release changes its shape, or when Meilisearch has lost it (an emptied
+volume, or a Meilisearch minor version on a new one), so this is rarely
+needed by hand.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Check the index against the store. The worker does this nightly;
+   this runs it now, waits, and queues whatever differs:
+
+   ```sh
+   kubectl -n lore exec deployment/lore-worker -- lore admin verify-index
+   ```
+
+   **Expected:** `missing 0, extra 0, different 0; 0 with no work
+   queued`. Differences with work queued are changes on their way and
+   need nothing; the threads are written again within minutes either
+   way.
+
+2. Rebuild it, if search is still wrong or a release note says to:
+
+   ```sh
+   kubectl -n lore exec deployment/lore-worker -- lore admin reindex
+   ```
+
+   **Expected:** `started the search index rebuild (workflow reindex)`.
+   Running it again while one runs leaves that one to finish.
+
+<!--docz:steps:end-->
+
+<!--docz:verification:start-->
+#### Verification
+
+- The dashboard's **Since the last rebuild** panel restarts from zero
+  when the new pair goes live, and **Index lag** settles under a minute
+- `lore admin verify-index` finds nothing
+- The pair replaced is deleted from Meilisearch an hour or two later, by
+  the hourly maintenance
+
+<!--docz:verification:end-->
+
+<!--docz:rollback:start-->
+#### Rollback
+
+1. For the hour before maintenance deletes it, the replaced pair can be
+   made live again in Postgres, as the `lore_writer` role: in one
+   transaction, set the current row of `search_index` to `retired`,
+   then the replaced one's to `live` (only one row may be live). Changes since it was replaced are queued again by
+   the next rebuild, or by `lore admin verify-index`.
+
+<!--docz:rollback:end-->
+<!--docz:procedure:end-->
+
 ## Troubleshooting
 
 <!--docz:scenario:start-->
@@ -651,6 +715,53 @@ or token refreshes are failing first.
    failed` and `list repositories of user`, by `user_id`.
 4. Resolve: nothing to do for a GitHub outage: the next request tries
    again. A person who keeps failing alone can sign out and in again.
+
+<!--docz:steps:end-->
+<!--docz:scenario:end-->
+
+<!--docz:scenario:start-->
+### Scenario: search is behind
+
+**Alert:** `LoreSearchIndexLagHigh` or `LoreSearchIndexWritesFailing`
+
+**Likely cause:** Meilisearch is down, out of disk, or refusing the
+index key, or a rebuild queued a great deal at once. Search answers,
+from older data, and nothing is lost: the changes wait in the outbox.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Diagnose: the dashboard's **Index documents and failures** panel.
+   `failed batch` rising is Meilisearch refusing writes; `written`
+   high with no failures is a backlog draining.
+2. Diagnose: `kubectl -n lore logs deployment/lore-worker --since=15m`
+   for `write the index`, and Meilisearch's own logs and its volume
+   (`kubectl -n lore get pvc`).
+3. Resolve: restore Meilisearch, grow its volume, or correct the index
+   key in the Secret the chart names (`search.keys.index`). The rows
+   are written once it answers. A backlog drains by itself.
+
+<!--docz:steps:end-->
+<!--docz:scenario:end-->
+
+<!--docz:scenario:start-->
+### Scenario: the search index differs from the store
+
+**Alert:** `LoreSearchIndexUnexpectedDifferences`
+
+**Likely cause:** a bug: something that changes a thread did not queue
+its index work. The check has already queued the threads it found, so
+search is right again within minutes.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Diagnose: the worker's logs for `search index differs from the store
+   with no work queued`, and the dashboard's **Index check** panel for
+   which kind of difference it was.
+2. Resolve: nothing to do for search itself. Open an issue with what
+   the log line counted and the threads concerned: the mutation that
+   changed them needs to queue index work.
 
 <!--docz:steps:end-->
 <!--docz:scenario:end-->

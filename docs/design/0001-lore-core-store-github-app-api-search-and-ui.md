@@ -709,6 +709,19 @@ own (`search.mode=bundled`, its volume named after the minor version so
 that an upgrade starts empty and is rebuilt), or none and points at
 another (`external`).
 
+As built (IMPL-0002 Phase 8), the worker no longer creates the indexes
+itself: `worker.WatchIndex` starts a rebuild when no pair is live, the
+live one is of an older `search.Version`, or Meilisearch has lost it.
+Postgres's `search_index` table names the live pair. A rebuild fills a
+new pair a page at a time and goes live in one transaction that queues
+what changed since it began; maintenance deletes the replaced pair an
+hour later. With a search block every applied event that changes what a
+thread's documents hold leaves an `index` row in the outbox (a label
+rename or deletion, one per labelled thread; a purge, one for the
+repository), and only `IndexBatch` writes them, so there is one writer.
+`lore admin reindex` and `verify-index` run the rebuild and the check by
+hand; the check also runs nightly.
+
 **The search key stays in the API.** Browsers and agents never talk to
 Meilisearch. The API holds the key and adds the visibility filter, which is
 the docz-api decision and the reason this endpoint is safe to put behind

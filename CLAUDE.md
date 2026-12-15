@@ -18,7 +18,7 @@ together as OCI artifacts on every release.
 ## Layout
 
 ```text
-cmd/lore/      # main package — subcommands api, ingest, worker, migrate, config validate, admin (rebuild, resync, revoke)
+cmd/lore/      # main package — subcommands api, ingest, worker, migrate, config validate, admin (rebuild, reindex, verify-index, resync, revoke)
 internal/                 # library code; not importable outside this module
   activities/             # Temporal activities: everything the worker does to GitHub and the store
   api/                    # HTTP handlers over api/openapi.yaml; gen/ is generated
@@ -112,7 +112,9 @@ The chart manages the container environment — the service must honor:
   logging in as the `api` role's own ServiceAccount (a `kubernetes`
   block; the chart projects the token into the `api` pods only).
 - A `search` block in `lore.hcl` names Meilisearch: the `api` role reads
-  `search_key_file` and the `worker` `index_key_file`. The chart's
+  `search_key_file` and the `worker` `index_key_file`; with it, the
+  outbox gains `index` rows that only the worker's `IndexBatch` writes,
+  and the worker rebuilds the index by itself when it needs to. The chart's
   `search.mode` is `disabled` (the default: no block, no Meilisearch),
   `bundled` (one Meilisearch of the chart's, its volume named after its
   minor version) or `external`. No role's readiness depends on it.

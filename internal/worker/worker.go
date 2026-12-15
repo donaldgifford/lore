@@ -1,6 +1,8 @@
 // Package worker runs the worker role: a Temporal worker with every
 // workflow and activity registered, and the schedules that drive repair
-// and maintenance. cmd/lore builds its Options from lore.hcl and the
+// and maintenance, and with a search block the nightly check of the
+// index. WatchIndex, run beside it, starts a rebuild of the index when
+// it needs one. cmd/lore builds its Options from lore.hcl and the
 // environment; the end-to-end suite builds them against a dev server and
 // a fake GitHub.
 //

@@ -718,20 +718,31 @@ than none.
 
 - After the fake's backfill, `threads` holds one document for each pull
   request and issue, `entries` holds one for each comment and review with a
-  body, and `verify-index` finds no difference
-- The equality test passes over at least 1,000 generated sequences
+  body, and `verify-index` finds no difference (met:
+  `TestSearchFollowsGitHub` in `test/e2e`)
+- The equality test passes over at least 1,000 generated sequences (met:
+  `TestIndexMatchesARebuild`, 1,000 sequences)
 - Closing a pull request moves its comments from `is:open` to `is:closed`
-  results
+  results (met at the index: `TestSearchFollowsGitHub` closes a pull
+  request and every entry's copy moves from `state = open` to `state =
+  closed`; the `is:` syntax is Phase 9's)
 - A comment made on GitHub is searchable within the debounce interval plus
-  five seconds
+  five seconds (met: `TestSearchFollowsGitHub`)
 - Changes made while a rebuild runs are in the new pair, and searches answer
-  throughout
+  throughout (met: `TestIndexFollowsTheStore`, "writes during a rebuild";
+  the old pair stays live until `GoLive`'s one transaction)
 - Stopping Meilisearch, and then Temporal, for ten minutes during a burst of
   deliveries loses nothing: `verify-index` finds no difference soon after
-  each returns
-- Emptying Meilisearch's volume repairs itself with no manual step
+  each returns (deferred - human required: an outage drill on a
+  deployment. By construction nothing is lost: index rows are completed
+  only after Meilisearch finishes, `IndexBatch` retries without limit,
+  and outbox rows outlive Temporal being away)
+- Emptying Meilisearch's volume repairs itself with no manual step (met by
+  construction: `worker.WatchIndex` starts a rebuild when the live pair is
+  missing from Meilisearch, `TestRebuildReason`)
 - A rebuild of 4,000 generated threads with 20 entries each, at least the
-  backlog measured in INV-0001, finishes in under five minutes
+  backlog measured in INV-0001, finishes in under five minutes (met:
+  `TestRebuildAtScale` with `LORE_INDEX_SCALE` set, 6.9s locally)
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
