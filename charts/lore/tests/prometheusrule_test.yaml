@@ -101,7 +101,7 @@ tests:
           value: RELEASE-NAME-lore.lore
       - lengthEqual:
           path: spec.groups[1].rules
-          count: 9
+          count: 11
       - equal:
           path: spec.groups[1].rules[0].alert
           value: LoreWebhookSignatureFailures
@@ -141,7 +141,7 @@ tests:
     asserts:
       - lengthEqual:
           path: spec.groups[1].rules
-          count: 8
+          count: 10
       - equal:
           path: spec.groups[1].rules[0].alert
           value: LoreWebhooksNotStored
@@ -189,4 +189,19 @@ tests:
           path: spec.groups[1].rules
           content:
             alert: LoreSearchIndexUnexpectedDifferences
+          any: true
+
+  - it: alerts on index lag and on IndexBatch failing
+    set:
+      prometheusRule.enabled: true
+    asserts:
+      - contains:
+          path: spec.groups[1].rules
+          content:
+            alert: LoreSearchIndexLagHigh
+          any: true
+      - contains:
+          path: spec.groups[1].rules
+          content:
+            alert: LoreSearchIndexWritesFailing
           any: true

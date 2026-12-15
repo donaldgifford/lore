@@ -700,7 +700,7 @@ than none.
       of every document with Postgres, report what is missing, extra or
       different, and queue those threads. Anything found that was not
       already waiting is a bug, so it is counted and has an alert
-- [ ] Metrics: index lag from event to searchable, documents written,
+- [x] Metrics: index lag from event to searchable, documents written,
       failures, the last rebuild and what the last check found. Add a
       dashboard row, and alerts for lag and for a failing `IndexBatch`
 - [ ] Equality test: apply a generated sequence of events, with duplicates

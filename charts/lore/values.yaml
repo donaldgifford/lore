@@ -515,7 +515,8 @@ prometheusRule:
   # `webhookUnverified`, `webhookFailed`, `webhookDelay` (seconds),
   # `syncLag` (seconds), `outboxBacklog` (rows), `budgetLow` (the
   # fraction of the rate limit left), `tokenRefreshFailed` and
-  # `visibilityRefreshFailed` (failures a second), and
+  # `visibilityRefreshFailed` (failures a second), `indexLag` (seconds),
+  # `indexFailed` (failed IndexBatch writes a second) and
   # `indexUnexpected` (differences the index check found unqueued, a day).
   alerts: {}
 

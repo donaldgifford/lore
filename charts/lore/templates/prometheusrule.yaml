@@ -209,6 +209,38 @@ spec:
               use one that is getting old. See RUNBOOK-0001, "visibility
               refreshes are failing".
         {{- end }}
+        {{- $a = include "lore.alert" (list $alerts "indexLag" (dict "for" "15m" "severity" "warning" "threshold" 60)) | fromJson }}
+        {{- if $a.enabled }}
+        - alert: LoreSearchIndexLagHigh
+          expr: >-
+            histogram_quantile(0.95, sum by (le) (rate(lore_index_lag_seconds_bucket{ {{- $ns }}}[10m])))
+            > {{ $a.threshold }}
+          for: {{ $a.for }}
+          labels:
+            severity: {{ $a.severity }}
+          annotations:
+            summary: Changes take long to become searchable
+            description: >-
+              95% of changes reach the search index more than
+              {{ $a.threshold }}s after they are stored. Search answers,
+              but from older data. See RUNBOOK-0001, "search is behind".
+        {{- end }}
+        {{- $a = include "lore.alert" (list $alerts "indexFailed" (dict "for" "15m" "severity" "warning" "threshold" 0)) | fromJson }}
+        {{- if $a.enabled }}
+        - alert: LoreSearchIndexWritesFailing
+          expr: >-
+            sum(rate(lore_index_failures_total{ {{- $ns }},operation="batch"}[15m])) > {{ $a.threshold }}
+          for: {{ $a.for }}
+          labels:
+            severity: {{ $a.severity }}
+          annotations:
+            summary: IndexBatch cannot write the search index
+            description: >-
+              Writing changes to Meilisearch is failing: it is down,
+              full, or refusing the index key. Nothing is lost: the
+              changes wait in the outbox and are written once it answers.
+              See RUNBOOK-0001, "search is behind".
+        {{- end }}
         {{- $a = include "lore.alert" (list $alerts "indexUnexpected" (dict "for" "0m" "severity" "warning" "threshold" 0)) | fromJson }}
         {{- if $a.enabled }}
         - alert: LoreSearchIndexUnexpectedDifferences
