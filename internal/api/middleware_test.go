@@ -24,6 +24,9 @@ func TestRequestLine(t *testing.T) {
 	if line["msg"] != "request" || line["user_id"] != float64(7) || line["status"] != float64(http.StatusOK) {
 		t.Errorf("request line = %v, want user 7 and status 200", line)
 	}
+	if line["route"] != "GET /api/v1/inbox" {
+		t.Errorf("route = %v, want the pattern", line["route"])
+	}
 	if line["bytes"] != float64(rec.Body.Len()) {
 		t.Errorf("bytes = %v, want %d", line["bytes"], rec.Body.Len())
 	}

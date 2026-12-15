@@ -97,7 +97,10 @@ func withAccessLog(log *slog.Logger, next http.Handler) http.Handler {
 		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
 		line := new(requestLine)
 		ctx := context.WithValue(r.Context(), requestLineKey{}, line)
-		next.ServeHTTP(sw, r.WithContext(ctx))
+		// The mux sets Pattern on the request it is given, so read it
+		// from that one.
+		r = r.WithContext(ctx)
+		next.ServeHTTP(sw, r)
 		attrs := []any{
 			observability.FieldMethod, r.Method,
 			observability.FieldRoute, observability.LogSafe(r.Pattern),
