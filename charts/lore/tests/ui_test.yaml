@@ -29,6 +29,17 @@ tests:
           path: spec.template.spec.containers[0].image
           value: ghcr.io/donaldgifford/lore-ui:0.0.0-dev
 
+  - it: drops the leading v of a released chart's appVersion, as the image tags do
+    chart:
+      appVersion: v0.1.0
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: ghcr.io/donaldgifford/lore-ui:0.1.0
+
   - it: points the BFF at the api role's Service
     documentSelector:
       path: kind

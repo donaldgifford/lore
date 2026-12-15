@@ -54,12 +54,19 @@ type WorkerConfig struct {
 }
 
 // WorkerConfigFromEnv reads WORKER_ACTIVITY_CONCURRENCY and
-// TEMPORAL_BUILD_ID. The build ID defaults to BuildID().
-func WorkerConfigFromEnv(cfg *Config) (WorkerConfig, error) {
+// TEMPORAL_BUILD_ID. Without the variable the build ID is version, the
+// one stamped into the binary at release, unless that is empty or "dev":
+// then it is BuildID(). An image is built outside a checkout, so
+// BuildID() alone calls every released worker "dev".
+func WorkerConfigFromEnv(cfg *Config, version string) (WorkerConfig, error) {
+	fallback := version
+	if fallback == "" || fallback == devBuildID {
+		fallback = BuildID()
+	}
 	wc := WorkerConfig{
 		TaskQueue:           cfg.TaskQueue,
 		ActivityConcurrency: DefaultActivityConcurrency,
-		BuildID:             envOr("TEMPORAL_BUILD_ID", BuildID()),
+		BuildID:             envOr("TEMPORAL_BUILD_ID", fallback),
 	}
 
 	if v := os.Getenv("WORKER_ACTIVITY_CONCURRENCY"); v != "" {

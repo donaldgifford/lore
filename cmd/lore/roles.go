@@ -113,7 +113,7 @@ func runWorker(args []string, stdout, stderr io.Writer) int {
 		if err := temporal.CheckServerVersion(ctx, c, temporal.MinServerVersion); err != nil {
 			return err
 		}
-		wc, err := temporal.WorkerConfigFromEnv(tcfg)
+		wc, err := temporal.WorkerConfigFromEnv(tcfg, version)
 		if err != nil {
 			return err
 		}

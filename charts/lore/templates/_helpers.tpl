@@ -172,11 +172,20 @@ app.kubernetes.io/component: {{ index . 1 }}
 {{- end }}
 
 {{/*
-The image tag of every container: image.tag, else the chart's
-appVersion, which the release train sets to the release's tag.
+The tag images are published under for this chart: the appVersion
+without its leading v. The release train sets appVersion to the git tag
+(v0.1.0) and tags the images by semver (0.1.0).
+*/}}
+{{- define "lore.defaultTag" -}}
+{{- .Chart.AppVersion | trimPrefix "v" -}}
+{{- end }}
+
+{{/*
+The image of the api, ingest and worker roles and the migrate hook:
+image.tag, else the chart's own version.
 */}}
 {{- define "lore.image" -}}
-{{- printf "%s:%s" .Values.image.repository (.Values.image.tag | default .Chart.AppVersion) -}}
+{{- printf "%s:%s" .Values.image.repository (.Values.image.tag | default (include "lore.defaultTag" .)) -}}
 {{- end }}
 
 {{/*

@@ -41,7 +41,7 @@ spec:
       {{- end }}
       containers:
         - name: ui
-          image: "{{ $u.image.repository }}:{{ $u.image.tag | default .Chart.AppVersion }}"
+          image: "{{ $u.image.repository }}:{{ $u.image.tag | default (include "lore.defaultTag" .) }}"
           imagePullPolicy: {{ $u.image.pullPolicy }}
           {{- with $u.command }}
           command:
