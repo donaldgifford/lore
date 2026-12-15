@@ -722,6 +722,17 @@ repository), and only `IndexBatch` writes them, so there is one writer.
 `lore admin reindex` and `verify-index` run the rebuild and the check by
 hand; the check also runs nightly.
 
+As built (IMPL-0002 Phase 9), `GET /search` takes `q`, `in` (`threads`
+or `comments`), `sort` (relevance, updated or created, each with the
+document id as its last key, so that pages are a total order),
+`page_token` and `limit`, and answers with the page of one kind, both
+totals, the facets of that kind and how the query was read. The
+service's parser is `service.ParseQuery`. The visibility filter is
+always `repo_id IN` the person's set, narrowed by `org:` and `repo:`;
+a repository outside the set gives `repo_id IN [-1]`, the same as one
+that does not exist. `getMeta` says whether search is on, so the UI can
+leave it out. `search_disabled` is 501 and `search_unavailable` 503.
+
 **The search key stays in the API.** Browsers and agents never talk to
 Meilisearch. The API holds the key and adds the visibility filter, which is
 the docz-api decision and the reason this endpoint is safe to put behind

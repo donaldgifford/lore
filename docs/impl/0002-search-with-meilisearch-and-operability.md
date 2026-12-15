@@ -807,14 +807,20 @@ One operation that turns what a person types into hits they may see.
 
 - The visibility harness passes, and fails when the search filter is
   removed. A separate test feeds the service a hit from a hidden repository
-  and shows that the Postgres check drops it
+  and shows that the Postgres check drops it (met: `TestNothingLeaks`
+  searches both kinds for the canary's text, labels, paths, `repo:` and
+  number, and fails with the filter taken out; `TestSearchMatchesSQL`,
+  "the Postgres check drops a hit", and `TestSearchDropsWhatTheStoreDoesNotShow`)
 - `path:charts/lore is:merged -is:bot` returns exactly the pull requests,
   and under Comments exactly the comments, that the same question returns in
-  SQL on the fixture data
+  SQL on the fixture data (met: `TestSearchMatchesSQL`, both kinds, on
+  90 generated threads)
 - `repo:` with a hidden repository and with one that does not exist give
-  byte-identical answers
+  byte-identical answers (met: `TestNothingLeaks`; the answer echoes the
+  name asked for in `query`, and past that the bytes are the same)
 - A requested sort is a total order across pages, with no hit repeated or
-  missing
+  missing (met: `TestSearchMatchesSQL`, both kinds by updated and created,
+  pages of 7 and of 11 in the same order)
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
