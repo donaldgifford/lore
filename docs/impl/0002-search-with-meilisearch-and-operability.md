@@ -588,7 +588,7 @@ for it. Nothing is indexed yet.
       (INV-0002)
 - [x] Every document carries a digest of its own content, for the check in
       Phase 8
-- [ ] In both indexes, the directories above each changed file as a
+- [x] In both indexes, the directories above each changed file as a
       filterable list, so that `path:` is an exact filter ([question
       10](#10-how-does-path-match))
 - [ ] The settings for both: `threads` searches title, labels, paths and

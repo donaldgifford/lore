@@ -53,6 +53,7 @@ type ThreadDocument struct {
 	Labels         []string `json:"labels"`
 	Assignees      []string `json:"assignees"`
 	Paths          []string `json:"paths"`
+	Dirs           []string `json:"dirs"`
 	ReviewDecision string   `json:"review_decision"`
 	Checks         string   `json:"checks"`
 	// JiraKeys is filled by DESIGN-0002, and empty until then.
@@ -87,6 +88,7 @@ func ThreadDoc(t *Thread) ThreadDocument {
 		Labels:         sorted(t.Labels),
 		Assignees:      sorted(t.Assignees),
 		Paths:          sorted(t.Paths),
+		Dirs:           Dirs(t.Paths),
 		ReviewDecision: t.ReviewDecision,
 		Checks:         t.Checks,
 		JiraKeys:       []string{},
@@ -96,6 +98,22 @@ func ThreadDoc(t *Thread) ThreadDocument {
 	}
 	d.Digest = digest(&d)
 	return d
+}
+
+// Dirs is every directory above the files in paths, sorted:
+// charts/lore/values.yaml gives charts and charts/lore. It is what makes
+// path: an exact filter on a directory (IMPL-0002 question 10); on a
+// file, path: is an exact filter on paths.
+func Dirs(paths []string) []string {
+	var dirs []string
+	for _, p := range paths {
+		for i := range len(p) {
+			if p[i] == '/' && i > 0 {
+				dirs = append(dirs, p[:i])
+			}
+		}
+	}
+	return sorted(dirs)
 }
 
 // sorted is a sorted copy of s without repeats, never nil, so an empty
@@ -118,7 +136,7 @@ func unix(t *time.Time) int64 {
 }
 
 // MaxEntryPaths is how many of its thread's paths an entry's copy holds,
-// in path order. A pull request at GitHub's limit of 3,000 files with 500
+// in path order; it holds all of their directories. A pull request at GitHub's limit of 3,000 files with 500
 // comments would otherwise send 45 MB on every change (INV-0002). Text
 // search on the rest still finds the thread.
 const MaxEntryPaths = 300
@@ -156,6 +174,7 @@ type EntryDocument struct {
 	Author         string   `json:"author"`
 	Assignees      []string `json:"assignees"`
 	Paths          []string `json:"paths"`
+	Dirs           []string `json:"dirs"`
 	ReviewDecision string   `json:"review_decision"`
 	Checks         string   `json:"checks"`
 
@@ -187,6 +206,7 @@ func EntryDoc(t *Thread, e *Entry) EntryDocument {
 		Author:         t.Author,
 		Assignees:      sorted(t.Assignees),
 		Paths:          paths,
+		Dirs:           Dirs(t.Paths),
 		ReviewDecision: t.ReviewDecision,
 		Checks:         t.Checks,
 	}

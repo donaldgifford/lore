@@ -46,6 +46,7 @@ func TestThreadDoc(t *testing.T) {
 				Author: "renovate[bot]", AuthorIsBot: true,
 				Labels: []string{"bug", "deps"}, Assignees: []string{"al", "bo"},
 				Paths:          []string{"go.mod", "internal/ingest/doc.go", "internal/ingest/handler.go"},
+				Dirs:           []string{"internal", "internal/ingest"},
 				ReviewDecision: "APPROVED", Checks: "success", JiraKeys: []string{},
 				CreatedAt: opened.Unix(), UpdatedAt: closed.Unix(), ClosedAt: closed.Unix(),
 			},
@@ -55,7 +56,7 @@ func TestThreadDoc(t *testing.T) {
 			in:   &Thread{RepoID: 7, Number: 3, Kind: "issue", State: "open", Title: "Flaky", CreatedAt: opened, UpdatedAt: opened},
 			want: ThreadDocument{
 				ID: "7-3", RepoID: 7, Number: 3, Kind: "issue", State: "open", Title: "Flaky",
-				Labels: []string{}, Assignees: []string{}, Paths: []string{}, JiraKeys: []string{},
+				Labels: []string{}, Assignees: []string{}, Paths: []string{}, Dirs: []string{}, JiraKeys: []string{},
 				CreatedAt: opened.Unix(), UpdatedAt: opened.Unix(),
 			},
 		},
@@ -86,6 +87,7 @@ func TestEntryDoc(t *testing.T) {
 		Title: "Retry the webhook", Kind: "pull", State: "merged", Labels: []string{"bug", "deps"},
 		Author: "renovate[bot]", Assignees: []string{"al", "bo"},
 		Paths:          []string{"go.mod", "internal/ingest/doc.go", "internal/ingest/handler.go"},
+		Dirs:           []string{"internal", "internal/ingest"},
 		ReviewDecision: "APPROVED", Checks: "success",
 	}
 	if diff := cmp.Diff(want, EntryDoc(pull(), e), noDigest); diff != "" {
@@ -97,10 +99,14 @@ func TestEntryDocCopiesTheFirstPaths(t *testing.T) {
 	th := pull()
 	th.Paths = nil
 	for i := range MaxEntryPaths + 50 {
-		th.Paths = append(th.Paths, fmt.Sprintf("f/%04d.go", MaxEntryPaths+50-i))
+		th.Paths = append(th.Paths, fmt.Sprintf("f/%04d/x.go", MaxEntryPaths+50-i))
 	}
-	got := EntryDoc(th, &Entry{Kind: "comment", ID: 1}).Paths
-	if len(got) != MaxEntryPaths || got[0] != "f/0001.go" || got[MaxEntryPaths-1] != fmt.Sprintf("f/%04d.go", MaxEntryPaths) {
+	doc := EntryDoc(th, &Entry{Kind: "comment", ID: 1})
+	got := doc.Paths
+	if n := len(doc.Dirs); n != MaxEntryPaths+50+1 {
+		t.Errorf("copy has %d directories, want every one of the thread's %d", n, MaxEntryPaths+50+1)
+	}
+	if len(got) != MaxEntryPaths || got[0] != "f/0001/x.go" || got[MaxEntryPaths-1] != fmt.Sprintf("f/%04d/x.go", MaxEntryPaths) {
 		t.Errorf("copy has %d paths, %s to %s; want the first %d in path order", len(got), got[0], got[len(got)-1], MaxEntryPaths)
 	}
 	if n := len(ThreadDoc(th).Paths); n != MaxEntryPaths+50 {
@@ -140,5 +146,26 @@ func TestDigest(t *testing.T) {
 	}
 	if EntryDoc(pull(), &Entry{Kind: "comment", ID: 1, Body: "ok!"}).Digest == baseEntry {
 		t.Error("a change of body leaves the entry's digest")
+	}
+}
+
+func TestDirs(t *testing.T) {
+	tests := []struct {
+		name  string
+		paths []string
+		want  []string
+	}{
+		{"none", nil, []string{}},
+		{"a file at the root has none", []string{"go.mod"}, []string{}},
+		{"every level", []string{"charts/lore/templates/api.yaml"}, []string{"charts", "charts/lore", "charts/lore/templates"}},
+		{"shared levels once", []string{"a/b/c.go", "a/b/d.go", "a/e.go"}, []string{"a", "a/b"}},
+		{"a leading slash is not a directory", []string{"/x/y"}, []string{"/x"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if diff := cmp.Diff(tt.want, Dirs(tt.paths)); diff != "" {
+				t.Errorf("Dirs(%q) mismatch (-want +got):\n%s", tt.paths, diff)
+			}
+		})
 	}
 }
