@@ -41,12 +41,14 @@ created: 2026-12-13
 - [Troubleshooting](#troubleshooting)
   - [Scenario: a pull request is missing from the inbox, or stale](#scenario-a-pull-request-is-missing-from-the-inbox-or-stale)
     - [Steps](#steps-5)
-  - [Scenario: webhooks are being refused](#scenario-webhooks-are-being-refused)
+  - [Scenario: following one delivery or one request](#scenario-following-one-delivery-or-one-request)
     - [Steps](#steps-6)
-  - [Scenario: work is piling up in the outbox](#scenario-work-is-piling-up-in-the-outbox)
+  - [Scenario: webhooks are being refused](#scenario-webhooks-are-being-refused)
     - [Steps](#steps-7)
-  - [Scenario: a release will not roll out](#scenario-a-release-will-not-roll-out)
+  - [Scenario: work is piling up in the outbox](#scenario-work-is-piling-up-in-the-outbox)
     - [Steps](#steps-8)
+  - [Scenario: a release will not roll out](#scenario-a-release-will-not-roll-out)
+    - [Steps](#steps-9)
 - [Escalation](#escalation)
 - [References](#references)
 <!-- markdownlint-restore -->
@@ -433,6 +435,38 @@ or the installation is short of rate limit.
    It finds what GitHub changed that lore is behind on.
 4. Resolve: if the repository is still wrong after a repair, resync it
    (procedure 3).
+
+<!--docz:steps:end-->
+<!--docz:scenario:end-->
+
+<!--docz:scenario:start-->
+### Scenario: following one delivery or one request
+
+**Alert:** none: someone asks why a change did not show, or a page was slow
+
+**Likely cause:** anything; the delivery id, the request id and the trace
+tie its log lines together.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Diagnose: GitHub's **Advanced** page gives the delivery id
+   (`X-GitHub-Delivery`). Search the logs for `delivery_id` with that
+   value: `lore-ingest` logs one `delivery` line for every delivery it
+   answers, with its outcome, and `lore-worker` one `sync` line for the
+   sync it caused (`deliveries` says how many deliveries that sync
+   answered).
+2. Diagnose: a request from the UI answers with `X-Request-Id`; the
+   API's `request` line has it, with `route`, `status`, `bytes`,
+   `duration_ms` and the person's GitHub `user_id`.
+3. Diagnose: with `tracing.endpoint` set, every one of those lines
+   carries `trace_id`. The trace runs from the BFF or `ingest` through
+   the outbox and Temporal to the sync's GraphQL read and its write to
+   Postgres. Spans are named by route templates and sqlc query names:
+   repository names, logins and query text are never in them.
+4. Resolve: if spans never arrive, `lore-*` logs `trace export failed`
+   once and counts the rest in `lore_trace_export_failures_total`; check
+   the endpoint and that the collector accepts OTLP over HTTP.
 
 <!--docz:steps:end-->
 <!--docz:scenario:end-->
