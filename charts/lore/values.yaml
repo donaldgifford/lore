@@ -475,8 +475,9 @@ readinessProbe:
 networkPolicy:
   # -- Create NetworkPolicies that hold the release to its two ways in:
   # the UI and the webhook endpoint. The api role then takes requests
-  # from the UI's pods only, and the worker none. Needs a CNI that
-  # enforces NetworkPolicy.
+  # from the UI's pods only, and the worker none. A bundled Meilisearch
+  # takes requests from the api role, the worker and `metricsFrom`
+  # only. Needs a CNI that enforces NetworkPolicy.
   enabled: false
   # -- Peers that may reach the UI and the webhook endpoint (the ingress
   # controller's pods, as NetworkPolicy `from` entries). Empty allows
@@ -493,7 +494,8 @@ networkPolicy:
   metricsFrom: []
 
 serviceMonitor:
-  # -- Create a Prometheus ServiceMonitor over the three roles
+  # -- Create a Prometheus ServiceMonitor over the three roles, and one
+  # over a bundled Meilisearch that scrapes with its master key
   enabled: false
   # -- Scrape interval
   interval: 30s

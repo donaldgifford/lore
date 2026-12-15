@@ -195,7 +195,7 @@ dashboard select on.
 | lore.tokens.transit.tokenSecret.name | string | `""` | A Secret holding the OpenBao token, mounted into the api role |
 | lore.visibility | object | `{}` | The visibility block: `maxAge` |
 | nameOverride | string | `""` | Override the chart name |
-| networkPolicy.enabled | bool | `false` | Create NetworkPolicies that hold the release to its two ways in: the UI and the webhook endpoint. The api role then takes requests from the UI's pods only, and the worker none. Needs a CNI that enforces NetworkPolicy. |
+| networkPolicy.enabled | bool | `false` | Create NetworkPolicies that hold the release to its two ways in: the UI and the webhook endpoint. The api role then takes requests from the UI's pods only, and the worker none. A bundled Meilisearch takes requests from the api role, the worker and `metricsFrom` only. Needs a CNI that enforces NetworkPolicy. |
 | networkPolicy.ingest | object | `{}` | The webhook endpoint's own peers: set `ingressFrom` here to replace the shared list for ingest alone (GitHub's hook ranges, say) |
 | networkPolicy.ingressFrom | list | `[]` | Peers that may reach the UI and the webhook endpoint (the ingress controller's pods, as NetworkPolicy `from` entries). Empty allows any source. |
 | networkPolicy.metricsFrom | list | `[]` | Peers that may scrape the metrics ports (Prometheus). Empty allows any source. |
@@ -236,7 +236,7 @@ dashboard select on.
 | serviceAccount.automount | bool | `false` | Mount its token into the pods. lore does not talk to Kubernetes. |
 | serviceAccount.create | bool | `true` | Create the ServiceAccounts: one for the api role, and one the other pods share |
 | serviceAccount.name | string | `""` | Override the shared ServiceAccount's name |
-| serviceMonitor.enabled | bool | `false` | Create a Prometheus ServiceMonitor over the three roles |
+| serviceMonitor.enabled | bool | `false` | Create a Prometheus ServiceMonitor over the three roles, and one over a bundled Meilisearch that scrapes with its master key |
 | serviceMonitor.interval | string | `"30s"` | Scrape interval |
 | serviceMonitor.labels | object | `{}` | Additional labels for ServiceMonitor |
 | store.existingSecret | string | `""` | The Secret with one Postgres DSN per database role. Required. |

@@ -99,6 +99,12 @@ spec:
             # One JSON object a line, without colour codes.
             - name: MEILI_EXPERIMENTAL_LOGS_MODE
               value: json
+            {{- if .Values.serviceMonitor.enabled }}
+            # /metrics is off unless asked for, and answers only the
+            # master key (meilisearch-servicemonitor.yaml sends it).
+            - name: MEILI_EXPERIMENTAL_ENABLE_METRICS
+              value: "true"
+            {{- end }}
           livenessProbe:
             httpGet:
               path: /health

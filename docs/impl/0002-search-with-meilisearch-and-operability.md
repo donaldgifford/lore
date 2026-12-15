@@ -609,7 +609,7 @@ for it. Nothing is indexed yet.
       `MEILI_MAX_INDEXING_THREADS` from values, because Meilisearch
       otherwise sizes itself by the node and not by its limit. Analytics
       off, colours off, and the same security context as lore's pods
-- [ ] Chart, bundled: a NetworkPolicy that admits `api`, `worker` and
+- [x] Chart, bundled: a NetworkPolicy that admits `api`, `worker` and
       `metricsFrom` only, and a ServiceMonitor of its own that sends the key
 - [ ] Tests: filter building and escaping, settings and document building as
       table tests; the client against a real Meilisearch in the integration
