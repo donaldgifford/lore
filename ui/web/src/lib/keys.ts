@@ -5,7 +5,7 @@ export type KeyMap = Record<string, (e: KeyboardEvent) => void>;
 // typing is whether the event came from somewhere a key has a meaning of
 // its own: where text is entered, or a select, where a letter finds an
 // option.
-function typing(target: EventTarget | null): boolean {
+export function typing(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target.closest('[role="combobox"], [role="listbox"]')) return true;
   return target.isContentEditable || target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT";

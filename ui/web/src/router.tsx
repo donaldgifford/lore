@@ -4,6 +4,7 @@ import { NotFound, RouteError } from "./shell/errors";
 import { Shell } from "./shell/Shell";
 import { InboxView, parseInboxSearch } from "./views/inbox";
 import { parseReviewSearch } from "./views/review-search";
+import { validatePageSearch, SearchView } from "./views/search";
 import { parseSignedOutSearch, SignedOutView } from "./views/signed-out";
 
 const rootRoute = createRootRoute({ component: Outlet });
@@ -25,6 +26,10 @@ const reviewRoute = createRoute({
   validateSearch: parseReviewSearch,
   component: lazyRouteComponent(() => import("./views/review"), "ReviewView"),
 });
+
+// Search across issues, pull requests and comments, opened from the top
+// bar or with ⌘K or /.
+const searchRoute = createRoute({ getParentRoute: () => shellRoute, path: "/search", validateSearch: validatePageSearch, component: SearchView });
 
 // One issue or pull request and its conversation, which search results
 // and the review screen link to.
@@ -48,7 +53,7 @@ const signedOutRoute = createRoute({
 // Any other path is not found, inside the frame.
 const notFoundRoute = createRoute({ getParentRoute: () => shellRoute, path: "$", component: NotFound });
 
-export const routeTree = rootRoute.addChildren([signedOutRoute, shellRoute.addChildren([inboxRoute, reviewRoute, threadRoute, notFoundRoute])]);
+export const routeTree = rootRoute.addChildren([signedOutRoute, shellRoute.addChildren([inboxRoute, reviewRoute, searchRoute, threadRoute, notFoundRoute])]);
 
 export const router = createRouter({ routeTree, defaultErrorComponent: RouteError, defaultNotFoundComponent: NotFound });
 

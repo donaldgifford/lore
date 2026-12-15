@@ -25,6 +25,7 @@ import { APPS } from "./config";
 import { SessionGate, useMe, useSignOut } from "../session";
 import { DEFAULT_VIEW, isViewId, VIEWS } from "../views/views";
 import { labelFor, VIEW_GROUPS, VIEW_ICONS } from "./nav";
+import { SearchOpener } from "./search-shortcut";
 
 // Shell is everything a signed-in person sees: nothing inside it renders
 // until the session says who they are.
@@ -157,7 +158,12 @@ function AppTopBar() {
           </Breadcrumb>
         </>
       }
-      end={<TimeZoneToggle />}
+      end={
+        <>
+          <SearchOpener />
+          <TimeZoneToggle />
+        </>
+      }
     />
   );
 }

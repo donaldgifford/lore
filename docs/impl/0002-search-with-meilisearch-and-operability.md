@@ -836,32 +836,32 @@ found.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] The design system's `SearchTrigger` in the top bar, opened by `⌘K`,
+- [x] The design system's `SearchTrigger` in the top bar, opened by `⌘K`,
       `Ctrl+K` or `/`, hidden when search is off ([question
       11](#11-how-is-search-opened))
-- [ ] `/search?q=…&in=…&sort=…`: the query box, two tabs, "Issues and pull
+- [x] `/search?q=…&in=…&sort=…`: the query box, two tabs, "Issues and pull
       requests" and "Comments", each with its total, hits with their
       snippets, and the facets beside them. The URL is the only state
-- [ ] Choosing a facet edits the query text, so the box always says what is
+- [x] Choosing a facet edits the query text, so the box always says what is
       being searched and a link reproduces it
-- [ ] The People / Bots control from the inbox, writing `is:bot` or
+- [x] The People / Bots control from the inbox, writing `is:bot` or
       `-is:bot` ([question 15](#15-do-bots-show-in-results-by-default))
-- [ ] Move the inbox's row into a component that both pages use, and give it
+- [x] Move the inbox's row into a component that both pages use, and give it
       an issue's form
-- [ ] Draw snippets from segments as text. Nothing from a hit is ever
+- [x] Draw snippets from segments as text. Nothing from a hit is ever
       rendered as HTML
-- [ ] A thread opens its thread page, and a comment opens the thread page at
+- [x] A thread opens its thread page, and a comment opens the thread page at
       that comment ([question 4](#4-where-does-a-search-result-open))
-- [ ] `j`, `k`, `Enter` and `x` work as in the inbox. "Review these" walks
+- [x] `j`, `k`, `Enter` and `x` work as in the inbox. "Review these" walks
       the selected open pull requests as a review queue, up to the queue's
       limit of 300, and going back returns to the search
-- [ ] States: before typing (the prefixes, with examples), no results, a
+- [x] States: before typing (the prefixes, with examples), no results, a
       query the API refused with its reason, search unavailable, and more
       than 1,000 results
-- [ ] Keep the previous results on screen while the next load, and cancel
+- [x] Keep the previous results on screen while the next load, and cancel
       requests that were overtaken
 - [x] Keep the query out of the BFF's logs and spans
-- [ ] Tests: the keyboard, the tabs and their totals, facets editing the
+- [x] Tests: the keyboard, the tabs and their totals, facets editing the
       query, the queue from a selection, each state, and a snippet that
       contains markup
 
