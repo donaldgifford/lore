@@ -1042,9 +1042,9 @@ INSERT INTO threads (
     author_login, locked, comments_count, created_at, updated_at, closed_at,
     observed_at
 ) VALUES (
-    $1, $2, 'pull', $3, $4, $5, $6, $7,
-    $8, $9, $10, $11, $12, $13,
-    $14
+    $1, $2, $3, $4, $5, $6, $7, $8,
+    $9, $10, $11, $12, $13, $14,
+    $15
 )
 ON CONFLICT (repo_id, number) DO UPDATE SET
     node_id        = excluded.node_id,
@@ -1064,6 +1064,7 @@ ON CONFLICT (repo_id, number) DO UPDATE SET
 type UpsertThreadParams struct {
 	RepoID        int64
 	Number        int32
+	Kind          string
 	NodeID        string
 	Title         string
 	Body          string
@@ -1082,6 +1083,7 @@ func (q *Queries) UpsertThread(ctx context.Context, arg UpsertThreadParams) erro
 	_, err := q.db.Exec(ctx, upsertThread,
 		arg.RepoID,
 		arg.Number,
+		arg.Kind,
 		arg.NodeID,
 		arg.Title,
 		arg.Body,

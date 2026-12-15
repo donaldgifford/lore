@@ -206,8 +206,13 @@ type Activity struct {
 // Thread is a pull request's own fields, the ones every observation of
 // it carries.
 type Thread struct {
-	RepoID  int64  `json:"repo_id"`
-	Number  int    `json:"number"`
+	RepoID int64 `json:"repo_id"`
+	Number int   `json:"number"`
+	// ThreadKind is a pull request or an issue. Empty is a pull request:
+	// every event recorded before issues were has none, and a pull
+	// request's payload stays as it was.
+	ThreadKind ThreadKind `json:"kind,omitempty"`
+
 	NodeID  string `json:"node_id,omitempty"`
 	Title   string `json:"title"`
 	Body    string `json:"body"`
@@ -230,7 +235,28 @@ type Thread struct {
 	HeadChangedAt *time.Time `json:"head_changed_at,omitempty"`
 }
 
-// ThreadSynced records a pull request as a sync read it: complete. Every
+// ThreadKind is what a thread is. A repository numbers its pull requests
+// and issues in one sequence, so a number is one or the other.
+type ThreadKind string
+
+// The kinds of thread.
+const (
+	ThreadPull  ThreadKind = "pull"
+	ThreadIssue ThreadKind = "issue"
+)
+
+// Of returns the thread's kind, a pull request when none is recorded.
+func (t *Thread) Of() ThreadKind {
+	if t.ThreadKind == "" {
+		return ThreadPull
+	}
+	return t.ThreadKind
+}
+
+// IsIssue reports whether the thread is an issue.
+func (t *Thread) IsIssue() bool { return t.Of() == ThreadIssue }
+
+// ThreadSynced records a pull request or an issue as a sync read it: complete. Every
 // field replaces what is stored, and an empty value means empty, not
 // unknown.
 //

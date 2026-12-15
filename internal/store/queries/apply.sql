@@ -125,7 +125,7 @@ INSERT INTO threads (
     author_login, locked, comments_count, created_at, updated_at, closed_at,
     observed_at
 ) VALUES (
-    @repo_id, @number, 'pull', @node_id, @title, @body, @state, @author_id,
+    @repo_id, @number, @kind, @node_id, @title, @body, @state, @author_id,
     @author_login, @locked, @comments_count, @created_at, @updated_at, @closed_at,
     @observed_at
 )

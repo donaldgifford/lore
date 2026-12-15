@@ -237,6 +237,7 @@ func (a *applier) upsertThread(ctx context.Context, t *Thread, comments int32) e
 	p := db.UpsertThreadParams{
 		RepoID:        t.RepoID,
 		Number:        i32(t.Number),
+		Kind:          string(t.Of()),
 		NodeID:        t.NodeID,
 		Title:         t.Title,
 		Body:          t.Body,
@@ -296,6 +297,14 @@ func (a *applier) threadSynced(ctx context.Context, m *ThreadSynced) (bool, erro
 	}
 	if err := a.upsertThread(ctx, &m.Thread, i32(m.CommentsCount)); err != nil {
 		return false, err
+	}
+	if m.IsIssue() {
+		// An issue has labels and assignees, and none of a pull
+		// request's own: no pulls row, no files, no review requests.
+		if err := a.setLabels(ctx, &m.Thread, m.Labels); err != nil {
+			return false, err
+		}
+		return true, a.setAssignees(ctx, &m.Thread, m.Assignees)
 	}
 
 	p := pullOf(&m.Thread)
@@ -367,6 +376,9 @@ func (a *applier) threadHinted(ctx context.Context, m *ThreadHinted) (bool, erro
 // applyHint writes a hint over what is stored, keeping every field the
 // hint does not carry.
 func (a *applier) applyHint(ctx context.Context, m *ThreadHinted) error {
+	if m.IsIssue() {
+		return a.applyIssueHint(ctx, m)
+	}
 	key := db.GetPullParams{RepoID: m.RepoID, Number: i32(m.Number)}
 	cur, err := a.q.GetPull(ctx, key)
 	known := err == nil
@@ -397,6 +409,23 @@ func (a *applier) applyHint(ctx context.Context, m *ThreadHinted) error {
 	}
 	if err := a.q.UpsertPull(ctx, p); err != nil {
 		return fmt.Errorf("upsert pull: %w", err)
+	}
+	return a.hintedSets(ctx, m)
+}
+
+// applyIssueHint writes a hint about an issue: the thread and its sets,
+// keeping the comment count when the hint carries none.
+func (a *applier) applyIssueHint(ctx context.Context, m *ThreadHinted) error {
+	key := db.GetThreadCommentsParams{RepoID: m.RepoID, Number: i32(m.Number)}
+	comments, err := a.q.GetThreadComments(ctx, key)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("read thread: %w", err)
+	}
+	if m.CommentsCount != nil {
+		comments = i32(*m.CommentsCount)
+	}
+	if err := a.upsertThread(ctx, &m.Thread, comments); err != nil {
+		return err
 	}
 	return a.hintedSets(ctx, m)
 }
