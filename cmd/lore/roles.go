@@ -60,7 +60,7 @@ func runAPI(args []string, stdout, stderr io.Writer) int {
 		// The status page's report, computed on a timer: its handler
 		// reads only the last one, so it answers while Postgres is down.
 		statusOpts := &service.StatusOptions{
-			Reader: health, Temporal: &dispatch.Status{Client: c, TaskQueue: tcfg.TaskQueue},
+			Reader: health, Temporal: &temporalStatus{Client: c, TaskQueue: tcfg.TaskQueue},
 			SearchEnabled: r.cfg.Search.Enabled(), RepairEvery: r.cfg.Sync.RepairEvery, Logger: r.log,
 		}
 		if tr, ok := signIn.sealer.(*seal.Transit); ok {

@@ -1,4 +1,4 @@
-package dispatch
+package main
 
 import (
 	"context"
@@ -12,24 +12,25 @@ import (
 	"github.com/donaldgifford/lore/internal/workflows"
 )
 
-// Status is what the status page asks of Temporal
+// temporalStatus is what the status page asks of Temporal
 // (service.TemporalStatus): whether it answers, whether a worker polls,
 // an installation's budget, and the last nightly check of the index. It
-// only reads.
-type Status struct {
+// only reads. It lives here, not in dispatch, so that nothing the worker
+// imports reaches package service, and through it act.
+type temporalStatus struct {
 	Client    client.Client
 	TaskQueue string
 }
 
 // CheckHealth asks the frontend whether it is serving.
-func (s *Status) CheckHealth(ctx context.Context) error {
+func (s *temporalStatus) CheckHealth(ctx context.Context) error {
 	_, err := s.Client.CheckHealth(ctx, &client.CheckHealthRequest{})
 	return err
 }
 
 // LastPoll is when a worker last polled the task queue for workflow
 // tasks.
-func (s *Status) LastPoll(ctx context.Context) (time.Time, bool, error) {
+func (s *temporalStatus) LastPoll(ctx context.Context) (time.Time, bool, error) {
 	res, err := s.Client.DescribeTaskQueue(ctx, s.TaskQueue, enumspb.TASK_QUEUE_TYPE_WORKFLOW)
 	if err != nil {
 		return time.Time{}, false, fmt.Errorf("describe the task queue: %w", err)
@@ -45,7 +46,7 @@ func (s *Status) LastPoll(ctx context.Context) (time.Time, bool, error) {
 
 // Budget asks an installation's workflow for its budget, with the query
 // it already answers.
-func (s *Status) Budget(ctx context.Context, installationID int64) (service.Budget, error) {
+func (s *temporalStatus) Budget(ctx context.Context, installationID int64) (service.Budget, error) {
 	v, err := s.Client.QueryWorkflow(ctx, workflows.InstallationWorkflowID(installationID), "", workflows.StateQuery)
 	if err != nil {
 		return service.Budget{}, fmt.Errorf("query the installation's budget: %w", err)
@@ -65,7 +66,7 @@ func (s *Status) Budget(ctx context.Context, installationID int64) (service.Budg
 
 // LastIndexCheck is the result of the newest nightly check of the
 // search index that has finished.
-func (s *Status) LastIndexCheck(ctx context.Context) (service.IndexCheck, bool, error) {
+func (s *temporalStatus) LastIndexCheck(ctx context.Context) (service.IndexCheck, bool, error) {
 	desc, err := s.Client.ScheduleClient().GetHandle(ctx, workflows.VerifyIndexScheduleID).Describe(ctx)
 	if err != nil {
 		return service.IndexCheck{}, false, fmt.Errorf("describe the nightly check: %w", err)
@@ -94,4 +95,4 @@ func (s *Status) LastIndexCheck(ctx context.Context) (service.IndexCheck, bool, 
 	return service.IndexCheck{}, false, nil
 }
 
-var _ service.TemporalStatus = (*Status)(nil)
+var _ service.TemporalStatus = (*temporalStatus)(nil)
