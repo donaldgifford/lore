@@ -60,10 +60,29 @@ var typoTolerance = &meilisearch.TypoTolerance{
 }
 
 // Indexes are the two indexes and their settings, as Ensure takes them.
-func Indexes() []Index {
+func Indexes() []Index { return Pair{Threads: ThreadsIndex, Entries: EntriesIndex}.Indexes() }
+
+// Pair names one threads index and one entries index, built together. A
+// rebuild makes a new pair beside the live one (IMPL-0002 question 6).
+type Pair struct {
+	Threads string `json:"threads"`
+	Entries string `json:"entries"`
+}
+
+// PairNamed is the pair whose names end in suffix: threads_<suffix> and
+// entries_<suffix>. Index names allow letters, digits, - and _.
+func PairNamed(suffix string) Pair {
+	return Pair{Threads: ThreadsIndex + "_" + suffix, Entries: EntriesIndex + "_" + suffix}
+}
+
+// IsZero reports whether p names no indexes.
+func (p Pair) IsZero() bool { return p == Pair{} }
+
+// Indexes are p's two indexes with their settings.
+func (p Pair) Indexes() []Index {
 	return []Index{
-		{UID: ThreadsIndex, Settings: threadsSettings()},
-		{UID: EntriesIndex, Settings: entriesSettings()},
+		{UID: p.Threads, Settings: threadsSettings()},
+		{UID: p.Entries, Settings: entriesSettings()},
 	}
 }
 

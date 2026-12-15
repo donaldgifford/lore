@@ -663,7 +663,7 @@ than none.
       nothing is missed
 - [x] Cover what changes many threads at once: a label renamed or deleted,
       and a repository purged, which deletes its documents by `repo_id`
-- [ ] The unit of work is a thread. Indexing one reads the thread and all
+- [x] The unit of work is a thread. Indexing one reads the thread and all
       its entries in one database snapshot and writes the thread's document
       and every entry's, so that closing a pull request also updates the
       copies on its comments. Deleted entries leave a row behind in the

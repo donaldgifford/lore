@@ -117,3 +117,37 @@ func TestIndexRows(t *testing.T) {
 		t.Errorf("after a drain, index rows %v, want the purge still waiting", got)
 	}
 }
+
+func TestIndexSnapshot(t *testing.T) {
+	e := newEnv(t)
+	e.appendAll(t, setup()...)
+	e.appendAll(t,
+		event("pr", 1, synced(publicRepoID, 1, 2, "h", "SUCCESS")),
+		event("c1", 3, comment(7, publicRepoID, 1, "hello", 3)),
+		event("c2", 3, comment(8, publicRepoID, 1, "bye", 3)),
+		event("c2:del", 4, &store.EntryDeleted{EntryKind: store.EntryComment, ID: 8, RepoID: publicRepoID, Number: 1}),
+		event("r", 4, review(9, publicRepoID, 1, "PENDING", 4)),
+	)
+	snap, err := e.writer.IndexSnapshot(t.Context(), []store.IndexRef{
+		{RepoID: publicRepoID, Number: 1}, {RepoID: publicRepoID, Number: 99}, {RepoID: privateRepoID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap) != 1 {
+		t.Fatalf("snapshot has %d threads, want the one that exists", len(snap))
+	}
+	th := snap[0]
+	if th.Title == "" || th.Checks != "SUCCESS" || th.ReviewDecision != "REVIEW_REQUIRED" || th.Author != "alice" ||
+		!slices.Equal(th.Labels, []string{"area/api", "bug"}) || !slices.Equal(th.Assignees, []string{"alice"}) ||
+		!slices.Equal(th.Paths, []string{"a.go", "b.go"}) {
+		t.Errorf("thread %+v", th)
+	}
+	gone := map[int64]bool{}
+	for _, en := range th.Entries {
+		gone[en.ID] = en.Gone
+	}
+	if len(gone) != 3 || gone[7] || !gone[8] || !gone[9] {
+		t.Errorf("entries gone %v, want 7 kept and 8 (deleted) and 9 (pending) gone", gone)
+	}
+}

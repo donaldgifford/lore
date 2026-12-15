@@ -7,7 +7,146 @@ package db
 
 import (
 	"context"
+	"time"
 )
+
+const indexEntries = `-- name: IndexEntries :many
+SELECT e.kind, e.id, e.repo_id, e.number, e.author_login, e.body, e.created_at,
+       (e.deleted_at IS NOT NULL OR e.state = 'PENDING' OR e.body = '')::bool AS gone
+FROM entries e
+WHERE (e.repo_id, e.number) IN (SELECT unnest($1::bigint[]), unnest($2::int[]))
+ORDER BY e.repo_id, e.number, e.kind, e.id
+`
+
+type IndexEntriesParams struct {
+	RepoIds []int64
+	Numbers []int32
+}
+
+type IndexEntriesRow struct {
+	Kind        string
+	ID          int64
+	RepoID      int64
+	Number      int32
+	AuthorLogin string
+	Body        string
+	CreatedAt   time.Time
+	Gone        bool
+}
+
+// Every entry of the threads, those that leave no document included, so
+// that a deleted one's document goes too.
+func (q *Queries) IndexEntries(ctx context.Context, arg IndexEntriesParams) ([]IndexEntriesRow, error) {
+	rows, err := q.db.Query(ctx, indexEntries, arg.RepoIds, arg.Numbers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IndexEntriesRow
+	for rows.Next() {
+		var i IndexEntriesRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.ID,
+			&i.RepoID,
+			&i.Number,
+			&i.AuthorLogin,
+			&i.Body,
+			&i.CreatedAt,
+			&i.Gone,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const indexThreads = `-- name: IndexThreads :many
+SELECT t.repo_id, t.number, t.kind, t.title, t.body, t.state, t.author_login,
+       coalesce(u.is_bot OR u.type = 'Bot', false)::bool AS author_is_bot,
+       t.created_at, t.updated_at, t.closed_at,
+       coalesce(p.draft, false)::bool AS draft,
+       coalesce(p.review_decision, '')::text AS review_decision,
+       coalesce(p.checks_state, '')::text AS checks_state,
+       coalesce((SELECT array_agg(l.name ORDER BY l.name) FROM thread_labels l
+                 WHERE l.repo_id = t.repo_id AND l.number = t.number), '{}')::text[] AS labels,
+       coalesce((SELECT array_agg(a.login ORDER BY a.login) FROM assignees a
+                 WHERE a.repo_id = t.repo_id AND a.number = t.number), '{}')::text[] AS assignees,
+       coalesce((SELECT array_agg(f.path ORDER BY f.path) FROM pull_files f
+                 WHERE f.repo_id = t.repo_id AND f.number = t.number), '{}')::text[] AS paths
+FROM threads t
+LEFT JOIN pulls p ON p.repo_id = t.repo_id AND p.number = t.number
+LEFT JOIN users u ON u.id = t.author_id
+WHERE (t.repo_id, t.number) IN (SELECT unnest($1::bigint[]), unnest($2::int[]))
+ORDER BY t.repo_id, t.number
+`
+
+type IndexThreadsParams struct {
+	RepoIds []int64
+	Numbers []int32
+}
+
+type IndexThreadsRow struct {
+	RepoID         int64
+	Number         int32
+	Kind           string
+	Title          string
+	Body           string
+	State          string
+	AuthorLogin    string
+	AuthorIsBot    bool
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	ClosedAt       *time.Time
+	Draft          bool
+	ReviewDecision string
+	ChecksState    string
+	Labels         []string
+	Assignees      []string
+	Paths          []string
+}
+
+func (q *Queries) IndexThreads(ctx context.Context, arg IndexThreadsParams) ([]IndexThreadsRow, error) {
+	rows, err := q.db.Query(ctx, indexThreads, arg.RepoIds, arg.Numbers)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IndexThreadsRow
+	for rows.Next() {
+		var i IndexThreadsRow
+		if err := rows.Scan(
+			&i.RepoID,
+			&i.Number,
+			&i.Kind,
+			&i.Title,
+			&i.Body,
+			&i.State,
+			&i.AuthorLogin,
+			&i.AuthorIsBot,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ClosedAt,
+			&i.Draft,
+			&i.ReviewDecision,
+			&i.ChecksState,
+			&i.Labels,
+			&i.Assignees,
+			&i.Paths,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
 
 const listThreadsWithLabel = `-- name: ListThreadsWithLabel :many
 

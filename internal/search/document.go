@@ -227,3 +227,31 @@ func digest(doc any) string {
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:])
 }
+
+// Chunks splits docs into runs whose JSON is at most maxBytes each, so a
+// write is limited by size and not only by count (a pull request with
+// thousands of files is a large document). A document larger than
+// maxBytes is a run of its own.
+func Chunks[D any](docs []D, maxBytes int) [][]D {
+	var (
+		out  [][]D
+		size int
+	)
+	cur := make([]D, 0, len(docs))
+	for i := range docs {
+		raw, err := json.Marshal(&docs[i])
+		if err != nil {
+			panic("search: marshal a document: " + err.Error())
+		}
+		if len(cur) > 0 && size+len(raw) > maxBytes {
+			out = append(out, cur)
+			cur, size = make([]D, 0, len(docs)-i), 0
+		}
+		cur = append(cur, docs[i])
+		size += len(raw) + 1
+	}
+	if len(cur) > 0 {
+		out = append(out, cur)
+	}
+	return out
+}

@@ -169,3 +169,34 @@ func TestDirs(t *testing.T) {
 		})
 	}
 }
+
+func TestChunks(t *testing.T) {
+	docs := []EntryDocument{{ID: "a"}, {ID: "b"}, {ID: "c"}}
+	one, err := json.Marshal(&docs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name string
+		max  int
+		want []int
+	}{
+		{"all fit", 10 * len(one), []int{3}},
+		{"two a run", 2*len(one) + 2, []int{2, 1}},
+		{"each over the limit", 1, []int{1, 1, 1}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got []int
+			for _, run := range Chunks(docs, tt.max) {
+				got = append(got, len(run))
+			}
+			if !cmp.Equal(got, tt.want) {
+				t.Errorf("runs %v, want %v", got, tt.want)
+			}
+		})
+	}
+	if Chunks([]EntryDocument{}, 10) != nil {
+		t.Error("no documents give a run")
+	}
+}
