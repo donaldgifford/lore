@@ -12,6 +12,7 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 ### Testing
 
 - *(api)* Wrap a long line
+- *(api)* Wrap a long condition
 
 ## [0.2.0] - 2026-12-15
 
