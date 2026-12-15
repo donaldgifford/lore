@@ -149,8 +149,10 @@ func runWorker(args []string, stdout, stderr io.Writer) int {
 		}})
 		r.background("worker", w.Run)
 		if sc != nil {
-			r.background("search indexes", func(ctx context.Context) error {
-				return sc.KeepEnsured(ctx, r.log, search.Indexes()...)
+			starter := &dispatch.Starter{Client: c, TaskQueue: wc.TaskQueue}
+			st := opts.Store
+			r.background("search index watch", func(ctx context.Context) error {
+				return worker.WatchIndex(ctx, st, sc, starter, r.log)
 			})
 		}
 		return nil

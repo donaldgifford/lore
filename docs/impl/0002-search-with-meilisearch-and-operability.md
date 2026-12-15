@@ -622,9 +622,10 @@ for it. Nothing is indexed yet.
 
 - `just dev-up` starts Meilisearch, and `lore worker` creates both indexes
   with their settings. A second start changes nothing (met: `just dev-up`
-  brings it up healthy; the worker runs `search.KeepEnsured`, and
-  `TestEnsureIsIdempotent` and `TestKeepEnsured` show both indexes made
-  and a second start changing neither settings nor documents)
+  brings it up healthy; `TestEnsureIsIdempotent` shows both indexes made
+  and a second start changing neither settings nor documents. Since Phase
+  8 the worker makes them through a rebuild: `worker.WatchIndex` starts
+  one when there is no live pair)
 - `lore config validate` accepts a file with no `search` block and names
   every problem in a broken one (met: `TestParseSearch`,
   `TestParseReportsEveryProblem`)
@@ -636,8 +637,8 @@ for it. Nothing is indexed yet.
   `ci-values.yaml` against the commit before the chart change)
 - Killing Meilisearch leaves every role ready and the inbox answering
   (met by construction: no role has a readiness check on Meilisearch, and
-  the worker's `KeepEnsured` retries in the background,
-  `TestKeepEnsuredWhileDown`)
+  the worker's `WatchIndex` only logs while Meilisearch is unreachable,
+  `TestRebuildReason`)
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
@@ -690,7 +691,7 @@ than none.
       queue every thread and repository with an event recorded since the
       build began
 - [x] Delete the replaced pair an hour later, from the maintenance workflow
-- [ ] Start a rebuild by itself when there is no live pair, when the live
+- [x] Start a rebuild by itself when there is no live pair, when the live
       one has an older version than the code, or when Meilisearch no longer
       has it (an empty volume). The old pair keeps answering meanwhile
 - [ ] `lore admin reindex`, and have `lore admin rebuild` start one when it
