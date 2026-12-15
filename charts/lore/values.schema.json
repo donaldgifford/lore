@@ -875,6 +875,35 @@
         },
         "annotations": {
           "type": "object"
+        },
+        "grafanaOperator": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "instanceSelector": {
+              "type": "object",
+              "properties": {
+                "matchLabels": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "matchExpressions": {
+                  "type": "array"
+                }
+              }
+            },
+            "folder": {
+              "type": "string"
+            },
+            "allowCrossNamespaceImport": {
+              "type": "boolean"
+            }
+          }
         }
       }
     }

@@ -136,6 +136,10 @@ dashboard select on.
 | configMap.existingConfigMap | string | `""` | Use an existing ConfigMap for envFrom instead of rendering one |
 | dashboards.annotations | object | `{}` | Annotations, for a sidecar that reads the folder from one |
 | dashboards.enabled | bool | `false` | Create a ConfigMap holding lore's Grafana dashboard, for a Grafana whose sidecar loads dashboards by label |
+| dashboards.grafanaOperator.allowCrossNamespaceImport | bool | `false` | Let a Grafana in another namespace take the dashboard |
+| dashboards.grafanaOperator.enabled | bool | `false` | Render a GrafanaDashboard (grafana.integreatly.org/v1beta1) |
+| dashboards.grafanaOperator.folder | string | `""` | Grafana folder to put the dashboard in. Empty: the operator's default |
+| dashboards.grafanaOperator.instanceSelector | object | `{}` | Label selector of the Grafana instances that take the dashboard, e.g. `{matchLabels: {dashboards: grafana}}`. Required when enabled |
 | dashboards.labels | object | `{"grafana_dashboard":"1"}` | Labels the sidecar selects on |
 | extraEnv | list | `[]` | Additional environment variables for the api, ingest and worker containers (must not collide with the chart-managed env vars: the render fails) |
 | extraObjects | list | `[]` | Extra manifests rendered with the release, each a template string or an object: an ExternalSecret for the Secrets named above, say |

@@ -354,11 +354,11 @@ let the chart ship its dashboard to grafana-operator.
       `charts/lore/dashboards/lore.json`
 - [x] Alerts: token refresh failures, and visibility refresh failures, each
       with a runbook entry in RUNBOOK-0001
-- [ ] Chart: add `dashboards.grafanaOperator` (`enabled`,
+- [x] Chart: add `dashboards.grafanaOperator` (`enabled`,
       `instanceSelector`, `folder`, `allowCrossNamespaceImport`), off by
       default. It renders a `GrafanaDashboard` that points at the existing
       ConfigMap, so there is one copy of the JSON
-- [ ] Fail the render when the option is on with no instance selector, and
+- [x] Fail the render when the option is on with no instance selector, and
       when `dashboards.enabled` is off
 - [ ] helm-unittest cases, `values.schema.json` and the regenerated chart
       README

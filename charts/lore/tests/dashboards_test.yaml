@@ -67,3 +67,64 @@ tests:
       - equal:
           path: metadata.annotations.grafana_folder
           value: Services
+
+  - it: renders no GrafanaDashboard by default
+    set:
+      dashboards.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: ConfigMap
+
+  - it: renders a GrafanaDashboard that reads the ConfigMap
+    set:
+      dashboards.enabled: true
+      dashboards.grafanaOperator:
+        enabled: true
+        instanceSelector:
+          matchLabels:
+            dashboards: grafana
+        folder: lore
+        allowCrossNamespaceImport: true
+    documentSelector:
+      path: kind
+      value: GrafanaDashboard
+    asserts:
+      - isAPIVersion:
+          of: grafana.integreatly.org/v1beta1
+      - equal:
+          path: spec.instanceSelector.matchLabels.dashboards
+          value: grafana
+      - equal:
+          path: spec.folder
+          value: lore
+      - equal:
+          path: spec.allowCrossNamespaceImport
+          value: true
+      - equal:
+          path: spec.configMapRef
+          value:
+            name: RELEASE-NAME-lore-dashboards
+            key: lore.json
+      - notExists:
+          path: spec.json
+
+  - it: fails without an instance selector
+    set:
+      dashboards.enabled: true
+      dashboards.grafanaOperator.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs dashboards.grafanaOperator.instanceSelector"
+
+  - it: fails when the ConfigMap it reads is off
+    set:
+      dashboards.grafanaOperator:
+        enabled: true
+        instanceSelector:
+          matchLabels:
+            dashboards: grafana
+    asserts:
+      - failedTemplate:
+          errorPattern: "needs dashboards.enabled"

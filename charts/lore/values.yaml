@@ -446,6 +446,19 @@ dashboards:
     grafana_dashboard: "1"
   # -- Annotations, for a sidecar that reads the folder from one
   annotations: {}
+  # The dashboard for grafana-operator: a GrafanaDashboard that reads the
+  # ConfigMap above. Needs dashboards.enabled.
+  grafanaOperator:
+    # -- Render a GrafanaDashboard (grafana.integreatly.org/v1beta1)
+    enabled: false
+    # -- Label selector of the Grafana instances that take the dashboard,
+    # e.g. `{matchLabels: {dashboards: grafana}}`. Required when enabled
+    instanceSelector: {}
+    # -- Grafana folder to put the dashboard in. Empty: the operator's
+    # default
+    folder: ""
+    # -- Let a Grafana in another namespace take the dashboard
+    allowCrossNamespaceImport: false
 
 # -- Additional environment variables for the api, ingest and worker
 # containers (must not collide with the chart-managed env vars: the
