@@ -393,3 +393,26 @@ tests:
             name: tokens-key
             mountPath: /etc/lore/secrets/tokens
             readOnly: true
+
+  - it: runs as the api role's own ServiceAccount
+    template: templates/api.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: RELEASE-NAME-lore-api
+
+  - it: runs as serviceAccount.api.name, or the shared one, when none is created
+    template: templates/api.yaml
+    set:
+      serviceAccount.create: false
+      serviceAccount.name: shared
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: shared

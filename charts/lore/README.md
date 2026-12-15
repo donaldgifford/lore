@@ -210,9 +210,11 @@ dashboard select on.
 | secrets.stringData | object | `{}` | Key/value pairs projected into the chart-managed Secret and injected via envFrom. Not for lore's own secrets, which are files. Same collision guard as configMap.data. |
 | securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true,"runAsUser":65532}` | Container security context (65532 = distroless nonroot uid) |
 | serviceAccount.annotations | object | `{}` | Annotations for the ServiceAccount |
+| serviceAccount.api.annotations | object | `{}` | Annotations for it |
+| serviceAccount.api.name | string | `""` | Override its name (default `<fullname>-api`; without `create`, the shared one) |
 | serviceAccount.automount | bool | `false` | Mount its token into the pods. lore does not talk to Kubernetes. |
-| serviceAccount.create | bool | `true` | Create a ServiceAccount, shared by every pod of the release |
-| serviceAccount.name | string | `""` | Override the ServiceAccount name |
+| serviceAccount.create | bool | `true` | Create the ServiceAccounts: one for the api role, and one the other pods share |
+| serviceAccount.name | string | `""` | Override the shared ServiceAccount's name |
 | serviceMonitor.enabled | bool | `false` | Create a Prometheus ServiceMonitor over the three roles |
 | serviceMonitor.interval | string | `"30s"` | Scrape interval |
 | serviceMonitor.labels | object | `{}` | Additional labels for ServiceMonitor |

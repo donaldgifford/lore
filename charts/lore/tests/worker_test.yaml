@@ -351,3 +351,13 @@ tests:
           content:
             name: WORKER_ACTIVITY_CONCURRENCY
             value: "8"
+
+  - it: keeps the shared ServiceAccount
+    template: templates/worker.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: spec.template.spec.serviceAccountName
+          value: RELEASE-NAME-lore

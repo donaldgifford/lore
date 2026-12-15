@@ -403,7 +403,7 @@ ship on its own.
       `role` and `jwt_file`, as an alternative to `token_file`. Naming both
       is a validation error
 - [x] Count logins and their failures beside the token metrics of Phase 3
-- [ ] Chart: a separate ServiceAccount for `api`. The other roles keep the
+- [x] Chart: a separate ServiceAccount for `api`. The other roles keep the
       shared one
 - [ ] Chart: a projected token volume with an audience and an expiry, on the
       `api` pods only, and values for the mount, role and audience

@@ -350,14 +350,23 @@ secrets:
   existingSecret: ""
 
 serviceAccount:
-  # -- Create a ServiceAccount, shared by every pod of the release
+  # -- Create the ServiceAccounts: one for the api role, and one the
+  # other pods share
   create: true
   # -- Mount its token into the pods. lore does not talk to Kubernetes.
   automount: false
   # -- Annotations for the ServiceAccount
   annotations: {}
-  # -- Override the ServiceAccount name
+  # -- Override the shared ServiceAccount's name
   name: ""
+  # The api role's own ServiceAccount, the identity it logs in to OpenBao
+  # with
+  api:
+    # -- Override its name (default `<fullname>-api`; without `create`,
+    # the shared one)
+    name: ""
+    # -- Annotations for it
+    annotations: {}
 
 # -- Pod annotations
 podAnnotations: {}

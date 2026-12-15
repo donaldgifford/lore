@@ -55,6 +55,19 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{/*
 Create the name of the service account to use.
 */}}
+{{/*
+The api role's ServiceAccount: its own, so OpenBao can tell it from the
+other roles (lore.tokens.transit.kubernetes). Without serviceAccount.create
+it is serviceAccount.api.name, or the shared one.
+*/}}
+{{- define "lore.apiServiceAccountName" -}}
+{{- if .Values.serviceAccount.create }}
+{{- default (printf "%s-api" (include "lore.fullname" .)) .Values.serviceAccount.api.name }}
+{{- else }}
+{{- default (include "lore.serviceAccountName" .) .Values.serviceAccount.api.name }}
+{{- end }}
+{{- end }}
+
 {{- define "lore.serviceAccountName" -}}
 {{- if .Values.serviceAccount.create }}
 {{- default (include "lore.fullname" .) .Values.serviceAccount.name }}
