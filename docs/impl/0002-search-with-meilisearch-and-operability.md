@@ -249,6 +249,7 @@ against real Meilisearch. Spikes are throwaway; their results are in
 
 - Every open question has a recorded answer
 - The search ADR is Accepted, and DESIGN-0001 no longer contradicts it
+  (deferred - human required: ADR-0009 is Proposed until accepted)
 - The INV document has a number for each spike, and any result that
   contradicts this plan has changed it
 
