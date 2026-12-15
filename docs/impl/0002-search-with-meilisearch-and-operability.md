@@ -927,11 +927,18 @@ A page that answers "is lore healthy and caught up?" without Grafana.
 #### Success Criteria
 
 - Stopping each dependency in turn in the local stack changes exactly its
-  component within a minute
-- The page answers while Postgres is down
+  component within a minute (deferred - human required: a drill on the
+  local stack. `TestEachComponentOnItsOwn` breaks each dependency alone in
+  the service and only its components change; the report refreshes every
+  30 seconds)
+- The page answers while Postgres is down (met by construction: the
+  handler reads only the last report, and the UI's `/status` is outside the
+  sign-in gate; `TestEachComponentOnItsOwn`, "postgres")
 - Someone who is not an admin gets 403 from `getSyncStatus`, and `getStatus`
-  does not say how many repositories lore holds
-- Issue #9 can be closed
+  does not say how many repositories lore holds (met:
+  `TestStatusNamesNothing` in `test/e2e`, which finds no name and no number
+  in it, and `TestGetSyncStatusIsForAdmins`)
+- Issue #9 can be closed (deferred - human required: closing the issue)
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->

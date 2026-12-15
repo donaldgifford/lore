@@ -663,6 +663,18 @@ does a close or merge, without an actor. A page of entries can start at one
 entry, so a `#comment-…` link opens there in a thread of any length. A line
 comment links into the review screen at its file and line.
 
+As built (IMPL-0002 Phase 11): `getStatus` answers without a session from
+a report the `api` role computes every 30 seconds into memory, so the
+status page answers while Postgres or OpenBao is what broke. Its
+components are a closed list (API, Postgres, Temporal, workers, webhooks,
+sync, repair, backfill, GitHub budget, OpenBao, search), each
+operational, degraded, down or unknown, and none names or counts a
+repository. `store.Health` reads it, by column, never a payload (migration
+0008); Temporal is asked for its health, the task queue's pollers, each
+installation's budget through its workflow's query, and the last nightly
+index check. `getSyncStatus` gives admins each installation and
+repository. The UI's `/status` sits outside the sign-in gate.
+
 As built (IMPL-0002 Phase 10): the search page is `/search?q=…&in=…&sort=…`,
 and its URL is its only state. The top bar's search trigger, `⌘K`, `Ctrl+K`
 and `/` open it, and none is there when `getMeta` says search is off. Facets

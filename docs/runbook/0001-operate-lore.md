@@ -569,6 +569,13 @@ needed by hand.
 
 ## Troubleshooting
 
+Start at `/status` on the UI (or `GET /api/v1/status`): it needs no
+session, answers while Postgres or OpenBao is down, and says which part of
+lore is degraded or down, refreshed every 30 seconds. An admin signed in
+sees each installation's repair and budget and each repository's backfill
+below it (`GET /api/v1/status/sync`). Each scenario below starts from one
+of its components.
+
 <!--docz:scenario:start-->
 ### Scenario: a pull request is missing from the inbox, or stale
 

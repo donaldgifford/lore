@@ -69,4 +69,14 @@
 // Meilisearch has DefaultSearchTimeout to answer (ErrSearchUnavailable),
 // and without a search block every call is ErrSearchDisabled. The
 // query's text is never logged, traced or counted.
+//
+// # Status
+//
+// Status computes whether lore is healthy and caught up on a timer
+// (DefaultStatusEvery) and keeps the last Report in memory, so reading
+// it asks nothing of Postgres. Its components are a closed list, each
+// operational, degraded, down or unknown, and unknown until the first
+// refresh; none names or counts a repository, an account or an
+// installation, since anyone may read it. SyncStatus is the admin's
+// detail and reads at once.
 package service
