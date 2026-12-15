@@ -218,7 +218,7 @@ new INV document.
 
 - [x] Answer the [Open Questions](#open-questions), record each answer
       beside its question, and correct the phases below to match
-- [ ] Write the ADR for search: Meilisearch as a derived index, what the two
+- [x] Write the ADR for search ([ADR-0009](../adr/0009-meilisearch-as-a-derived-index-of-threads-and-entries.md)): Meilisearch as a derived index, what the two
       documents are, how it is kept current and how a rebuilt index goes
       live (questions [2](#2-one-index-or-two),
       [5](#5-what-writes-to-the-index) and
