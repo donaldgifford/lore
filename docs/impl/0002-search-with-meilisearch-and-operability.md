@@ -286,7 +286,7 @@ traces share field names, so they land together.
       installed
 - [x] Traces: log the first failed export, and count failures, so a wrong
       endpoint does not look like success
-- [ ] Add a log handler that writes `trace_id` and `span_id` on every line
+- [x] Add a log handler that writes `trace_id` and `span_id` on every line
       logged inside a span
 - [ ] Instrument the API and `ingest` servers, Postgres, the GitHub clients,
       OpenBao and the Temporal client and worker
