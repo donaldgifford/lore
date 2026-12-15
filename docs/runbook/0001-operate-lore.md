@@ -567,6 +567,149 @@ needed by hand.
 <!--docz:rollback:end-->
 <!--docz:procedure:end-->
 
+<!--docz:procedure:start-->
+### Procedure 8: Turn on search, tracing and the dashboard
+
+IMPL-0002 adds these to a deployment, each off until it is set. Search
+first runs with `search.mode=disabled` until the issue backfill is done
+(the status page's **Backfill** is operational), so the first rebuild
+reads everything once.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Search. Set `search.mode` to `bundled` (the chart runs Meilisearch)
+   or `external` with `search.url`, and `search.existingSecret` to a
+   Secret holding:
+   - bundled: `master-key` (`search.keys.master`), at least 16 bytes;
+     both roles use it unless `search.keys.search` and
+     `search.keys.index` name other keys
+   - external: `search-key`, a key allowed `search` on `threads_*` and
+     `entries_*`, for the api role; and `index-key`, allowed to create,
+     write, delete and swap indexes and read tasks, for the worker
+
+   **Expected:** within a minute of the worker starting, the dashboard's
+   **Since the last rebuild** panel starts counting, and the status
+   page's **Search** turns operational when the first pair goes live.
+2. Tracing. Set `tracing.endpoint` to a collector's OTLP/HTTP address
+   (`http://otel-collector.monitoring:4318`); `tracing.sampler` and
+   `tracing.samplerArg` choose how many traces are kept.
+
+   **Expected:** one delivery is one trace from ingest to the worker's
+   activities. Read one back from the tracing backend: no errors is not
+   proof that spans arrive.
+3. OpenBao. Give the `api` role's ServiceAccount a Kubernetes auth role
+   in OpenBao with the transit key's policy, and set the `kubernetes`
+   block of `lore.tokens.transit` in place of a token file (Procedure 6).
+4. Dashboard. With grafana-operator in the cluster, set
+   `dashboards.enabled`, `dashboards.grafanaOperator.enabled` and its
+   `instanceSelector` (and `folder`) in place of a hand-written
+   GrafanaDashboard.
+
+<!--docz:steps:end-->
+
+<!--docz:verification:start-->
+#### Verification
+
+- `/status` lists Search, OpenBao and the rest as operational
+- `lore admin verify-index` finds nothing once the first rebuild is done
+
+<!--docz:verification:end-->
+
+<!--docz:rollback:start-->
+#### Rollback
+
+1. `search.mode=disabled` takes search away and leaves the store as it
+   was: the UI hides it and index rows stop. `tracing.endpoint=""`
+   stops exporting. Neither loses data.
+
+<!--docz:rollback:end-->
+<!--docz:procedure:end-->
+
+<!--docz:procedure:start-->
+### Procedure 9: Upgrade Meilisearch
+
+lore keeps nothing in Meilisearch it cannot rebuild, so an upgrade never
+migrates an index: a new minor version starts empty and the worker
+rebuilds it.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Bundled: change `search.bundled.image.tag` (Renovate proposes it) and
+   upgrade the release. A patch keeps the volume. A new minor version
+   gets a new volume, named after the minor
+   (`lore-meilisearch-v1-61`), and starts empty.
+
+   **Expected:** for a minor, the status page's **Search** is down ("no
+   index is built yet") for the length of a rebuild, minutes at the
+   homelab's size, and searches answer `search_unavailable` meanwhile.
+2. External: upgrade it the way its owner does. If it comes back
+   without lore's indexes the worker rebuilds them by itself within a
+   minute.
+3. Once search answers, delete the old minor's volume claim by hand
+   (`kubectl -n lore get pvc` lists it beside the new one).
+
+<!--docz:steps:end-->
+
+<!--docz:verification:start-->
+#### Verification
+
+- `lore admin verify-index` finds nothing
+- The dashboard's **Since the last rebuild** restarted at the upgrade
+
+<!--docz:verification:end-->
+
+<!--docz:rollback:start-->
+#### Rollback
+
+1. Set the tag back. The old minor's volume is still there until step 3
+   deleted it, and its pair is rebuilt or taken up again as before.
+
+<!--docz:rollback:end-->
+<!--docz:procedure:end-->
+
+<!--docz:procedure:start-->
+### Procedure 10: Rotate Meilisearch's keys
+
+The api role reads its search key, and the worker its index key, at
+start: a new key takes a restart.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Bundled: write a new `master-key` into the Secret, then restart
+   Meilisearch, the api role and the worker:
+
+   ```sh
+   kubectl -n lore rollout restart deployment/lore-meilisearch deployment/lore-api deployment/lore-worker
+   ```
+
+2. External: create new keys in Meilisearch with the same actions and
+   indexes as the old ones (Procedure 8), write them into the Secret,
+   restart the api role and the worker, and delete the old keys in
+   Meilisearch once both are running.
+
+<!--docz:steps:end-->
+
+<!--docz:verification:start-->
+#### Verification
+
+- A search answers, and the dashboard's **Index documents and failures**
+  shows no `failed batch` after the restart
+
+<!--docz:verification:end-->
+
+<!--docz:rollback:start-->
+#### Rollback
+
+1. Write the old key back and restart the same deployments. Nothing
+   waits on a key: index rows queued meanwhile are written once one
+   works.
+
+<!--docz:rollback:end-->
+<!--docz:procedure:end-->
+
 ## Troubleshooting
 
 Start at `/status` on the UI (or `GET /api/v1/status`): it needs no
@@ -747,6 +890,31 @@ from older data, and nothing is lost: the changes wait in the outbox.
 3. Resolve: restore Meilisearch, grow its volume, or correct the index
    key in the Secret the chart names (`search.keys.index`). The rows
    are written once it answers. A backlog drains by itself.
+
+<!--docz:steps:end-->
+<!--docz:scenario:end-->
+
+<!--docz:scenario:start-->
+### Scenario: Meilisearch runs out of memory
+
+**Alert:** none of lore's; the pod restarts with `OOMKilled`, and the
+status page's **Search** goes down or degraded
+
+**Likely cause:** indexing took more than the container's limit. Left
+alone, Meilisearch sizes its indexing memory and threads by the node,
+not its own limits; the chart sets both, and a rebuild is when they
+matter most.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Diagnose: `kubectl -n lore describe pod -l app.kubernetes.io/component=meilisearch`
+   shows `OOMKilled` as the last state.
+2. Resolve: lower `search.bundled.maxIndexingMemory` to well under
+   `search.bundled.resources.limits.memory` (a half is safe), or raise
+   the limit, and lower `maxIndexingThreads` on a small node. Upgrade
+   the release. The rebuild or the writes that were running start again
+   by themselves; nothing is lost.
 
 <!--docz:steps:end-->
 <!--docz:scenario:end-->

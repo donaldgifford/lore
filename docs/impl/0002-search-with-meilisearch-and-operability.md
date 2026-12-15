@@ -955,23 +955,29 @@ Turn it on for real, and prove the parts that only real data shows.
 
 - [ ] Write down the values and secrets this plan adds, as an issue for the
       homelab: the Meilisearch key, the search mode, the tracing endpoint,
-      the OpenBao role and the dashboard option
+      the OpenBao role and the dashboard option (deferred - human
+      required: filing the issue; the list is RUNBOOK-0001's Procedure 8)
 - [ ] Deploy with search off first and let the issue backfill finish, then
-      turn search on and watch the first rebuild
+      turn search on and watch the first rebuild (deferred - human
+      required)
 - [ ] Remove the deployment's workarounds that #11 and #13 replace: the
       minted token, the hand-written dashboard resource and the extra
-      network policy
+      network policy (deferred - human required)
 - [ ] Read one delivery's trace back from the tracing backend. A lack of
-      errors is not proof that spans arrive
+      errors is not proof that spans arrive (deferred - human required)
 - [ ] Measure the numbers the criteria name: index lag, rebuild time and
-      search time
-- [ ] Runbook: rebuild and verify the index, upgrade Meilisearch, rotate its
+      search time (deferred - human required: on the homelab's data; a
+      rebuild of INV-0001's backlog took 6.9s locally)
+- [x] Runbook: rebuild and verify the index, upgrade Meilisearch, rotate its
       key, and what to do when it runs out of memory
 - [ ] Sign in as a second GitHub account with partial access and search for
-      text in a repository it cannot see
-- [ ] Use it for a week, and write down the searches that failed
+      text in a repository it cannot see (deferred - human required: the
+      second account)
+- [ ] Use it for a week, and write down the searches that failed (deferred -
+      human required)
 - [ ] Update DESIGN-0001's "as built" section, the README, CLAUDE.md and
-      this document's status
+      this document's status (the first three are done; the status waits
+      for the rollout: deferred - human required)
 
 <!--docz:tasks:end-->
 
@@ -979,15 +985,20 @@ Turn it on for real, and prove the parts that only real data shows.
 #### Success Criteria
 
 - Search is on in the homelab with no workaround left from issues #9 to #13
-- The nightly check finds no difference on seven nights in a row
+  (deferred - human required)
+- The nightly check finds no difference on seven nights in a row (deferred -
+  human required)
 - Search answers in under 200 ms at the 95th percentile on the homelab's
-  data
+  data (deferred - human required)
 - A week of use has no search that should have found something and did not,
-  or each one has an issue
+  or each one has an issue (deferred - human required)
 - The second account finds no trace of a repository it cannot see, in hits,
-  totals or facets
+  totals or facets (deferred - human required on GitHub; in the harness,
+  met: `TestNothingLeaks`)
 - RFC-0001's criterion is met: searching by changed path returns matching
-  pull requests across repositories
+  pull requests across repositories (met against the fixture:
+  `TestSearchMatchesSQL`, `path:charts/lore` across acme/api and acme/web;
+  on the homelab, deferred - human required)
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
@@ -1263,26 +1274,28 @@ Changes Phase 10.
 
 End-to-end tests are preferred over mocks, as in IMPL-0001.
 
-- [ ] Table tests: the query parser (with a fuzz target), filter escaping,
+- [x] Table tests: the query parser (with a fuzz target), filter escaping,
       document building, settings
 - [ ] Integration tests on real Postgres and Meilisearch: each kind of
       change reaching the index, a rebuild with writes during it, an
-      outage, an emptied volume
-- [ ] Issues through every path a pull request takes: webhook, sync,
+      outage, an emptied volume (all but the outage, which is Phase 8's
+      drill: deferred - human required)
+- [x] Issues through every path a pull request takes: webhook, sync,
       backfill, repair and rebuild
-- [ ] The index held to one built from empty, over generated events
-- [ ] The visibility harness over `getThread`, `listEntries`, `search`,
+- [x] The index held to one built from empty, over generated events
+- [x] The visibility harness over `getThread`, `listEntries`, `search`,
       `getStatus` and `getSyncStatus`, including totals and facets
-- [ ] Search results held to the same question asked in SQL
+- [x] Search results held to the same question asked in SQL
 - [ ] Traces: one delivery and one review, each as one trace, and no
-      token or private name in any span or log line
+      token or private name in any span or log line (in process; reading
+      one back from a backend is deferred - human required)
 - [ ] OpenBao login and the 403 retry against a fake, and against a real
-      OpenBao in k3d
-- [ ] Chart: helm-unittest for every new value, with the defaults
+      OpenBao in k3d (the fake; k3d is deferred - human required)
+- [x] Chart: helm-unittest for every new value, with the defaults
       rendering what they rendered before
-- [ ] UI tests with Testing Library for the thread, search and status pages
+- [x] UI tests with Testing Library for the thread, search and status pages
 - [ ] By hand: the three pages in a browser, light and dark. Playwright is
-      still waiting on approval from IMPL-0001
+      still waiting on approval from IMPL-0001 (deferred - human required)
 
 <!--docz:testing:end-->
 

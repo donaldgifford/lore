@@ -123,6 +123,10 @@ The chart manages the container environment — the service must honor:
   the last line of a review sent through lore. The `api` role reads the
   `TEMPORAL_*` variables too, to tell the worker when someone has acted;
   it starts without Temporal.
+- `getStatus` (`/status`, in the UI outside the sign-in gate) needs no
+  session: the api role computes it every 30 seconds into memory, so it
+  answers while Postgres or OpenBao is down, and it names and counts no
+  repository. `getSyncStatus` is the admin's detail.
 - The UI's BFF reads `API_UPSTREAM`, `PUBLIC_URL`, `GITHUB_CLIENT_ID` and
   `UI_SESSION_KEYS` (comma-separated, newest first, 32 bytes or more
   each). It holds no GitHub secret: the session id in its sealed cookie
