@@ -1,6 +1,7 @@
 package workflows
 
 import (
+	"slices"
 	"time"
 
 	"go.temporal.io/sdk/workflow"
@@ -77,6 +78,7 @@ func SyncThread(ctx workflow.Context, in *SyncThreadInput) error {
 			InstallationID: in.InstallationID, RepoID: in.RepoID, Number: in.Number,
 			Class: cur.Class, Deep: cur.Deep, HintedAt: cur.At, Acted: cur.Acted,
 			DeliveryID: cur.DeliveryID, Deliveries: cur.Deliveries,
+			Links: cur.links(),
 		}
 		var res SyncThreadResult
 		err = leases.run(ctx, lease, cur.Class, SyncThreadOnceActivity, &req, &res)
@@ -96,6 +98,18 @@ func SyncThread(ctx workflow.Context, in *SyncThreadInput) error {
 			failures, rechecks = 0, 0
 		}
 	}
+}
+
+// maxLinks bounds the traces one sync links to: a burst of hundreds of
+// deliveries is still one sync, and its span does not need them all.
+const maxLinks = 32
+
+// links is every trace the hint stands for.
+func (h *Hint) links() []string {
+	if h.Traceparent == "" {
+		return nil
+	}
+	return append([]string{h.Traceparent}, h.Links...)
 }
 
 func cost(h *Hint) Cost {
@@ -138,5 +152,11 @@ func mergeHints(a, b *Hint) *Hint {
 		out.DeliveryID = b.DeliveryID
 	}
 	out.Deliveries += b.Deliveries
+	switch {
+	case out.Traceparent == "":
+		out.Traceparent = b.Traceparent
+	case b.Traceparent != "" && len(out.Links) < maxLinks:
+		out.Links = append(slices.Clip(out.Links), b.Traceparent)
+	}
 	return &out
 }

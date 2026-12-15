@@ -348,7 +348,7 @@ func (a *Activities) FindStaleThreads(ctx context.Context, in *workflows.RepairI
 		t := &stale[i]
 		err = a.start.SyncThread(ctx,
 			store.ThreadRef{InstallationID: inst.ID, RepoID: t.Repo.ID, Owner: t.Repo.Owner, Repo: t.Repo.Name, Number: t.Number},
-			workflows.Hint{Class: workflows.ClassRepair, Deep: true, At: now})
+			&workflows.Hint{Class: workflows.ClassRepair, Deep: true, At: now})
 		activity.RecordHeartbeat(ctx, i)
 	}
 	res.Stale = len(stale)

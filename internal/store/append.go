@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/donaldgifford/lore/internal/observability"
 	"github.com/donaldgifford/lore/internal/store/db"
 )
 
@@ -360,17 +361,19 @@ func forget(ctx context.Context, q *db.Queries, repoID, purgeEventID int64) erro
 
 // insertOutbox queues item. deliveryID, when not empty, is the delivery
 // that asked for it, and travels in the payload as "delivery_id" so the
-// work it causes can be found by it in the logs. Rows that collapse
-// keep the first delivery's id.
+// work it causes can be found by it in the logs. The trace in ctx is
+// stored beside it, for the dispatcher to continue. Rows that collapse
+// keep the first delivery's id and trace.
 func insertOutbox(ctx context.Context, q *db.Queries, item *OutboxItem, deliveryID string) error {
 	payload, err := outboxPayload(item.Payload, deliveryID)
 	if err != nil {
 		return fmt.Errorf("encode %s: %w", item.Kind, err)
 	}
 	return q.InsertOutbox(ctx, db.InsertOutboxParams{
-		Kind:      string(item.Kind),
-		DedupeKey: item.DedupeKey,
-		Payload:   payload,
+		Kind:        string(item.Kind),
+		DedupeKey:   item.DedupeKey,
+		Payload:     payload,
+		Traceparent: nullText(observability.Traceparent(ctx)),
 	})
 }
 

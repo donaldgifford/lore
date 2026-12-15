@@ -21,6 +21,8 @@ type OutboxRow struct {
 	Attempts int
 	// CreatedAt is when the work was asked for.
 	CreatedAt time.Time
+	// Traceparent is the trace the work was asked for in, or "".
+	Traceparent string
 }
 
 // DeliveryIDField is the payload field that names the delivery an outbox
@@ -77,6 +79,9 @@ func (w *Writer) DrainOutbox(
 			Payload:   rows[i].Payload,
 			Attempts:  int(rows[i].Attempts),
 			CreatedAt: rows[i].CreatedAt,
+		}
+		if tp := rows[i].Traceparent; tp != nil {
+			row.Traceparent = *tp
 		}
 		if serr := send(ctx, &row); serr != nil {
 			if err := q.FailOutbox(ctx, db.FailOutboxParams{LastError: serr.Error(), ID: row.ID}); err != nil {

@@ -25,8 +25,8 @@ INSERT INTO deliveries (
 ON CONFLICT (guid) DO NOTHING;
 
 -- name: InsertOutbox :exec
-INSERT INTO outbox (kind, dedupe_key, payload)
-VALUES (@kind, @dedupe_key, @payload)
+INSERT INTO outbox (kind, dedupe_key, payload, traceparent)
+VALUES (@kind, @dedupe_key, @payload, sqlc.narg('traceparent'))
 ON CONFLICT (kind, dedupe_key) WHERE claimed_at IS NULL DO NOTHING;
 
 -- name: ListEventsAfter :many
@@ -75,7 +75,7 @@ WHERE o.id IN (
     LIMIT @batch
     FOR UPDATE SKIP LOCKED
 )
-RETURNING o.id, o.kind, o.dedupe_key, o.payload, o.attempts, o.created_at;
+RETURNING o.id, o.kind, o.dedupe_key, o.payload, o.attempts, o.created_at, o.traceparent;
 
 -- name: CompleteOutbox :exec
 UPDATE outbox SET done_at = now() WHERE id = ANY (@ids::bigint[]);

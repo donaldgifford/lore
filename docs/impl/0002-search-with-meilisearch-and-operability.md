@@ -290,7 +290,7 @@ traces share field names, so they land together.
       logged inside a span
 - [x] Instrument the API and `ingest` servers, Postgres, the GitHub clients,
       OpenBao and the Temporal client and worker
-- [ ] Add a nullable `traceparent` column to `outbox` so a trace spans
+- [x] Add a nullable `traceparent` column to `outbox` so a trace spans
       `ingest` and `worker`, and carry it in `workflows.Hint`: the
       Temporal interceptor carries only the first hint's trace (INV-0002).
       A sync that answers several hints links to the others' traces

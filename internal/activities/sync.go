@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"go.opentelemetry.io/otel/trace"
 	"go.temporal.io/sdk/activity"
 
 	"github.com/donaldgifford/lore/internal/github/read"
@@ -34,8 +35,21 @@ const mergeableUnknown = "UNKNOWN"
 // everything written on it.
 func (a *Activities) SyncThreadOnce(ctx context.Context, in *workflows.SyncThreadRequest) (res *workflows.SyncThreadResult, err error) {
 	start := a.now()
+	ctx, span := observability.Tracer().Start(ctx, "sync", trace.WithLinks(links(ctx, in.Links)...))
+	defer span.End()
 	defer func() { a.logSync(ctx, in, res, err, a.now().Sub(start)) }()
 	return a.syncThreadOnce(ctx, in)
+}
+
+// links turns the traces of the hints a sync answers into span links.
+func links(ctx context.Context, traceparents []string) []trace.Link {
+	out := make([]trace.Link, 0, len(traceparents))
+	for _, tp := range traceparents {
+		if l, ok := observability.Link(ctx, tp); ok {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // logSync writes the line each sync leaves, carrying the delivery that

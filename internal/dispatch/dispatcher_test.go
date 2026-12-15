@@ -78,14 +78,14 @@ type fakeWork struct {
 	err        error
 }
 
-func (f *fakeWork) SyncThread(_ context.Context, ref store.ThreadRef, hint workflows.Hint) error {
+func (f *fakeWork) SyncThread(_ context.Context, ref store.ThreadRef, hint *workflows.Hint) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
 		return f.err
 	}
 	f.threads = append(f.threads, ref)
-	f.hints = append(f.hints, hint)
+	f.hints = append(f.hints, *hint)
 	return nil
 }
 

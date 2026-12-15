@@ -27,9 +27,9 @@ type Starter struct {
 
 // SyncThread hints a thread's SyncThread, starting it if it is not
 // running. Any number of hints while it runs still make one workflow.
-func (s *Starter) SyncThread(ctx context.Context, ref store.ThreadRef, hint workflows.Hint) error {
+func (s *Starter) SyncThread(ctx context.Context, ref store.ThreadRef, hint *workflows.Hint) error {
 	id := workflows.SyncThreadID(ref.RepoID, ref.Number)
-	_, err := s.Client.SignalWithStartWorkflow(ctx, id, workflows.HintSignal, &hint,
+	_, err := s.Client.SignalWithStartWorkflow(ctx, id, workflows.HintSignal, hint,
 		client.StartWorkflowOptions{
 			TaskQueue: s.TaskQueue,
 			Priority:  workflows.TaskPriority(hint.Class, ref.InstallationID),
@@ -48,7 +48,7 @@ func (s *Starter) SyncThread(ctx context.Context, ref store.ThreadRef, hint work
 // the thread at once and record what it finds as the action's
 // (ADR-0005).
 func (s *Starter) Acted(ctx context.Context, ref store.ThreadRef) error {
-	return s.SyncThread(ctx, ref, workflows.Hint{Class: workflows.ClassLive, At: time.Now(), Acted: true})
+	return s.SyncThread(ctx, ref, &workflows.Hint{Class: workflows.ClassLive, At: time.Now(), Acted: true})
 }
 
 // Reconcile nudges an installation's ScopeWorkflow, starting it if it is

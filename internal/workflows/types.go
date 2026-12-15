@@ -101,6 +101,11 @@ type Hint struct {
 	DeliveryID string
 	// Deliveries is how many hints from deliveries this one stands for.
 	Deliveries int
+	// Traceparent is the trace the hint was given in. Of merged hints,
+	// the first one's is kept and the others' are in Links: the
+	// workflow runs in one trace, and links to the rest.
+	Traceparent string
+	Links       []string
 	// Acted is set when the change is one a person made through lore.
 	// The thread is read without waiting for a burst to settle, and what
 	// is read is recorded as the action's (ADR-0005): the api role cannot
@@ -135,6 +140,9 @@ type SyncThreadRequest struct {
 	// how many it answers, for the log line.
 	DeliveryID string
 	Deliveries int
+	// Links are the traces of the hints the sync answers, for the
+	// sync's span to link to.
+	Links []string
 }
 
 // SyncThreadResult is SyncThreadOnce's result.

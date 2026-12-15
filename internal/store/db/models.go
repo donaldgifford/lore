@@ -123,16 +123,17 @@ type Label struct {
 }
 
 type Outbox struct {
-	ID        int64
-	Kind      string
-	DedupeKey string
-	Payload   json.RawMessage
-	CreatedAt time.Time
-	Attempts  int32
-	LastError string
-	NotBefore *time.Time
-	ClaimedAt *time.Time
-	DoneAt    *time.Time
+	ID          int64
+	Kind        string
+	DedupeKey   string
+	Payload     json.RawMessage
+	CreatedAt   time.Time
+	Attempts    int32
+	LastError   string
+	NotBefore   *time.Time
+	ClaimedAt   *time.Time
+	DoneAt      *time.Time
+	Traceparent *string
 }
 
 type Owner struct {

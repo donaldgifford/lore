@@ -7,6 +7,9 @@ import (
 	"log/slog"
 	"time"
 
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+
 	"github.com/donaldgifford/lore/internal/observability"
 	"github.com/donaldgifford/lore/internal/store"
 	"github.com/donaldgifford/lore/internal/workflows"
@@ -30,7 +33,7 @@ type Outbox interface {
 // Work is what a Dispatcher turns outbox rows into. *Starter implements
 // it.
 type Work interface {
-	SyncThread(ctx context.Context, ref store.ThreadRef, hint workflows.Hint) error
+	SyncThread(ctx context.Context, ref store.ThreadRef, hint *workflows.Hint) error
 	Reconcile(ctx context.Context, installationID int64) error
 }
 
@@ -96,9 +99,16 @@ func (d *Dispatcher) Drain(ctx context.Context) {
 	}
 }
 
-// send turns one row into its Temporal call.
+// send turns one row into its Temporal call, inside a span that continues
+// the trace the row was queued in.
 func (d *Dispatcher) send(ctx context.Context, row *store.OutboxRow) error {
+	ctx, span := observability.Tracer().Start(observability.ContextWithParent(ctx, row.Traceparent),
+		"dispatch "+string(row.Kind), trace.WithSpanKind(trace.SpanKindProducer))
+	defer span.End()
 	err := d.dispatch(ctx, row)
+	if err != nil {
+		span.SetStatus(codes.Error, "not handed on")
+	}
 	if err != nil {
 		d.log.WarnContext(ctx, "outbox item not handed on",
 			"kind", string(row.Kind), "key", row.DedupeKey, "attempts", row.Attempts, observability.FieldError, err)
@@ -107,7 +117,7 @@ func (d *Dispatcher) send(ctx context.Context, row *store.OutboxRow) error {
 }
 
 func (d *Dispatcher) dispatch(ctx context.Context, row *store.OutboxRow) error {
-	hint := workflows.Hint{Class: workflows.ClassLive, At: row.CreatedAt}
+	hint := workflows.Hint{Class: workflows.ClassLive, At: row.CreatedAt, Traceparent: row.Traceparent}
 	if id := row.DeliveryID(); id != "" {
 		hint.DeliveryID, hint.Deliveries = id, 1
 	}
@@ -117,13 +127,13 @@ func (d *Dispatcher) dispatch(ctx context.Context, row *store.OutboxRow) error {
 		if err := decode(row, &ref); err != nil {
 			return err
 		}
-		return d.work.SyncThread(ctx, ref, hint)
+		return d.work.SyncThread(ctx, ref, &hint)
 	case store.OutboxSyncHead:
 		var ref store.HeadRef
 		if err := decode(row, &ref); err != nil {
 			return err
 		}
-		return d.syncHead(ctx, &ref, hint)
+		return d.syncHead(ctx, &ref, &hint)
 	case store.OutboxReconcileInstallation:
 		var ref store.InstallationRef
 		if err := decode(row, &ref); err != nil {
@@ -137,7 +147,7 @@ func (d *Dispatcher) dispatch(ctx context.Context, row *store.OutboxRow) error {
 
 // syncHead hints every open thread whose head is the commit: a commit
 // status names the commit and not the pull requests it belongs to.
-func (d *Dispatcher) syncHead(ctx context.Context, ref *store.HeadRef, hint workflows.Hint) error {
+func (d *Dispatcher) syncHead(ctx context.Context, ref *store.HeadRef, hint *workflows.Hint) error {
 	numbers, err := d.outbox.OpenThreadsByHead(ctx, ref.RepoID, ref.SHA)
 	if err != nil {
 		return err
