@@ -233,6 +233,16 @@ func Dial(ctx context.Context, cfg *Config, opts DialOptions) (client.Client, er
 		co.Credentials = client.NewAPIKeyDynamicCredentials(tokenCallback(ts, logger))
 	}
 
+	// Workflows, signals and activities continue the caller's trace: the
+	// interceptor carries the span context in Temporal's headers, and
+	// replays create no spans. The tracer is the global one, so the
+	// role's tracer provider must be installed before Dial.
+	ti, err := otelcontrib.NewTracingInterceptor(otelcontrib.TracerOptions{Tracer: observability.Tracer()})
+	if err != nil {
+		return nil, fmt.Errorf("temporal: tracing interceptor: %w", err)
+	}
+	co.Interceptors = append(co.Interceptors, ti)
+
 	if opts.MeterProvider != nil {
 		co.MetricsHandler = otelcontrib.NewMetricsHandler(otelcontrib.MetricsHandlerOptions{
 			Meter: opts.MeterProvider.Meter(SDKMeterName),

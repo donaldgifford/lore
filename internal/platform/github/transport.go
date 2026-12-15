@@ -34,6 +34,7 @@ func newDefaultTransport() http.RoundTripper {
 }
 
 func buildGoGitHubClient(httpClient *http.Client, baseURL string) (*gogithub.Client, error) {
+	httpClient.Transport = traced(httpClient.Transport)
 	gh := gogithub.NewClient(httpClient)
 	if baseURL == "" || isPublicGitHub(baseURL) {
 		return gh, nil

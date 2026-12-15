@@ -288,7 +288,7 @@ traces share field names, so they land together.
       endpoint does not look like success
 - [x] Add a log handler that writes `trace_id` and `span_id` on every line
       logged inside a span
-- [ ] Instrument the API and `ingest` servers, Postgres, the GitHub clients,
+- [x] Instrument the API and `ingest` servers, Postgres, the GitHub clients,
       OpenBao and the Temporal client and worker
 - [ ] Add a nullable `traceparent` column to `outbox` so a trace spans
       `ingest` and `worker`, and carry it in `workflows.Hint`: the
@@ -296,7 +296,7 @@ traces share field names, so they land together.
       A sync that answers several hints links to the others' traces
 - [ ] BFF: continue an incoming `traceparent` or start one, and forward it
       to the API ([question 13](#13-how-far-does-tracing-reach))
-- [ ] Keep names out of spans: route templates instead of URLs on both the
+- [x] Keep names out of spans: route templates instead of URLs on both the
       server and the GitHub client, SQL without arguments, and no query
       strings or bodies. The stock HTTP instrumentation records full URLs,
       which for GitHub contain the repository

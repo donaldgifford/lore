@@ -93,7 +93,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc(BasePath+"/", func(w http.ResponseWriter, r *http.Request) {
 		WriteProblem(w, r, http.StatusNotFound, CodeNotFound, "")
 	})
-	return withRequestID(withBearer(withAccessLog(s.log, withRecover(s.log, mux))))
+	return withRequestID(withBearer(observability.ServerSpans("", withAccessLog(s.log, withRecover(s.log, mux)))))
 }
 
 // GetMeta implements getMeta.

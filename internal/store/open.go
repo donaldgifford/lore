@@ -36,6 +36,7 @@ func open(ctx context.Context, dsn string, params map[string]string) (*pgxpool.P
 	for k, v := range params {
 		cfg.ConnConfig.RuntimeParams[k] = v
 	}
+	cfg.ConnConfig.Tracer = queryTracer{}
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("connect store: %w", err)

@@ -22,6 +22,9 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/donaldgifford/lore/internal/observability"
+	"github.com/donaldgifford/lore/internal/platform/github"
 )
 
 // publicAPI and publicWeb are github.com's API and web addresses.
@@ -126,7 +129,10 @@ func NewOAuth(clientID, clientSecret, endpoint string, opts ...Option) (*OAuth, 
 	}
 	o := &OAuth{
 		clientID: clientID, clientSecret: clientSecret, web: web,
-		http: &http.Client{Timeout: oauthTimeout}, now: time.Now,
+		http: &http.Client{
+			Timeout:   oauthTimeout,
+			Transport: observability.ClientTransport(nil, "github", github.Route, false),
+		}, now: time.Now,
 	}
 	for _, opt := range opts {
 		opt(o)

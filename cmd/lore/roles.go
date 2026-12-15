@@ -93,9 +93,9 @@ func runIngest(args []string, stdout, stderr io.Writer) int {
 		d := dispatch.NewDispatcher(w,
 			&dispatch.Starter{Client: c, TaskQueue: tcfg.TaskQueue, Debounce: r.cfg.Sync.Debounce}, r.log, 0)
 		r.background("dispatcher", d.Run)
-		mux.Handle(ingest.Path, ingest.NewHandler(&ingest.Options{
+		mux.Handle(ingest.Path, observability.ServerSpans(ingest.Path, ingest.NewHandler(&ingest.Options{
 			Config: r.cfg, Secrets: secrets, Store: w, Metrics: metrics, Logger: r.log, Wake: d.Wake,
-		}))
+		})))
 		return nil
 	})
 }

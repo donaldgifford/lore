@@ -15,6 +15,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/donaldgifford/lore/internal/observability"
 )
 
 // transitTimeout bounds one call to OpenBao.
@@ -97,7 +99,22 @@ func transitClient(caFile string) (*http.Client, error) {
 		}
 		transport.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
 	}
-	return &http.Client{Transport: transport, Timeout: transitTimeout}, nil
+	return &http.Client{
+		Transport: observability.ClientTransport(transport, "openbao", transitRoute, true),
+		Timeout:   transitTimeout,
+	}, nil
+}
+
+// transitRoute is a transit request's template, "/v1/{mount}/encrypt/{key}":
+// the operation, without the mount or key names.
+func transitRoute(req *http.Request) string {
+	segs := strings.Split(strings.Trim(req.URL.Path, "/"), "/")
+	for i := range segs {
+		if i != 0 && i != 2 {
+			segs[i] = "{}"
+		}
+	}
+	return "/" + strings.Join(segs, "/")
 }
 
 func caPool(path string) (*x509.CertPool, error) {

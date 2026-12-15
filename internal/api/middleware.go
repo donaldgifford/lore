@@ -101,6 +101,7 @@ func withAccessLog(log *slog.Logger, next http.Handler) http.Handler {
 		// from that one.
 		r = r.WithContext(ctx)
 		next.ServeHTTP(sw, r)
+		observability.NameServerSpan(r, r.Pattern)
 		attrs := []any{
 			observability.FieldMethod, r.Method,
 			observability.FieldRoute, observability.LogSafe(r.Pattern),
