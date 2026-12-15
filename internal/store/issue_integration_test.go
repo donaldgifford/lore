@@ -3,7 +3,9 @@
 package store_test
 
 import (
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/donaldgifford/lore/internal/store"
 )
@@ -83,5 +85,50 @@ func TestThreadRemoved(t *testing.T) {
 	again := e.appendAll(t, event("removed:2", 13, &store.ThreadRemoved{RepoID: publicRepoID, Number: 8, Reason: "deleted"}))
 	if again[0] == store.OutcomeApplied {
 		t.Errorf("a second ThreadRemoved = %s, want it left alone", again[0])
+	}
+}
+
+// TestNoIssueInPullViews: the inbox, the thread listing and the review
+// screen read pull requests only. An issue that would match every view,
+// opened by bob and assigned to him, appears in none of them.
+func TestNoIssueInPullViews(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	opened := issue(publicRepoID, 8, 10)
+	opened.Author = &bob
+	e.appendAll(t, append(setup(), event("issue:1", 10, opened))...)
+	if _, err := e.api.Exec(ctx, `
+INSERT INTO user_repo_access (user_id, repo_id, can_pull) VALUES (12, 102, true);
+INSERT INTO user_access (user_id, refreshed_at) VALUES (12, now())`); err != nil {
+		t.Fatalf("insert access: %v", err)
+	}
+	set, err := e.reader.RepoSet(ctx, bob.ID, time.Now().Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	q := store.InboxQuery{UserID: bob.ID, Login: "Bob", DoneSince: at(-60)}
+	for _, view := range store.InboxViews() {
+		if got := e.pageThrough(t, set, view, q); len(got) != 0 {
+			t.Errorf("InboxView(%s) = %d rows, want no issue", view, len(got))
+		}
+	}
+	counts, err := e.reader.InboxCounts(ctx, set, &q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for view, n := range counts {
+		if n != 0 {
+			t.Errorf("InboxCounts()[%s] = %d, want 0", view, n)
+		}
+	}
+	if threads, err := e.reader.Threads(ctx, set, 50); err != nil || len(threads) != 0 {
+		t.Errorf("Threads() = %d, %v; want none", len(threads), err)
+	}
+	if _, err := e.reader.Thread(ctx, set, publicRepoID, 8); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("Thread(issue) = %v, want ErrNotFound", err)
+	}
+	if _, err := e.reader.PullByName(ctx, set, "acme", "widgets", 8); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("PullByName(issue) = %v, want ErrNotFound", err)
 	}
 }
