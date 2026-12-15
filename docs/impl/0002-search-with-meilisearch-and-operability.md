@@ -574,7 +574,7 @@ for it. Nothing is indexed yet.
       `worker` the second ([question 9](#9-which-keys-do-the-roles-hold))
 - [x] `internal/search`: the client, copied from docz `internal/search` with
       the source named in the package doc, over `meilisearch-go`
-- [ ] The `threads` document, one per pull request or issue: `repo_id`,
+- [x] The `threads` document, one per pull request or issue: `repo_id`,
       `number`, title, body, paths, labels, kind, state, draft, author and
       whether it is a bot, assignees, review decision, checks, and created,
       updated and closed times. Its id is `<repo_id>-<number>`
