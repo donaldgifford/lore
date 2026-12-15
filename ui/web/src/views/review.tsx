@@ -233,7 +233,14 @@ function PullHeader({ pull, reason }: { pull: Pull; reason: string }) {
         </span>
         <span>·</span>
         <Time iso={pull.last_activity_at} style="relative" />
-        <a href={pull.url} target="_blank" rel="noopener noreferrer" className="ml-auto inline-flex items-center gap-1 hover:text-foreground">
+        <Link
+          to="/t/$owner/$repo/$number"
+          params={{ owner: pull.repository.owner, repo: pull.repository.name, number: String(pull.number) }}
+          className="ml-auto hover:text-foreground"
+        >
+          Conversation
+        </Link>
+        <a href={pull.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:text-foreground">
           GitHub <IconExternalLink aria-hidden="true" className="size-3" />
           <span className="sr-only"> (opens in a new tab)</span>
         </a>
@@ -308,6 +315,23 @@ function Body({ pullRef, pull, initial }: { pullRef: PullRef; pull: Pull; initia
   const fileRefs = useRef<(HTMLElement | null)[]>([]);
 
   const viewedCount = files.filter((f) => viewed.has(f.name)).length;
+
+  // Opened from a comment on the thread page: at its file, with its line
+  // selected, once the diff is there.
+  const target = useSearch({ from: "/shell/review", select: (s) => ({ file: s.file, line: s.line, side: s.side }) });
+  const arrived = useRef(false);
+  useEffect(() => {
+    if (arrived.current || !target.file) return;
+    const i = files.findIndex((f) => f.name === target.file);
+    if (i < 0) return;
+    arrived.current = true;
+    setFileAt(i);
+    fileRefs.current[i]?.scrollIntoView?.({ block: "start" });
+    if (target.line) {
+      const side = diffSide(target.side ?? "RIGHT");
+      setSelection({ path: target.file, range: { start: target.line, end: target.line, side, endSide: side } });
+    }
+  }, [files, target.file, target.line, target.side]);
 
   const focusFile = (i: number) => {
     const next = Math.max(0, Math.min(i, files.length - 1));

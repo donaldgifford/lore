@@ -67,6 +67,44 @@ export function toPull(p: Pull): Schemas["Pull"] {
   };
 }
 
+// toThread is a fixture pull request as the thread page's header.
+export function toThread(p: Pull): Schemas["Thread"] {
+  const pull = toPull(p);
+  return {
+    repository: pull.repository,
+    number: p.number,
+    kind: "pull",
+    title: p.title,
+    body: p.body,
+    bodies_stored: true,
+    author: pull.author,
+    state: p.state,
+    draft: p.draft,
+    labels: pull.labels,
+    assignees: [],
+    comments: p.comments.length,
+    created_at: p.updatedAt,
+    last_activity_at: p.updatedAt,
+    url: pull.url,
+  };
+}
+
+// toEntries is a fixture pull request's conversation: its opening, then
+// one review holding its line comments.
+export function toEntries(p: Pull): Schemas["Entry"][] {
+  const comments = toComments(p);
+  const opened: Schemas["Entry"] = { id: "opened", kind: "event", event: "opened", at: p.updatedAt, author: { login: p.author, bot: p.bot } };
+  if (comments.length === 0) return [opened];
+  const first = comments[0]!;
+  return [opened, { id: "review-1", kind: "review", at: first.created_at, author: first.author, body: "", review_state: "commented", comments }];
+}
+
+// ThreadFixture replaces what the fake says of one thread.
+export interface ThreadFixture {
+  thread: Schemas["Thread"];
+  entries: Schemas["Entry"][];
+}
+
 function toComments(p: Pull): Schemas["ReviewComment"][] {
   const first = new Map<string, number>();
   return p.comments.map((c, i) => {
@@ -128,6 +166,9 @@ export interface FakeApiOptions {
   refuse?: Refusal | undefined;
   // header changes what a pull request's header says, by id.
   header?: Record<string, Partial<Schemas["Pull"]>>;
+  // threads are issues and pull requests the thread page reads, by id,
+  // beside the fixture pull requests.
+  threads?: Record<string, ThreadFixture>;
 }
 
 const problem = (status: number, code: string) =>
@@ -208,6 +249,37 @@ export function fakeApi(opts: FakeApiOptions = {}): FakeApi {
     return problem(404, "not_found");
   };
 
+  // thread answers getThread and listEntries. A token is where the next
+  // page starts (f) or where the previous one ends (b).
+  const thread = (url: URL): Response | undefined => {
+    const m = /^\/api\/v1\/repos\/([^/]+)\/([^/]+)\/threads\/(\d+)(\/entries)?$/.exec(url.pathname);
+    if (!m) return undefined;
+    const id = `${m[1]}/${m[2]}/${m[3]}`.toLowerCase();
+    const fixture =
+      Object.entries(opts.threads ?? {}).find(([k]) => k.toLowerCase() === id)?.[1] ??
+      ((p) => (p ? { thread: toThread(p), entries: toEntries(p) } : undefined))((opts.pulls ?? PULLS).find((p) => p.id.toLowerCase() === id));
+    if (!fixture) return problem(404, "not_found");
+    if (!m[4]) return Response.json(fixture.thread);
+    const all = fixture.entries;
+    const limit = Number(url.searchParams.get("limit") ?? 50);
+    const token = url.searchParams.get("page_token");
+    let start = 0;
+    let end: number;
+    if (token?.startsWith("b")) {
+      end = Number(token.slice(1));
+      start = Math.max(0, end - limit);
+    } else {
+      if (token) start = Number(token.slice(1));
+      else if (url.searchParams.get("at")) start = Math.max(0, all.findIndex((e) => e.id === url.searchParams.get("at")));
+      end = Math.min(all.length, start + limit);
+    }
+    return Response.json({
+      items: all.slice(start, end),
+      ...(end < all.length ? { next_page_token: `f${end}` } : {}),
+      ...(start > 0 ? { previous_page_token: `b${start}` } : {}),
+    });
+  };
+
   const handle = async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
     requests.push(`${url.pathname}${url.search}`);
@@ -245,7 +317,7 @@ export function fakeApi(opts: FakeApiOptions = {}): FakeApi {
       }
       return Response.json({ items: [...items.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, item]) => item) });
     }
-    return review(url, request.method, body) ?? problem(404, "not_found");
+    return review(url, request.method, body) ?? thread(url) ?? problem(404, "not_found");
   };
   return { requests, writes, drafts, viewed, reviews, fetch: handle };
 }

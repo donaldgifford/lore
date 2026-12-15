@@ -525,14 +525,14 @@ read only, and replying stays on GitHub.
       thread itself, and the rest only where it is known
 - [x] A thread outside the person's repositories answers exactly as one that
       does not exist. Add both operations to the visibility harness
-- [ ] UI: the page, with bodies through the existing markdown component,
+- [x] UI: the page, with bodies through the existing markdown component,
       `#comment-…` links, a link to GitHub, and "Review" on an open pull
       request
-- [ ] The review screen links to the conversation, and an entry on a line
+- [x] The review screen links to the conversation, and an entry on a line
       links back to that line
-- [ ] With `sync.comment_bodies = false`, say that bodies are not stored and
+- [x] With `sync.comment_bodies = false`, say that bodies are not stored and
       link to GitHub
-- [ ] Tests: the order of mixed entries, paging from the middle, a deleted
+- [x] Tests: the order of mixed entries, paging from the middle, a deleted
       comment, an issue, and the page's states
 
 <!--docz:tasks:end-->

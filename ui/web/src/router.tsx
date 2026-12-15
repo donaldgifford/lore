@@ -26,6 +26,14 @@ const reviewRoute = createRoute({
   component: lazyRouteComponent(() => import("./views/review"), "ReviewView"),
 });
 
+// One issue or pull request and its conversation, which search results
+// and the review screen link to.
+const threadRoute = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "/t/$owner/$repo/$number",
+  component: lazyRouteComponent(() => import("./views/thread"), "ThreadView"),
+});
+
 // Outside the shell: the shell asks who is signed in, and this page is
 // for when nobody is.
 const signedOutRoute = createRoute({
@@ -40,7 +48,7 @@ const signedOutRoute = createRoute({
 // Any other path is not found, inside the frame.
 const notFoundRoute = createRoute({ getParentRoute: () => shellRoute, path: "$", component: NotFound });
 
-export const routeTree = rootRoute.addChildren([signedOutRoute, shellRoute.addChildren([inboxRoute, reviewRoute, notFoundRoute])]);
+export const routeTree = rootRoute.addChildren([signedOutRoute, shellRoute.addChildren([inboxRoute, reviewRoute, threadRoute, notFoundRoute])]);
 
 export const router = createRouter({ routeTree, defaultErrorComponent: RouteError, defaultNotFoundComponent: NotFound });
 
