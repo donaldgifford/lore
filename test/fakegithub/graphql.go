@@ -166,10 +166,14 @@ func (s *Server) graphql(w http.ResponseWriter, r *http.Request) {
 		s.pullsLocked(w, tok, &vars)
 	case OpUpdatedThreads:
 		s.updatedThreadsLocked(w, tok, &vars)
+	case OpIssue:
+		s.issueLocked(w, tok, &vars)
+	case OpIssues:
+		s.issuesLocked(w, tok, &vars)
 	default:
 		writeJSON(w, http.StatusBadRequest, message(fmt.Sprintf(
-			"fakegithub: unknown GraphQL operation %q: the fake answers the named queries %s, %s, %s and %s",
-			name, OpThread, OpThreadFiles, OpPulls, OpUpdatedThreads)))
+			"fakegithub: unknown GraphQL operation %q: the fake answers the named queries %s, %s, %s, %s, %s and %s",
+			name, OpThread, OpThreadFiles, OpPulls, OpUpdatedThreads, OpIssue, OpIssues)))
 	}
 }
 

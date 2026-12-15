@@ -75,6 +75,41 @@ fragment pull on PullRequest {
   repository { databaseId name owner { login } }
 }`
 
+// issueFields is everything a sync needs of one issue: its own fields,
+// why it was closed, its labels and assignees, and how many comments it
+// has. It shares the actor fragment with pullFields.
+const issueFields = `
+fragment issue on Issue {
+  id
+  number
+  title
+  body
+  state
+  stateReason
+  locked
+  createdAt
+  updatedAt
+  closedAt
+  author { ...actor }
+  labels(first: 100) { nodes { name color description } }
+  assignees(first: 100) { nodes { databaseId login name avatarUrl } }
+  comments { totalCount }
+  repository { databaseId name owner { login } }
+}`
+
+// actorFragment is the actor fragment alone, for queries without a pull
+// request.
+const actorFragment = `
+fragment actor on Actor {
+  __typename
+  login
+  avatarUrl
+  ... on User { databaseId name }
+  ... on Bot { databaseId }
+  ... on Organization { databaseId }
+  ... on Mannequin { databaseId }
+}`
+
 // filesPage is how many changed files the pull request query carries. A
 // pull request with more has the rest read with ThreadFiles.
 const filesPage = "100"
@@ -84,6 +119,11 @@ const (
   repository(owner: $owner, name: $name) { pullRequest(number: $number) { ...pull } }
   rateLimit { cost remaining resetAt }
 }` + pullFields
+
+	issueQuery = `query Issue($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { issue(number: $number) { ...issue } }
+  rateLimit { cost remaining resetAt }
+}` + issueFields + actorFragment
 
 	threadFilesQuery = `query ThreadFiles($owner: String!, $name: String!, $number: Int!, $after: String!) {
   repository(owner: $owner, name: $name) {
@@ -441,6 +481,104 @@ func (c *Client) Thread(ctx context.Context, owner, name string, number int) (*S
 	snap, err := out.Repository.PullRequest.snapshot()
 	if err != nil {
 		return nil, out.RateLimit, err
+	}
+	return &snap, out.RateLimit, nil
+}
+
+// issueNode is an issue as issueFields reads it.
+type issueNode struct {
+	ID          string     `json:"id"`
+	Number      int        `json:"number"`
+	Title       string     `json:"title"`
+	Body        string     `json:"body"`
+	State       string     `json:"state"`
+	StateReason *string    `json:"stateReason"`
+	Locked      bool       `json:"locked"`
+	CreatedAt   time.Time  `json:"createdAt"`
+	UpdatedAt   time.Time  `json:"updatedAt"`
+	ClosedAt    *time.Time `json:"closedAt"`
+	Author      *actorNode `json:"author"`
+	Labels      struct {
+		Nodes []struct {
+			Name        string  `json:"name"`
+			Color       string  `json:"color"`
+			Description *string `json:"description"`
+		} `json:"nodes"`
+	} `json:"labels"`
+	Assignees struct {
+		Nodes []struct {
+			DatabaseID int64  `json:"databaseId"`
+			Login      string `json:"login"`
+			Name       string `json:"name"`
+			AvatarURL  string `json:"avatarUrl"`
+		} `json:"nodes"`
+	} `json:"assignees"`
+	Comments struct {
+		TotalCount int `json:"totalCount"`
+	} `json:"comments"`
+	Repository repoNode `json:"repository"`
+}
+
+// snapshot turns an issue node into the store's mutation. An issue's
+// comment count is its conversation; it has no reviews and no files.
+func (n *issueNode) snapshot() Snapshot {
+	repo := n.Repository.ref()
+	t := &store.ThreadSynced{
+		Thread: store.Thread{
+			RepoID:     repo.ID,
+			Number:     n.Number,
+			ThreadKind: store.ThreadIssue,
+			NodeID:     n.ID,
+			Title:      n.Title,
+			Body:       n.Body,
+			State:      strings.ToLower(n.State),
+			Author:     n.Author.user(),
+			Locked:     n.Locked,
+			CreatedAt:  n.CreatedAt,
+			UpdatedAt:  n.UpdatedAt,
+			ClosedAt:   n.ClosedAt,
+		},
+		CommentsCount: n.Comments.TotalCount,
+		Labels:        make([]store.Label, 0, len(n.Labels.Nodes)),
+		Assignees:     make([]store.User, 0, len(n.Assignees.Nodes)),
+	}
+	if n.StateReason != nil {
+		t.StateReason = strings.ToLower(*n.StateReason)
+	}
+	for _, l := range n.Labels.Nodes {
+		wl := wire.Label{Name: l.Name, Color: l.Color, Description: l.Description}
+		t.Labels = append(t.Labels, wl.Store())
+	}
+	for _, a := range n.Assignees.Nodes {
+		t.Assignees = append(t.Assignees, store.User{ID: a.DatabaseID, Login: a.Login, Name: a.Name, AvatarURL: a.AvatarURL})
+	}
+	return Snapshot{Repo: repo, Thread: t, Comments: n.Comments.TotalCount}
+}
+
+// Issue reads one issue. It returns a nil snapshot, and no error, for an
+// issue that does not exist, was deleted or was transferred away; a
+// repository that is gone or hidden from the installation is
+// github.ErrNotFound.
+func (c *Client) Issue(ctx context.Context, owner, name string, number int) (*Snapshot, Cost, error) {
+	var out struct {
+		Repository *struct {
+			Issue *issueNode `json:"issue"`
+		} `json:"repository"`
+		RateLimit Cost `json:"rateLimit"`
+	}
+	err := c.gh.GraphQL(ctx, issueQuery, vars(owner, name, number), &out)
+	c.spent(out.RateLimit)
+	if err != nil {
+		return nil, out.RateLimit, fmt.Errorf("read issue %s/%s#%d: %w", owner, name, number, err)
+	}
+	if out.Repository == nil || out.Repository.Issue == nil {
+		return nil, out.RateLimit, nil
+	}
+	// A transferred issue answers from its new repository: here it is
+	// gone.
+	snap := out.Repository.Issue.snapshot()
+	if snap.Repo.Owner != "" && (!strings.EqualFold(snap.Repo.Owner, owner) || !strings.EqualFold(snap.Repo.Name, name)) {
+		return nil, out.RateLimit, nil
 	}
 	return &snap, out.RateLimit, nil
 }

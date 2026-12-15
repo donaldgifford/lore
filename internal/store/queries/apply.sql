@@ -121,11 +121,11 @@ SELECT comments_count FROM threads WHERE repo_id = @repo_id AND number = @number
 
 -- name: UpsertThread :exec
 INSERT INTO threads (
-    repo_id, number, kind, node_id, title, body, state, author_id,
+    repo_id, number, kind, node_id, title, body, state, state_reason, author_id,
     author_login, locked, comments_count, created_at, updated_at, closed_at,
     observed_at
 ) VALUES (
-    @repo_id, @number, @kind, @node_id, @title, @body, @state, @author_id,
+    @repo_id, @number, @kind, @node_id, @title, @body, @state, @state_reason, @author_id,
     @author_login, @locked, @comments_count, @created_at, @updated_at, @closed_at,
     @observed_at
 )
@@ -134,6 +134,7 @@ ON CONFLICT (repo_id, number) DO UPDATE SET
     title          = excluded.title,
     body           = excluded.body,
     state          = excluded.state,
+    state_reason   = excluded.state_reason,
     author_id      = excluded.author_id,
     author_login   = excluded.author_login,
     locked         = excluded.locked,

@@ -270,3 +270,39 @@ func TestListings(t *testing.T) {
 		t.Errorf("requests that write = %+v, want none", got)
 	}
 }
+
+func TestIssue(t *testing.T) {
+	closed := at(2)
+	c, fake := newClient(t)
+	fake.SetIssues(fakegithub.Issue{
+		RepoID: 10, Number: 8, Title: "It breaks", Body: "steps", State: fakegithub.StateClosed,
+		StateReason: fakegithub.ReasonNotPlanned, Author: alice, CreatedAt: t0, UpdatedAt: at(2), ClosedAt: &closed,
+		Labels:    []fakegithub.Label{{Name: "bug", Color: "ff0000"}},
+		Assignees: []fakegithub.User{bob},
+		Comments:  []fakegithub.Comment{{ID: 5, Author: bob, Body: "seen", CreatedAt: at(1), UpdatedAt: at(1)}},
+	})
+
+	snap, cost, err := c.Issue(t.Context(), "acme", "api", 8)
+	if err != nil || snap == nil {
+		t.Fatalf("Issue() = %v, %v, want a snapshot", snap, err)
+	}
+	th := snap.Thread
+	if !th.IsIssue() || th.Number != 8 || th.Title != "It breaks" || th.State != store.StateClosed || th.StateReason != "not_planned" {
+		t.Errorf("Issue() = %+v, want closed issue 8, not planned", th.Thread)
+	}
+	if th.Author == nil || th.Author.Login != alice.Login || th.ClosedAt == nil || !th.ClosedAt.Equal(closed) {
+		t.Errorf("Issue() author %+v, closed %v; want alice at %v", th.Author, th.ClosedAt, closed)
+	}
+	if len(th.Labels) != 1 || len(th.Assignees) != 1 || th.CommentsCount != 1 || snap.Comments != 1 {
+		t.Errorf("Issue() labels %d, assignees %d, comments %d/%d; want 1 each", len(th.Labels), len(th.Assignees), th.CommentsCount, snap.Comments)
+	}
+	if len(th.Files) != 0 || len(th.ReviewRequests) != 0 || snap.ReviewCount != 0 {
+		t.Errorf("Issue() has a pull request's files %v or review requests %v", th.Files, th.ReviewRequests)
+	}
+	if cost.Cost < 1 || fake.GraphQLCalls(fakegithub.OpIssue) != 1 {
+		t.Errorf("Issue() cost %+v in %d queries, want one charged query", cost, fake.GraphQLCalls(fakegithub.OpIssue))
+	}
+	if snap, _, err := c.Issue(t.Context(), "acme", "api", 99); snap != nil || err != nil {
+		t.Errorf("Issue(no such issue) = %v, %v, want nil, nil", snap, err)
+	}
+}

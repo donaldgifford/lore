@@ -213,17 +213,21 @@ type Thread struct {
 	// request's payload stays as it was.
 	ThreadKind ThreadKind `json:"kind,omitempty"`
 
-	NodeID  string `json:"node_id,omitempty"`
-	Title   string `json:"title"`
-	Body    string `json:"body"`
-	State   string `json:"state"`
-	Author  *User  `json:"author,omitempty"`
-	Locked  bool   `json:"locked,omitempty"`
-	Draft   bool   `json:"draft"`
-	BaseRef string `json:"base_ref"`
-	BaseSHA string `json:"base_sha"`
-	HeadRef string `json:"head_ref"`
-	HeadSHA string `json:"head_sha"`
+	NodeID string `json:"node_id,omitempty"`
+	Title  string `json:"title"`
+	Body   string `json:"body"`
+	State  string `json:"state"`
+	// StateReason is why an issue is in its state, lowercased from
+	// GitHub (completed, not_planned, duplicate, reopened). A pull
+	// request has none.
+	StateReason string `json:"state_reason,omitempty"`
+	Author      *User  `json:"author,omitempty"`
+	Locked      bool   `json:"locked,omitempty"`
+	Draft       bool   `json:"draft"`
+	BaseRef     string `json:"base_ref"`
+	BaseSHA     string `json:"base_sha"`
+	HeadRef     string `json:"head_ref"`
+	HeadSHA     string `json:"head_sha"`
 
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`

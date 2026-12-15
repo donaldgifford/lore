@@ -242,6 +242,7 @@ func (a *applier) upsertThread(ctx context.Context, t *Thread, comments int32) e
 		Title:         t.Title,
 		Body:          t.Body,
 		State:         t.State,
+		StateReason:   t.StateReason,
 		Locked:        t.Locked,
 		CommentsCount: comments,
 		CreatedAt:     t.CreatedAt,

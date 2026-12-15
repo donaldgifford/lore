@@ -262,6 +262,7 @@ type Thread struct {
 	UpdatedAt     time.Time
 	ClosedAt      *time.Time
 	ObservedAt    time.Time
+	StateReason   string
 }
 
 type ThreadLabel struct {

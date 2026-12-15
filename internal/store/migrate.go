@@ -20,7 +20,7 @@ import (
 
 // SchemaVersion is the schema this build of lore needs: the number of the
 // newest migration in migrations/.
-const SchemaVersion = 5
+const SchemaVersion = 6
 
 // VersionTable is goose's version table, named for lore so it cannot
 // collide with another tool's in the same database.

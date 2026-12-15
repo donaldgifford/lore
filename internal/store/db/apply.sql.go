@@ -1038,19 +1038,20 @@ func (q *Queries) UpsertTeam(ctx context.Context, arg UpsertTeamParams) error {
 
 const upsertThread = `-- name: UpsertThread :exec
 INSERT INTO threads (
-    repo_id, number, kind, node_id, title, body, state, author_id,
+    repo_id, number, kind, node_id, title, body, state, state_reason, author_id,
     author_login, locked, comments_count, created_at, updated_at, closed_at,
     observed_at
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8,
-    $9, $10, $11, $12, $13, $14,
-    $15
+    $1, $2, $3, $4, $5, $6, $7, $8, $9,
+    $10, $11, $12, $13, $14, $15,
+    $16
 )
 ON CONFLICT (repo_id, number) DO UPDATE SET
     node_id        = excluded.node_id,
     title          = excluded.title,
     body           = excluded.body,
     state          = excluded.state,
+    state_reason   = excluded.state_reason,
     author_id      = excluded.author_id,
     author_login   = excluded.author_login,
     locked         = excluded.locked,
@@ -1069,6 +1070,7 @@ type UpsertThreadParams struct {
 	Title         string
 	Body          string
 	State         string
+	StateReason   string
 	AuthorID      *int64
 	AuthorLogin   string
 	Locked        bool
@@ -1088,6 +1090,7 @@ func (q *Queries) UpsertThread(ctx context.Context, arg UpsertThreadParams) erro
 		arg.Title,
 		arg.Body,
 		arg.State,
+		arg.StateReason,
 		arg.AuthorID,
 		arg.AuthorLogin,
 		arg.Locked,

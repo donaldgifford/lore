@@ -250,6 +250,7 @@ type Server struct {
 	repos         []Repo
 	teams         []Team
 	pulls         map[pullKey]*PR
+	issues        map[pullKey]*Issue
 	rates         map[string]Rate
 	installRates  map[int64]map[string]Rate
 	tokenTTL      time.Duration
@@ -295,6 +296,7 @@ func NewFake() (*Server, error) {
 		granted:       GrantedPermissions(),
 		installations: []Installation{{ID: 1, Account: "acme", AccountID: 1}},
 		pulls:         make(map[pullKey]*PR),
+		issues:        make(map[pullKey]*Issue),
 		rates: map[string]Rate{
 			resourceCore:    {Limit: defaultLimit, Remaining: defaultLimit, Reset: reset},
 			resourceGraphQL: {Limit: defaultLimit, Remaining: defaultLimit, Reset: reset},

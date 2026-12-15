@@ -447,7 +447,7 @@ has a `kind`. INV-0001 counted 348 issues, beside 3,552 pull requests.
 
 - [x] Let `ThreadSynced` carry a thread's kind. Recorded events without one
       are pull requests, so the log replays as before
-- [ ] A GraphQL issue query in `internal/github/read`: title, body, state
+- [x] A GraphQL issue query in `internal/github/read`: title, body, state
       and the reason it was closed, author, labels, assignees and timestamps
 - [ ] `SyncThread` reads the issue or the pull request by the thread's kind.
       The two share one numbering, so the workflow id does not change
