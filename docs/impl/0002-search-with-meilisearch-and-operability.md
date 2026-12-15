@@ -410,7 +410,7 @@ ship on its own.
 - [x] Chart: `networkPolicy.ui.ingressFrom` and
       `networkPolicy.ingest.ingressFrom`, each defaulting to the shared
       `networkPolicy.ingressFrom`
-- [ ] Tests: a fake OpenBao covering login, renewal, an expired token, a 403
+- [x] Tests: a fake OpenBao covering login, renewal, an expired token, a 403
       followed by success, and two 403s; helm-unittest for the volume, the
       ServiceAccounts and both lists
 - [ ] Runbook: the OpenBao policy and role the login needs, and how to move

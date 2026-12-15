@@ -80,6 +80,14 @@ func TestNewLocalKey(t *testing.T) {
 // sealed through it opens only with the same associated data.
 func fakeTransit(t *testing.T, wantToken string) *httptest.Server {
 	t.Helper()
+	srv := httptest.NewServer(transitMux(t, func(token string) bool { return token == wantToken }))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// transitMux serves the transit operations to the tokens allow takes.
+func transitMux(t *testing.T, allow func(token string) bool) *http.ServeMux {
+	t.Helper()
 	l, err := NewLocal(testKey())
 	if err != nil {
 		t.Fatal(err)
@@ -87,7 +95,7 @@ func fakeTransit(t *testing.T, wantToken string) *httptest.Server {
 	mux := http.NewServeMux()
 	handle := func(op string, fn func(in *transitRequest) (map[string]string, bool)) {
 		mux.HandleFunc("POST /v1/transit/"+op+"/lore-tokens", func(w http.ResponseWriter, r *http.Request) {
-			if r.Header.Get(tokenHeader) != wantToken {
+			if !allow(r.Header.Get(tokenHeader)) {
 				w.WriteHeader(http.StatusForbidden)
 				_ = json.NewEncoder(w).Encode(map[string]any{"errors": []string{"permission denied"}})
 				return
@@ -128,9 +136,7 @@ func fakeTransit(t *testing.T, wantToken string) *httptest.Server {
 		}
 		return map[string]string{"plaintext": b64.EncodeToString(plain)}, true
 	})
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
-	return srv
+	return mux
 }
 
 func TestTransit(t *testing.T) {
