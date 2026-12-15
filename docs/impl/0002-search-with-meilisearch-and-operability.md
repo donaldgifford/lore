@@ -757,19 +757,19 @@ One operation that turns what a person types into hits they may see.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] The query parser in `internal/service`: quoted phrases, `-` to negate,
+- [x] The query parser in `internal/service`: quoted phrases, `-` to negate,
       and the prefixes `org:`, `repo:`, `author:`, `commenter:`,
       `assignee:`, `label:`, `path:`, `is:` (`pr`, `issue`, `open`,
       `closed`, `merged`, `draft`, `bot`), `review:`, `checks:`, `before:`
       and `after:`, with `@me` for a login
-- [ ] Repeated `org:`, `repo:` and `author:` widen a search, and repeated
+- [x] Repeated `org:`, `repo:` and `author:` widen a search, and repeated
       `label:` and `path:` narrow it. `author:` is the thread's author and
       `commenter:` the entry's, so `commenter:` gives results only under
       Comments. Document this in the API and on the page
-- [ ] An unknown prefix is text, so that a pasted error message still
+- [x] An unknown prefix is text, so that a pasted error message still
       searches. A known prefix with a bad value is a 400 that says what was
       expected
-- [ ] `acme/api#418`, `#418` and a GitHub URL of an issue or a pull request
+- [x] `acme/api#418`, `#418` and a GitHub URL of an issue or a pull request
       are looked up in Postgres and come first
 - [ ] `search` in `api/openapi.yaml`: `q`, `in` (`threads` or `comments`),
       `sort` (relevance, updated or created) and `page_token`. It returns
