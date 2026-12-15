@@ -223,7 +223,7 @@ new INV document.
       live (questions [2](#2-one-index-or-two),
       [5](#5-what-writes-to-the-index) and
       [6](#6-how-does-a-rebuilt-index-go-live))
-- [ ] Amend DESIGN-0001 § Threads and search (the fields an entry copies from
+- [x] Amend DESIGN-0001 § Threads and search (the fields an entry copies from
       its thread, and the two result lists), the `search` row of the
       operation table, and the statement that Meilisearch is always external
 - [ ] Spike: filter size (DESIGN-0001 OQ4). Time a search with `repo_id IN

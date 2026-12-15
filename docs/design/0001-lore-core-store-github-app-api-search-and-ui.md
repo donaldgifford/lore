@@ -642,37 +642,51 @@ then comments, reviews and review comments in time order, with state
 changes (labelled, review requested, merged) as compact rows between them.
 A pull request's page links to its review screen.
 
-**Search** uses Meilisearch with two indexes.
+**Search** uses Meilisearch with two indexes
+([ADR-0009](../adr/0009-meilisearch-as-a-derived-index-of-threads-and-entries.md)).
 
 | Index | One document per | Searchable | Filterable | Sortable |
 | ----- | ---------------- | ---------- | ---------- | -------- |
-| `threads` | Pull request or issue | `title`, `body`, `paths`, `labels` | `repo_id`, `owner`, `repo`, `kind`, `state`, `is_draft`, `author`, `labels`, `assignees`, `review_decision`, `checks`, `jira_keys` | `created_at`, `updated_at`, `closed_at` |
-| `entries` | Comment, review or review comment | `body` | `repo_id`, `thread_id`, `kind`, `author` | `created_at` |
+| `threads` | Pull request or issue, id `<repo_id>-<number>` | `title`, `labels`, `paths`, `body` | `repo_id`, `kind`, `state`, `is_draft`, `author`, `author_is_bot`, `labels`, `assignees`, `review_decision`, `checks`, `dirs`, `jira_keys` | `created_at`, `updated_at`, `closed_at` |
+| `entries` | Comment, review or review comment with a body, id `<kind>-<id>` | `body` | `repo_id`, `entry_kind`, `commenter`, and the copied thread fields | `created_at` |
 
-- `paths` is the list of files a pull request changes, which is what makes
-  "every pull request that touched `charts/**`" a search.
+- Each entry carries a copy of its thread's title, kind, state, labels,
+  author, assignees, paths, review decision and checks. The copy is what
+  lets `is:open label:bug timeout` find a comment, and it is why a change
+  to a thread rewrites all its entries.
+- Neither index holds a repository or owner name. `repo:` and `org:`
+  become repository ids before the query is sent, so a rename needs no
+  reindex.
+- `paths` is the list of files a pull request changes, and `dirs` the
+  directories above each, which make `path:charts/lore` an exact filter.
 - `jira_keys` is filled by DESIGN-0002 and empty until then.
+- Every document carries a digest of its own content, which the nightly
+  check compares with Postgres.
 - The query box accepts prefixes that map to filters: `org:`, `repo:`,
-  `author:`, `label:`, `path:`, `is:pr`, `is:issue`, `is:open`,
-  `is:merged`, `is:closed`, `is:draft`, `review:approved`,
-  `checks:failing`, `before:` and `after:`. A leading `-` negates a prefix
-  (`-label:wip`). Unprefixed words are the text query. The parser lives in the service layer so the UI, the API and MCP
-  share it.
+  `author:`, `commenter:`, `assignee:`, `label:`, `path:`, `is:pr`,
+  `is:issue`, `is:open`, `is:merged`, `is:closed`, `is:draft`, `is:bot`,
+  `review:approved`, `checks:failing`, `before:` and `after:`. A leading
+  `-` negates a prefix (`-label:wip`). Unprefixed words are the text
+  query. The parser lives in the service layer so the UI, the API and MCP
+  share it, and `search` returns how it read the query.
 - A search runs against `threads` and `entries` in one multi-search
-  request. Entry hits are grouped under their thread.
+  request. They are two result lists, shown as two tabs, "Issues and pull
+  requests" and "Comments", each with its own total, facets and pages.
 - Ranking puts `sort` first when a sort is requested, as docz-api
   DESIGN-0005 does, so a requested order is a total order.
 
 **The search key stays in the API.** Browsers and agents never talk to
 Meilisearch. The API holds the key and adds the visibility filter, which is
 the docz-api decision and the reason this endpoint is safe to put behind
-MCP later.
+MCP later. Every hit is read again from Postgres with the person's
+`RepoSet` before it is returned.
 
 **Index sync.** An `IndexBatch` workflow drains `outbox` rows of kind
-`index`, builds documents from Postgres (never from the event payload) and
-writes them in batches. Deletes and scope changes produce delete rows. A
-`ReindexAll` workflow rebuilds both indexes from Postgres into new index
-names and swaps them, for settings changes and for recovery.
+`index`, keyed by thread, builds every document of the thread from Postgres
+(never from the event payload) and writes them in batches. A `ReindexAll`
+workflow rebuilds both indexes from Postgres into a new pair, and a row in
+the `search_index` table makes it live, in the same transaction that queues
+the threads changed during the build.
 
 ### Diffs
 
@@ -843,7 +857,7 @@ Operations are grouped by tag. The names below are operation ids.
 | `meta` | `getMe`, `listOwners`, `listRepos`, `getConfig` |
 | `inbox` | `getInbox` (counts per view), `listView`, `listViewRepositories` (what a view can be narrowed to) |
 | `threads` | `listThreads`, `getThread`, `listEntries` |
-| `search` | `search`, `parseQuery` |
+| `search` | `search` (it also returns how it read the query) |
 | `review` | `getPull`, `getDiff`, `listReviewComments`, `getDraft`, `saveDraft`, `submitReview`, `setViewed` |
 | `actions` | `comment`, `setState`, `setLabels`, `requestReviewers`, `previewSweep`, `createSweep`, `getSweep`, `cancelSweep` |
 | `admin` | `listInstallations`, `getSyncStatus`, `resync`, `reindex` |
@@ -985,8 +999,9 @@ Everything here is new.
   `visibility` and `admins` blocks, rendered from chart values into a
   ConfigMap as boop renders `boopd.hcl`. Secrets come from mounted files.
 - **Chart:** `charts/lore`, with the three roles as separate Deployments,
-  the UI, and the Temporal block from boop. Postgres, Meilisearch, Temporal
-  and OpenBao are external.
+  the UI, and the Temporal block from boop. Postgres, Temporal and OpenBao
+  are external. Meilisearch is `disabled`, `bundled` or `external`
+  (IMPL-0002 question 7): the index holds nothing that cannot be rebuilt.
 - **Images:** `ghcr.io/donaldgifford/lore` and
   `ghcr.io/donaldgifford/lore-ui`.
 <!--docz:api-changes:end-->
@@ -1131,11 +1146,11 @@ Recorded:
    Temporal runs sync, backfill and repair.
 8. [ADR-0008](../adr/0008-diffs-fetched-on-demand-and-never-stored.md):
    diffs are fetched on demand and not stored.
+9. [ADR-0009](../adr/0009-meilisearch-as-a-derived-index-of-threads-and-entries.md):
+   Meilisearch is a derived index of threads and entries.
 
 Still to record, when the work that depends on them starts:
 
-- Meilisearch is derived from Postgres, and the search filter enforces
-  visibility.
 - Sweeps require an explicit confirmed list pinned to head commits.
 - One deployment per trust environment.
 
