@@ -114,9 +114,14 @@ reads it from the runner's `NPM_TOKEN` secret (`renovate.json5`).
 
 ## Rules the linter holds
 
-- **Text, never markup.** Titles, bodies and comments come from
-  repositories. ESLint bans every HTML sink and every Markdown or HTML
-  renderer under `web/`.
+- **Text, or markup through `Markdown` only.** Titles, bodies and
+  comments come from repositories. ESLint bans every HTML sink under
+  `web/`, and every Markdown or HTML renderer except in
+  `web/src/components/markdown.tsx`. That component renders a
+  description or a review comment as GitHub's markdown, cut down to
+  rehype-sanitize's default allow list, and shows an image as a link
+  without loading it. Its tests feed it script, style, handlers and
+  `javascript:` links.
 - **The design system's primitives only.** No radix, and no zod in the
   SPA bundle.
 

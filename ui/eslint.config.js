@@ -17,7 +17,8 @@ export const htmlSinks = [
 ];
 
 // markdownRenderers turn text into markup. Titles, bodies and comments
-// come from outside lore, so none of these may be imported.
+// come from outside lore, so none of these may be imported, except by
+// the Markdown component (markdownComponent below).
 export const markdownRenderers = [
   "react-markdown",
   "marked",
@@ -36,7 +37,18 @@ export const markdownRenderers = [
   "@mdx-js/*",
   "html-react-parser",
 ];
-const markdownMessage = "Render text, never markup: no Markdown or HTML renderer for text lore did not write.";
+const markdownMessage = "Render text, never markup: only components/markdown.tsx, which sanitises, may import a Markdown or HTML renderer.";
+
+// markdownComponent is the one file that may import a renderer.
+export const markdownComponent = "web/src/components/markdown.tsx";
+
+const restrictedPaths = [
+  { name: "radix-ui", message: "Use @donaldgifford/design-system's components (Base UI), not radix." },
+  { name: "zod", message: "zod is kept out of the SPA bundle." },
+  { name: "@donaldgifford/design-system/lib/problem", message: "Imports zod; use lib/errors (ApiError, parseProblem)." },
+  { name: "@donaldgifford/design-system/lib/list-search", message: "Imports zod; use lib/list-params." },
+];
+const radixPattern = { group: ["@radix-ui/*"], message: "Use @donaldgifford/design-system's components (Base UI), not radix." };
 
 export default tseslint.config(
   { ignores: ["dist/**", "node_modules/**", "**/*.gen.ts"] },
@@ -60,21 +72,16 @@ export default tseslint.config(
       // portals. zod stays out of the bundle: the package's problem and
       // list-search modules pull it in, and lib/errors and lib/list-params
       // do the same jobs without it.
-      "no-restricted-imports": [
-        "error",
-        {
-          paths: [
-            { name: "radix-ui", message: "Use @donaldgifford/design-system's components (Base UI), not radix." },
-            { name: "zod", message: "zod is kept out of the SPA bundle." },
-            { name: "@donaldgifford/design-system/lib/problem", message: "Imports zod; use lib/errors (ApiError, parseProblem)." },
-            { name: "@donaldgifford/design-system/lib/list-search", message: "Imports zod; use lib/list-params." },
-          ],
-          patterns: [
-            { group: ["@radix-ui/*"], message: "Use @donaldgifford/design-system's components (Base UI), not radix." },
-            { group: markdownRenderers, message: markdownMessage },
-          ],
-        },
-      ],
+      "no-restricted-imports": ["error", { paths: restrictedPaths, patterns: [radixPattern, { group: markdownRenderers, message: markdownMessage }] }],
+    },
+  },
+  {
+    // The one exception to "no Markdown renderer": the Markdown component,
+    // which sanitises what it renders. Every other file under web/ keeps
+    // the ban, and this file keeps the ban on HTML sinks.
+    files: [markdownComponent],
+    rules: {
+      "no-restricted-imports": ["error", { paths: restrictedPaths, patterns: [radixPattern] }],
     },
   },
   {

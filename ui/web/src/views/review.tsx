@@ -36,6 +36,7 @@ import {
 } from "../api/review";
 import { ChecksBadge, Delta, ReviewBadge, StateBadge } from "../components/badges";
 import { type DiffLineAnnotation, DiffScroller, type DiffStyle, DiffWorkers, type FileDiffMetadata, filesOf, PatchFile, type SelectedLineRange } from "../components/diff";
+import { Markdown } from "../components/markdown";
 import { useKeys } from "../lib/keys";
 import { type SaveState, typingDelayMs, useDraftEditor } from "../review/draft";
 import { useQueue } from "../review/queue";
@@ -247,8 +248,8 @@ function PullHeader({ pull, reason }: { pull: Pull; reason: string }) {
         ))}
         {reason ? <span className="ml-2 text-xs text-muted-foreground">{reason}</span> : null}
       </div>
-      {/* The description is text from GitHub: rendered as text, never markup. */}
-      {pull.body ? <p className="max-w-3xl whitespace-pre-wrap text-sm text-muted-foreground">{pull.body}</p> : null}
+      {/* The description is someone else's text from GitHub: Markdown sanitises it. */}
+      {pull.body ? <Markdown className="max-w-3xl text-muted-foreground">{pull.body}</Markdown> : null}
     </header>
   );
 }
@@ -772,7 +773,7 @@ function Comment({ comment }: { comment: ReviewComment }) {
         {comment.author.bot ? <Badge variant="outline">bot</Badge> : null}
         <Time iso={comment.created_at} style="relative" />
       </div>
-      <p className="whitespace-pre-wrap">{comment.body}</p>
+      <Markdown>{comment.body}</Markdown>
     </div>
   );
 }
