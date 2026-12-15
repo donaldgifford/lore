@@ -1,0 +1,127 @@
+package search
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/meilisearch/meilisearch-go"
+)
+
+// taskPollInterval is how often a write polls Meilisearch's task status.
+const taskPollInterval = 50 * time.Millisecond
+
+// Client is lore's Meilisearch client. One serves a process.
+type Client struct {
+	svc meilisearch.ServiceManager
+}
+
+// New returns a Client for the Meilisearch at url, authenticating with
+// key, which may be empty for a server with no master key. It does not
+// connect: Health and the first write do.
+func New(url, key string, client *http.Client) *Client {
+	opts := []meilisearch.Option{meilisearch.WithAPIKey(key)}
+	if client != nil {
+		opts = append(opts, meilisearch.WithCustomClient(client))
+	}
+	return &Client{svc: meilisearch.New(url, opts...)}
+}
+
+// Health reports whether Meilisearch answers.
+func (c *Client) Health(ctx context.Context) error {
+	if _, err := c.svc.Health(ctx); err != nil {
+		return fmt.Errorf("meilisearch health: %w", err)
+	}
+	return nil
+}
+
+// Index is one index and the settings it should have.
+type Index struct {
+	UID      string
+	Settings *meilisearch.Settings
+}
+
+// Ensure creates each index that is missing and gives it its settings,
+// and blocks until Meilisearch has applied them. It is safe to call on
+// every start: Meilisearch runs an index's tasks in order, so on a new
+// index the create runs before the settings, and on an existing one the
+// create fails, unwaited, and the settings that are already there change
+// nothing.
+func (c *Client) Ensure(ctx context.Context, indexes ...Index) error {
+	for _, ix := range indexes {
+		if _, err := c.svc.CreateIndex(ctx, &meilisearch.IndexConfig{Uid: ix.UID, PrimaryKey: primaryKey}); err != nil {
+			return fmt.Errorf("create index %q: %w", ix.UID, err)
+		}
+		task, err := c.svc.Index(ix.UID).UpdateSettings(ctx, ix.Settings)
+		if err != nil {
+			return fmt.Errorf("update settings of index %q: %w", ix.UID, err)
+		}
+		if err := c.waitTask(ctx, task.TaskUID); err != nil {
+			return fmt.Errorf("settings of index %q: %w", ix.UID, err)
+		}
+	}
+	return nil
+}
+
+// Settings returns the settings an index has.
+func (c *Client) Settings(ctx context.Context, uid string) (*meilisearch.Settings, error) {
+	s, err := c.svc.Index(uid).GetSettings(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read settings of index %q: %w", uid, err)
+	}
+	return s, nil
+}
+
+// Add adds or replaces documents by their id, and blocks until the write
+// is done, so a search after it sees it. No documents is no request.
+func (c *Client) Add(ctx context.Context, uid string, docs any, n int) error {
+	if n == 0 {
+		return nil
+	}
+	pk := primaryKey
+	task, err := c.svc.Index(uid).AddDocuments(ctx, docs, &meilisearch.DocumentOptions{PrimaryKey: &pk})
+	if err != nil {
+		return fmt.Errorf("add %d documents to %q: %w", n, uid, err)
+	}
+	return c.waitTask(ctx, task.TaskUID)
+}
+
+// Delete removes documents by id, and blocks until it is done.
+func (c *Client) Delete(ctx context.Context, uid string, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	task, err := c.svc.Index(uid).DeleteDocuments(ctx, ids, nil)
+	if err != nil {
+		return fmt.Errorf("delete %d documents from %q: %w", len(ids), uid, err)
+	}
+	return c.waitTask(ctx, task.TaskUID)
+}
+
+// DeleteWhere removes the documents a filter matches, such as every
+// document of one repository, and blocks until it is done.
+func (c *Client) DeleteWhere(ctx context.Context, uid, filter string) error {
+	if filter == "" {
+		return errors.New("search: refusing to delete with an empty filter")
+	}
+	task, err := c.svc.Index(uid).DeleteDocumentsByFilter(ctx, filter, nil)
+	if err != nil {
+		return fmt.Errorf("delete from %q where %s: %w", uid, filter, err)
+	}
+	return c.waitTask(ctx, task.TaskUID)
+}
+
+// waitTask blocks until a task is done, and fails unless it succeeded:
+// WaitForTask itself fails only when it cannot ask.
+func (c *Client) waitTask(ctx context.Context, taskUID int64) error {
+	task, err := c.svc.WaitForTask(ctx, taskUID, taskPollInterval)
+	if err != nil {
+		return fmt.Errorf("wait for task %d: %w", taskUID, err)
+	}
+	if task.Status != meilisearch.TaskStatusSucceeded {
+		return fmt.Errorf("meilisearch task %d ended %s: %s", taskUID, task.Status, task.Error.Message)
+	}
+	return nil
+}

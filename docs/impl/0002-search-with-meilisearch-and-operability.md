@@ -572,7 +572,7 @@ for it. Nothing is indexed yet.
 - [x] Config: an optional `search` block in `lore.hcl` with `url`,
       `search_key_file` and `index_key_file`. `api` reads the first key and
       `worker` the second ([question 9](#9-which-keys-do-the-roles-hold))
-- [ ] `internal/search`: the client, copied from docz `internal/search` with
+- [x] `internal/search`: the client, copied from docz `internal/search` with
       the source named in the package doc, over `meilisearch-go`
 - [ ] The `threads` document, one per pull request or issue: `repo_id`,
       `number`, title, body, paths, labels, kind, state, draft, author and
