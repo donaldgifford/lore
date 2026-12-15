@@ -166,7 +166,22 @@ func (e *StatusError) Error() string {
 	return fmt.Sprintf("transit %s: status %d: %s", e.Op, e.Status, strings.Join(e.Messages, "; "))
 }
 
+// call sends one transit request. A 403 is a token OpenBao no longer
+// takes, revoked or expired early: the token is renewed and the request
+// sent once more. A second 403 is returned as it is.
 func (t *Transit) call(ctx context.Context, op string, in *transitRequest) (*transitResponse, error) {
+	out, err := t.send(ctx, op, in)
+	var status *StatusError
+	if !errors.As(err, &status) || status.Status != http.StatusForbidden {
+		return out, err
+	}
+	if renewErr := t.token.Renew(ctx); renewErr != nil {
+		return nil, fmt.Errorf("transit %s: renew the token after a 403: %w", op, renewErr)
+	}
+	return t.send(ctx, op, in)
+}
+
+func (t *Transit) send(ctx context.Context, op string, in *transitRequest) (*transitResponse, error) {
 	token, err := t.token.Token(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("transit %s: read token: %w", op, err)

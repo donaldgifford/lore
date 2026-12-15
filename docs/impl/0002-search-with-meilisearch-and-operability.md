@@ -397,7 +397,7 @@ ship on its own.
 - [x] `internal/seal`: log in at `auth/<mount>/login` with a ServiceAccount
       token read from a file, cache the OpenBao token, and log in again when
       two thirds of its life has passed. One login at a time
-- [ ] On a 403, get the token again (log in, or re-read the file) and retry
+- [x] On a 403, get the token again (log in, or re-read the file) and retry
       once. A second 403 is reported as it is now
 - [ ] `lore.hcl`: a `kubernetes` block inside `tokens.transit` with `mount`,
       `role` and `jwt_file`, as an alternative to `token_file`. Naming both
