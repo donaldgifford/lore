@@ -209,4 +209,22 @@ spec:
               use one that is getting old. See RUNBOOK-0001, "visibility
               refreshes are failing".
         {{- end }}
+        {{- $a = include "lore.alert" (list $alerts "indexUnexpected" (dict "for" "0m" "severity" "warning" "threshold" 0)) | fromJson }}
+        {{- if $a.enabled }}
+        - alert: LoreSearchIndexUnexpectedDifferences
+          expr: >-
+            sum(increase(lore_index_unexpected_total{ {{- $ns }}}[1d])) > {{ $a.threshold }}
+          for: {{ $a.for }}
+          labels:
+            severity: {{ $a.severity }}
+          annotations:
+            summary: The search index differed from the store with nothing queued to fix it
+            description: >-
+              The check of the search index found documents missing,
+              extra or different whose threads had no index work waiting.
+              It has queued them, so search is right again within
+              minutes, but something that changes a thread did not queue
+              its index work: that is a bug. See RUNBOOK-0001, "the search
+              index differs from the store".
+        {{- end }}
 {{- end }}

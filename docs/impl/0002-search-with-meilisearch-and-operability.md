@@ -694,9 +694,9 @@ than none.
 - [x] Start a rebuild by itself when there is no live pair, when the live
       one has an older version than the code, or when Meilisearch no longer
       has it (an empty volume). The old pair keeps answering meanwhile
-- [ ] `lore admin reindex`, and have `lore admin rebuild` start one when it
+- [x] `lore admin reindex`, and have `lore admin rebuild` start one when it
       finishes
-- [ ] `lore admin verify-index`, also run nightly: compare the id and digest
+- [x] `lore admin verify-index`, also run nightly: compare the id and digest
       of every document with Postgres, report what is missing, extra or
       different, and queue those threads. Anything found that was not
       already waiting is a bug, so it is counted and has an alert

@@ -147,7 +147,8 @@ type VerifyIndexResult struct {
 
 // VerifyIndex compares the live pair with the store, and queues what
 // differs.
-func VerifyIndex(ctx workflow.Context) error {
+func VerifyIndex(ctx workflow.Context) (VerifyIndexResult, error) {
 	var res VerifyIndexResult
-	return workflow.ExecuteActivity(appOptions(ctx), VerifyIndexActivity).Get(ctx, &res)
+	err := workflow.ExecuteActivity(appOptions(ctx), VerifyIndexActivity).Get(ctx, &res)
+	return res, err
 }

@@ -45,6 +45,8 @@ const usage = `usage:
   lore worker [--config file]
   lore migrate [--config file]
   lore admin rebuild [--config file]
+  lore admin reindex [--config file]
+  lore admin verify-index [--config file]
   lore admin resync [--config file] <owner>/<repo>
   lore admin revoke [--config file] <login>
 `

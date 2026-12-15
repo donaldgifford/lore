@@ -27,6 +27,10 @@ import (
 // MaintenanceEvery is how often the maintenance schedule runs.
 const MaintenanceEvery = time.Hour
 
+// VerifyIndexEvery is how often the search index is checked against the
+// store, with a search block.
+const VerifyIndexEvery = 24 * time.Hour
+
 // Options are everything the worker role runs with.
 type Options struct {
 	Config *config.Config
@@ -125,6 +129,18 @@ func EnsureSchedules(ctx context.Context, c client.Client, cfg *config.Config, t
 			Args:      []any{&workflows.RepairInput{App: app.Name}},
 			TaskQueue: taskQueue,
 			Priority:  workflows.TaskPriority(workflows.ClassRepair, 0),
+		})
+		if err != nil {
+			return err
+		}
+	}
+	if cfg.Search.Enabled() {
+		err := temporal.EnsureSchedule(ctx, c, &temporal.Schedule{
+			ID:        workflows.VerifyIndexScheduleID,
+			Every:     VerifyIndexEvery,
+			Workflow:  workflows.VerifyIndexName,
+			TaskQueue: taskQueue,
+			Priority:  workflows.TaskPriority(workflows.ClassBackfill, 0),
 		})
 		if err != nil {
 			return err

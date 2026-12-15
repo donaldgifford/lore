@@ -94,6 +94,24 @@ func (s *Starter) Reindex(ctx context.Context) error {
 	return nil
 }
 
+// VerifyIndex runs a check of the search index now and waits for what it
+// found.
+func (s *Starter) VerifyIndex(ctx context.Context) (workflows.VerifyIndexResult, error) {
+	var res workflows.VerifyIndexResult
+	run, err := s.Client.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
+		ID:                       workflows.VerifyIndexScheduleID + "/now",
+		TaskQueue:                s.TaskQueue,
+		WorkflowIDConflictPolicy: enumspb.WORKFLOW_ID_CONFLICT_POLICY_USE_EXISTING,
+	}, workflows.VerifyIndexName)
+	if err != nil {
+		return res, fmt.Errorf("start the check of the search index: %w", err)
+	}
+	if err := run.Get(ctx, &res); err != nil {
+		return res, fmt.Errorf("check the search index: %w", err)
+	}
+	return res, nil
+}
+
 // Backfill starts a repository's BackfillRepo. One already running is
 // left to it; one that finished starts again and, finding nothing to do,
 // ends.

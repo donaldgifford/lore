@@ -12,10 +12,13 @@ import (
 	"strings"
 	"syscall"
 
+	"go.temporal.io/sdk/client"
+
 	"github.com/donaldgifford/lore/internal/config"
 	"github.com/donaldgifford/lore/internal/dispatch"
 	"github.com/donaldgifford/lore/internal/store"
 	"github.com/donaldgifford/lore/internal/temporal"
+	"github.com/donaldgifford/lore/internal/workflows"
 )
 
 // The verbs of `lore admin`: what an operator does by hand, once, from
@@ -32,6 +35,12 @@ const (
 	// adminRevoke signs a person out everywhere and forgets their
 	// tokens. Run it in an api pod (the api role's DSN).
 	adminRevoke = "revoke"
+	// adminReindex builds a new pair of search indexes from the store and
+	// makes it live. Run it in a worker pod (Temporal).
+	adminReindex = "reindex"
+	// adminVerifyIndex compares the search index with the store, queues
+	// what differs, and says what it found. Run it in a worker pod.
+	adminVerifyIndex = "verify-index"
 )
 
 // adminFunc is one verb. It prints what it did to stdout.
@@ -75,6 +84,10 @@ func adminVerb(verb string, args []string) adminFunc {
 	switch {
 	case verb == adminRebuild && len(args) == 0:
 		return rebuild
+	case verb == adminReindex && len(args) == 0:
+		return reindex
+	case verb == adminVerifyIndex && len(args) == 0:
+		return verifyIndex
 	case verb == adminResync && len(args) == 1:
 		return func(ctx context.Context, cfg *config.Config, stdout io.Writer) error {
 			return resync(ctx, cfg, stdout, args[0])
@@ -102,7 +115,68 @@ func openWriter(ctx context.Context, cfg *config.Config) (*store.Writer, func(),
 	if !cfg.Sync.CommentBodies {
 		opts = append(opts, store.WithMetadataOnly())
 	}
+	if cfg.Search.Enabled() {
+		opts = append(opts, store.WithIndex())
+	}
 	return store.NewWriter(pool, opts...), pool.Close, nil
+}
+
+// dialTemporal connects as the worker does, for a verb that starts a
+// workflow.
+func dialTemporal(ctx context.Context) (client.Client, *temporal.Config, error) {
+	tcfg, err := temporal.ConfigFromEnv()
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w (run this in a worker pod: it has the Temporal environment)", err)
+	}
+	c, err := temporal.Dial(ctx, &tcfg, temporal.DialOptions{Logger: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		return nil, nil, err
+	}
+	return c, &tcfg, nil
+}
+
+// errNoSearch is a search verb run with no search block.
+var errNoSearch = errors.New("lore.hcl has no search block")
+
+// reindex is `lore admin reindex`: it starts the one ReindexAll, or
+// leaves the one running to finish.
+func reindex(ctx context.Context, cfg *config.Config, stdout io.Writer) error {
+	if !cfg.Search.Enabled() {
+		return errNoSearch
+	}
+	c, tcfg, err := dialTemporal(ctx)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	starter := &dispatch.Starter{Client: c, TaskQueue: tcfg.TaskQueue}
+	if err := starter.Reindex(ctx); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(stdout, "started the search index rebuild (workflow %s); search answers from the old index until it is done\n",
+		workflows.ReindexAllID)
+	return err
+}
+
+// verifyIndex is `lore admin verify-index`: the nightly check, now, and
+// what it found.
+func verifyIndex(ctx context.Context, cfg *config.Config, stdout io.Writer) error {
+	if !cfg.Search.Enabled() {
+		return errNoSearch
+	}
+	c, tcfg, err := dialTemporal(ctx)
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	starter := &dispatch.Starter{Client: c, TaskQueue: tcfg.TaskQueue}
+	res, err := starter.VerifyIndex(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(stdout, "missing %d, extra %d, different %d; %d with no work queued (each is a bug); the threads are queued\n",
+		res.Missing, res.Extra, res.Different, res.Unexpected)
+	return err
 }
 
 // rebuild is `lore admin rebuild`. The rebuild is one transaction:
@@ -118,8 +192,17 @@ func rebuild(ctx context.Context, cfg *config.Config, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "rebuilt the projections from %d events\n", res.Events)
-	return err
+	if _, err := fmt.Fprintf(stdout, "rebuilt the projections from %d events\n", res.Events); err != nil {
+		return err
+	}
+	// The index was built from the projections that were just replaced.
+	if !cfg.Search.Enabled() {
+		return nil
+	}
+	if err := reindex(ctx, cfg, stdout); err != nil {
+		return fmt.Errorf("the projections are rebuilt, but the search index rebuild did not start (run lore admin reindex): %w", err)
+	}
+	return nil
 }
 
 // errNoSuchRepo is a repository lore is not ingesting.
