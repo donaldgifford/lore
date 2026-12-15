@@ -6,6 +6,7 @@ import { InboxView, parseInboxSearch } from "./views/inbox";
 import { parseReviewSearch } from "./views/review-search";
 import { validatePageSearch, SearchView } from "./views/search";
 import { parseSignedOutSearch, SignedOutView } from "./views/signed-out";
+import { StatusView } from "./views/status";
 
 const rootRoute = createRootRoute({ component: Outlet });
 
@@ -50,10 +51,14 @@ const signedOutRoute = createRoute({
   },
 });
 
+// Outside the shell too: anyone may read the status, signed in or not,
+// and it must answer when sign-in is what broke.
+const statusRoute = createRoute({ getParentRoute: () => rootRoute, path: "/status", component: StatusView });
+
 // Any other path is not found, inside the frame.
 const notFoundRoute = createRoute({ getParentRoute: () => shellRoute, path: "$", component: NotFound });
 
-export const routeTree = rootRoute.addChildren([signedOutRoute, shellRoute.addChildren([inboxRoute, reviewRoute, searchRoute, threadRoute, notFoundRoute])]);
+export const routeTree = rootRoute.addChildren([signedOutRoute, statusRoute, shellRoute.addChildren([inboxRoute, reviewRoute, searchRoute, threadRoute, notFoundRoute])]);
 
 export const router = createRouter({ routeTree, defaultErrorComponent: RouteError, defaultNotFoundComponent: NotFound });
 

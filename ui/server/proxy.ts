@@ -10,7 +10,7 @@ import { apiBase, sessionPath, type UpstreamFetch } from "./upstream";
 // publicApiPaths are the operations api/openapi.yaml declares with
 // `security: []` that a browser may call, proxied with or without a
 // session. proxy.test.ts holds this list to the spec.
-export const publicApiPaths = new Set([`${apiBase}/meta`]);
+export const publicApiPaths = new Set([`${apiBase}/meta`, `${apiBase}/status`]);
 
 // Hop-by-hop headers never cross the proxy (RFC 9110 § 7.6.1). Nor do
 // Cookie (the session is the BFF's), Host and Authorization, which is

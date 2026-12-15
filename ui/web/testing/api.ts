@@ -172,7 +172,36 @@ export interface FakeApiOptions {
   // search is what /meta and /search say: on, with the fixture pull
   // requests and their comments, unless it says otherwise.
   search?: SearchFixture;
+  // status replaces the status the fake reports.
+  status?: Schemas["Status"];
 }
+
+// STATUS is a lore that is healthy and caught up.
+export const STATUS: Schemas["Status"] = {
+  state: "operational",
+  checked_at: new Date(0).toISOString(),
+  components: [
+    { id: "api", state: "operational", summary: "answering" },
+    { id: "postgres", state: "operational", summary: "answering" },
+    { id: "webhooks", state: "operational", summary: "receiving", at: new Date(0).toISOString() },
+    { id: "sync", state: "operational", summary: "nothing waiting" },
+  ],
+};
+
+// SYNC_STATUS is the admin's detail of the fixture repositories.
+export const SYNC_STATUS: Schemas["SyncStatus"] = {
+  installations: [
+    {
+      id: 100,
+      app: "lore-dev",
+      account: "acme-platform",
+      last_repair_at: new Date(0).toISOString(),
+      last_repair_error: "",
+      budget: { resources: [{ name: "core", limit: 5000, remaining: 4200, reset_at: new Date(0).toISOString() }] },
+      repositories: [{ repository: { id: 1, owner: "acme-platform", name: "gateway" }, backfill: "running" }],
+    },
+  ],
+};
 
 // SearchFixture changes how the fake searches.
 export interface SearchFixture {
@@ -394,6 +423,8 @@ export function fakeApi(opts: FakeApiOptions = {}): FakeApi {
     const pulls = all.filter((p) => (!author || p.bot === (author === "bots")) && (!owner || p.owner.toLowerCase() === owner) && (!repo || p.repo.toLowerCase() === repo));
 
     const search = opts.search ?? {};
+    if (url.pathname === "/api/v1/status") return Response.json(opts.status ?? STATUS);
+    if (url.pathname === "/api/v1/status/sync") return Response.json(SYNC_STATUS);
     if (url.pathname === "/api/v1/meta") {
       return Response.json({ version: "test", commit: "test", built_at: new Date(0).toISOString(), search: !search.off });
     }

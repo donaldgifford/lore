@@ -16,7 +16,7 @@ import { SidebarInset, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, Sid
 import { AppSwitcher } from "@donaldgifford/design-system/shell/app-switcher";
 import { AvatarMark, ShellSidebar, ShellSidebarGroup, ShellSidebarIdentity } from "@donaldgifford/design-system/shell/sidebar";
 import { initialsOf, TopBarLayout } from "@donaldgifford/design-system/shell/top-bar";
-import { IconEyeOff, IconLogout } from "@tabler/icons-react";
+import { IconEyeOff, IconHeartbeat, IconLogout } from "@tabler/icons-react";
 import { Link, Outlet, useLocation, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 
@@ -119,6 +119,10 @@ function AccountMenu() {
           <DropdownMenuLabel>Signed in as {me.login}</DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
+        <DropdownMenuItem render={<Link to="/status" />}>
+          <IconHeartbeat aria-hidden="true" />
+          Status
+        </DropdownMenuItem>
         <DropdownMenuItem onClick={signOut}>
           <IconLogout aria-hidden="true" />
           Sign out

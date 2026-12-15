@@ -912,7 +912,7 @@ A page that answers "is lore healthy and caught up?" without Grafana.
       query it already answers
 - [x] `getSyncStatus` for admins: each installation and repository with its
       backfill, last repair and remaining budget
-- [ ] UI: `/status` from the design system's status parts, outside the
+- [x] UI: `/status` from the design system's status parts, outside the
       sign-in gate and linked from the account menu and the signed-out page,
       with the admin detail below it for admins
 - [x] A test like boop's that the status holds no repository, account or

@@ -1,6 +1,7 @@
 import { EmptyState } from "@donaldgifford/design-system/blocks/empty-state";
 import { Button } from "@donaldgifford/design-system/components/button";
 import { IconLock, IconLogout } from "@tabler/icons-react";
+import { Link } from "@tanstack/react-router";
 
 import { loginPath } from "../session";
 
@@ -38,9 +39,14 @@ export function SignedOutView({ reason }: SignedOutSearch) {
         description={description}
         action={
           // A plain link: sign-in is the BFF's route, not the router's.
-          <Button size="sm" nativeButton={false} render={<a href={loginPath} />}>
-            Sign in with GitHub
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button size="sm" nativeButton={false} render={<a href={loginPath} />}>
+              Sign in with GitHub
+            </Button>
+            <Button size="sm" variant="ghost" nativeButton={false} render={<Link to="/status" />}>
+              lore's status
+            </Button>
+          </div>
         }
       />
     </main>
