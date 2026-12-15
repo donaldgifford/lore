@@ -915,6 +915,8 @@ func TestGraphQLUpdatedThreads(t *testing.T) {
 		fakegithub.PR{RepoID: 20, Number: 1, UpdatedAt: at(2)},  // another installation
 		fakegithub.PR{RepoID: 10, Number: 5, UpdatedAt: at(-1)}, // before the window
 	)
+	// An issue in the window: is:pr leaves it out, is:issue finds only it.
+	fake.SetIssues(fakegithub.Issue{RepoID: 11, Number: 9, UpdatedAt: at(3)})
 	tok := mint(t, fake, 1)
 
 	// search pages a query to its end and returns the hits, the pages
@@ -933,11 +935,15 @@ func TestGraphQLUpdatedThreads(t *testing.T) {
 			result := dig(t, doc, "data", "search")
 			issueCount = text(t, result, "issueCount")
 			for _, node := range list(t, result, "nodes") {
-				if got, want := keys(t, node), []string{"number", "repository", "updatedAt"}; !slices.Equal(got, want) {
+				if got, want := keys(t, node), []string{"__typename", "number", "repository", "updatedAt"}; !slices.Equal(got, want) {
 					t.Fatalf("search node fields = %v, want %v", got, want)
 				}
-				hits = append(hits, fmt.Sprintf("%s/%s#%s@%s", text(t, node, "repository", "owner", "login"),
-					text(t, node, "repository", "name"), text(t, node, "number"), text(t, node, "updatedAt")))
+				hit := fmt.Sprintf("%s/%s#%s@%s", text(t, node, "repository", "owner", "login"),
+					text(t, node, "repository", "name"), text(t, node, "number"), text(t, node, "updatedAt"))
+				if text(t, node, "__typename") == "Issue" {
+					hit += " (issue)"
+				}
+				hits = append(hits, hit)
 			}
 			if text(t, result, "pageInfo", "hasNextPage") != "true" {
 				return hits, pages, issueCount
@@ -977,11 +983,22 @@ func TestGraphQLUpdatedThreads(t *testing.T) {
 		t.Errorf("open-ended search = %v with issueCount %s, want %v with 2", hits, count, want)
 	}
 
-	if got, want := fake.SearchQueries(), []string{window, window, window, window, window, open}; !slices.Equal(got, want) {
+	both := "user:acme updated:2026-03-01T15:00:00Z..2026-03-01T15:00:00Z sort:updated-asc"
+	hits, _, _ = search(t, both, 100)
+	if want := []string{"acme/api#3@2026-03-01T15:00:00Z", "acme/web#9@2026-03-01T15:00:00Z (issue)"}; !slices.Equal(hits, want) {
+		t.Errorf("search of both kinds = %v, want %v", hits, want)
+	}
+	issues := "is:issue " + both
+	hits, _, _ = search(t, issues, 100)
+	if want := []string{"acme/web#9@2026-03-01T15:00:00Z (issue)"}; !slices.Equal(hits, want) {
+		t.Errorf("is:issue search = %v, want %v", hits, want)
+	}
+
+	if got, want := fake.SearchQueries(), []string{window, window, window, window, window, open, both, issues}; !slices.Equal(got, want) {
 		t.Errorf("SearchQueries() = %q, want %q", got, want)
 	}
-	if got := fake.GraphQLCalls(fakegithub.OpUpdatedThreads); got != 6 {
-		t.Errorf("GraphQLCalls(UpdatedThreads) = %d, want 6", got)
+	if got := fake.GraphQLCalls(fakegithub.OpUpdatedThreads); got != 8 {
+		t.Errorf("GraphQLCalls(UpdatedThreads) = %d, want 8", got)
 	}
 
 	// A qualifier the fake would answer wrongly fails loudly.

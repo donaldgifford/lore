@@ -163,7 +163,11 @@ const (
   search(type: ISSUE, query: $q, first: $first, after: $after) {
     issueCount
     pageInfo { hasNextPage endCursor }
-    nodes { ... on PullRequest { number updatedAt repository { databaseId name owner { login } } } }
+    nodes {
+      __typename
+      ... on PullRequest { number updatedAt repository { databaseId name owner { login } } }
+      ... on Issue { number updatedAt repository { databaseId name owner { login } } }
+    }
   }
   rateLimit { cost remaining resetAt }
 }`
@@ -731,6 +735,8 @@ type Updated struct {
 	Repo      RepoRef
 	Number    int
 	UpdatedAt time.Time
+	// Issue is true for an issue, false for a pull request.
+	Issue bool
 }
 
 // SearchResult is one page of a search.
@@ -751,6 +757,7 @@ func (c *Client) UpdatedThreads(ctx context.Context, q string, first int, after 
 			IssueCount int  `json:"issueCount"`
 			PageInfo   Page `json:"pageInfo"`
 			Nodes      []struct {
+				Typename   string    `json:"__typename"`
 				Number     int       `json:"number"`
 				UpdatedAt  time.Time `json:"updatedAt"`
 				Repository repoNode  `json:"repository"`
@@ -767,11 +774,13 @@ func (c *Client) UpdatedThreads(ctx context.Context, q string, first int, after 
 	res := SearchResult{Total: out.Search.IssueCount, Page: out.Search.PageInfo}
 	for i := range out.Search.Nodes {
 		n := &out.Search.Nodes[i]
-		// A result that is not a pull request decodes as an empty node.
+		// A result that is neither decodes as an empty node.
 		if n.Number == 0 {
 			continue
 		}
-		res.Threads = append(res.Threads, Updated{Repo: n.Repository.ref(), Number: n.Number, UpdatedAt: n.UpdatedAt})
+		res.Threads = append(res.Threads, Updated{
+			Repo: n.Repository.ref(), Number: n.Number, UpdatedAt: n.UpdatedAt, Issue: n.Typename == "Issue",
+		})
 	}
 	return res, out.RateLimit, nil
 }

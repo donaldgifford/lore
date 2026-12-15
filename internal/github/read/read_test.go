@@ -189,7 +189,7 @@ func TestUpdatedThreads(t *testing.T) {
 		fakegithub.PR{RepoID: 10, Number: 1, Author: alice, CreatedAt: t0, UpdatedAt: at(1)},
 		fakegithub.PR{RepoID: 10, Number: 2, Author: alice, CreatedAt: t0, UpdatedAt: at(5)},
 	)
-	q := fmt.Sprintf("is:pr user:acme updated:%s..%s sort:updated-asc", at(4).Format(time.RFC3339), at(6).Format(time.RFC3339))
+	q := fmt.Sprintf("user:acme updated:%s..%s sort:updated-asc", at(4).Format(time.RFC3339), at(6).Format(time.RFC3339))
 	res, _, err := c.UpdatedThreads(t.Context(), q, 50, "")
 	if err != nil {
 		t.Fatalf("UpdatedThreads() error = %v", err)

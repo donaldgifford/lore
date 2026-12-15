@@ -291,6 +291,7 @@ func TestOutageIsRepaired(t *testing.T) {
 	s := start(t)
 	now := time.Now()
 	s.gh.SetTeams(fakegithub.Team{ID: 70, Org: account, Slug: "platform", Name: "Platform", Members: []fakegithub.User{alice, bob}})
+	s.gh.SetIssues(issues(now)...)
 	s.install(pulls(now)...)
 
 	// The outage. A pull request is retitled and commented on, another
@@ -309,6 +310,12 @@ func TestOutageIsRepaired(t *testing.T) {
 		BaseRef: "main", BaseSHA: "b4", HeadRef: "outage", HeadSHA: "h4",
 		CreatedAt: during, UpdatedAt: during, Mergeable: fakegithub.MergeableYes,
 	})
+	s.gh.UpdateIssue(api.ID, 10, func(is *fakegithub.Issue) {
+		is.State, is.StateReason, is.ClosedAt, is.UpdatedAt = fakegithub.StateClosed, fakegithub.ReasonCompleted, &during, during
+	})
+	s.gh.PutIssue(fakegithub.Issue{
+		RepoID: api.ID, Number: 12, Title: "Filed during the outage", Author: bob, CreatedAt: during, UpdatedAt: during,
+	})
 	missed := s.gh.RecordUndelivered(t, "label",
 		fakegithub.LabelEvent("created", &api, installation.ID, fakegithub.Label{Name: "outage", Color: "ff0000"}, "", alice))
 
@@ -323,6 +330,8 @@ func TestOutageIsRepaired(t *testing.T) {
 		return s.count(`SELECT count(*) FROM installation_sync
 			WHERE installation_id = $1 AND repaired_through IS NOT NULL`, installation.ID) == 1 &&
 			s.count(`SELECT count(*) FROM threads WHERE repo_id = $1 AND number = 4`, api.ID) == 1 &&
+			s.count(`SELECT count(*) FROM threads WHERE repo_id = $1 AND number = 12 AND kind = 'issue'`, api.ID) == 1 &&
+			s.count(`SELECT count(*) FROM threads WHERE repo_id = $1 AND number = 10 AND state = 'closed'`, api.ID) == 1 &&
 			s.count(`SELECT count(*) FROM entries WHERE kind = 'comment' AND id = 13`) == 1 &&
 			s.count(`SELECT count(*) FROM labels WHERE repo_id = $1 AND name = 'outage'`, api.ID) == 1 &&
 			s.count(`SELECT count(*) FROM team_members WHERE team_id = 70`) == 2

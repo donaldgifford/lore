@@ -458,7 +458,7 @@ has a `kind`. INV-0001 counted 348 issues, beside 3,552 pull requests.
 - [x] Backfill: an issue pass with a cursor of its own, so that repositories
       already backfilled get their issues without reading their pull
       requests again
-- [ ] Repair: find issues as well as pull requests updated since the last
+- [x] Repair: find issues as well as pull requests updated since the last
       run, inside the same windows and the same rate budget
 - [ ] Store: check every query that assumes a pull request. The inbox, the
       review operations and the review queue must never show an issue
