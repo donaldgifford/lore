@@ -23,12 +23,14 @@ type probe struct {
 // canaryPull is a pull request in the private repository the harness
 // seeds, and publicPull one in a repository everyone sees.
 const (
-	canaryPull = "/repos/acme/" + canaryRepo + "/pulls/1"
-	publicPull = "/repos/acme/web/pulls/1"
-	probeHead  = "d31467b0000000000000000000000000000000aa"
-	draftBody  = `{"head_sha":"` + probeHead + `","body":"a draft","comments":[{"id":"c","path":"a.go","side":"RIGHT","line":1,"body":"x"}]}`
-	viewedBody = `{"head_sha":"` + probeHead + `","path":"a.go","viewed":true}`
-	reviewBody = `{"head_sha":"` + probeHead + `","event":"COMMENT","body":"a review","comments":[]}`
+	canaryPull   = "/repos/acme/" + canaryRepo + "/pulls/1"
+	publicPull   = "/repos/acme/web/pulls/1"
+	canaryThread = "/repos/acme/" + canaryRepo + "/threads/1"
+	publicThread = "/repos/acme/web/threads/1"
+	probeHead    = "d31467b0000000000000000000000000000000aa"
+	draftBody    = `{"head_sha":"` + probeHead + `","body":"a draft","comments":[{"id":"c","path":"a.go","side":"RIGHT","line":1,"body":"x"}]}`
+	viewedBody   = `{"head_sha":"` + probeHead + `","path":"a.go","viewed":true}`
+	reviewBody   = `{"head_sha":"` + probeHead + `","event":"COMMENT","body":"a review","comments":[]}`
 )
 
 // both is a read of the public pull request, which answers, and of the
@@ -39,6 +41,18 @@ func both(suffix string) []probe {
 		{method: http.MethodGet, path: canaryPull + suffix, status: http.StatusNotFound},
 		// GitHub matches names without regard to case, and so does lore.
 		{method: http.MethodGet, path: "/repos/ACME/" + canaryRepo + "/pulls/1" + suffix, status: http.StatusNotFound},
+	}
+}
+
+// thread is both for the thread page's operations, with the entry
+// paging the page takes: a thread that does not exist answers 404 before
+// its query is looked at.
+func thread(suffix string) []probe {
+	return []probe{
+		{method: http.MethodGet, path: publicThread + suffix},
+		{method: http.MethodGet, path: canaryThread + suffix, status: http.StatusNotFound},
+		{method: http.MethodGet, path: "/repos/ACME/" + canaryRepo + "/threads/1" + suffix, status: http.StatusNotFound},
+		{method: http.MethodGet, path: "/repos/acme/" + canaryRepo + "/threads/2" + suffix, status: http.StatusNotFound},
 	}
 }
 
@@ -89,6 +103,8 @@ var probes = map[string][]probe{
 	"GetDiff":            both("/diff"),
 	"ListReviewComments": both("/comments"),
 	"GetDraft":           both("/draft?head_sha=" + probeHead),
+	"GetThread":          thread(""),
+	"ListEntries":        append(thread("/entries"), thread("/entries?at=comment-1&limit=1")...),
 	"SaveDraft":          write("/draft", draftBody),
 	"SetViewed":          write("/viewed", viewedBody),
 	// The two that write to GitHub are asked only of the canary: a

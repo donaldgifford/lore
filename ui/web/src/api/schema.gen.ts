@@ -277,6 +277,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/repos/{owner}/{repo}/threads/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The header of an issue or a pull request, as the thread page shows it.
+         * @description Any thread lore holds. One outside the caller's repositories answers exactly as one that does not exist.
+         */
+        get: operations["getThread"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/repos/{owner}/{repo}/threads/{number}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A thread's conversation, oldest first.
+         * @description Comments, reviews with their line comments grouped under them, and the state changes between them. A page starts after page_token, or at the entry named by at, and says how to read the pages on either side.
+         */
+        get: operations["listEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -494,6 +534,69 @@ export interface components {
          * @enum {string}
          */
         Side: "LEFT" | "RIGHT";
+        /** @description An issue or a pull request as the thread page's header shows it. */
+        Thread: {
+            repository: components["schemas"]["RepositoryRef"];
+            number: number;
+            /** @enum {string} */
+            kind: "pull" | "issue";
+            title: string;
+            /** @description Empty when bodies are not stored (see bodies_stored). */
+            body: string;
+            /** @description False when lore is configured to keep no bodies (sync.comment_bodies = false): the conversation is on GitHub. */
+            bodies_stored: boolean;
+            author: components["schemas"]["Actor"];
+            /** @enum {string} */
+            state: "open" | "closed" | "merged";
+            /** @description Why an issue was closed or reopened (completed, not_planned, duplicate, reopened), when GitHub said. */
+            state_reason?: string;
+            /** @description A pull request that is a draft. Absent for an issue. */
+            draft?: boolean;
+            labels: components["schemas"]["Label"][];
+            assignees: components["schemas"]["Actor"][];
+            /** @description How many comments GitHub counts on the conversation. */
+            comments: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            last_activity_at: string;
+            /** Format: date-time */
+            closed_at?: string;
+            /** Format: date-time */
+            merged_at?: string;
+            /** @description The thread on GitHub. */
+            url: string;
+        };
+        EntryPage: {
+            items: components["schemas"]["Entry"][];
+            /** @description Reads the entries after this page. Absent on the last. */
+            next_page_token?: string;
+            /** @description Reads the entries before this page. Absent on the first. */
+            previous_page_token?: string;
+        };
+        /** @description One item of a conversation. A comment or a review has an author and a body; a review carries its line comments. An event is a state change: opened, closed, reopened, merged, a push, a label, an assignment or a review request. */
+        Entry: {
+            /** @description Stable within the thread, and the anchor a link to it uses. */
+            id: string;
+            /** @enum {string} */
+            kind: "comment" | "review" | "review_comment" | "event";
+            /**
+             * Format: date-time
+             * @description When it happened.
+             */
+            at: string;
+            author?: components["schemas"]["Actor"];
+            body?: string;
+            /** @enum {string} */
+            review_state?: "approved" | "changes_requested" | "commented" | "dismissed";
+            /** @description A review's line comments, oldest first. */
+            comments?: components["schemas"]["ReviewComment"][];
+            review_comment?: components["schemas"]["ReviewComment"];
+            /** @description What happened, for an event: opened, closed, reopened, merged, head_changed, labeled, unlabeled, assigned, unassigned, review_requested, review_request_removed, ready_for_review or converted_to_draft. */
+            event?: string;
+            /** @description What an event was about, where it has one (the label, the person, the commit). */
+            subject?: string;
+        };
         ReviewCommentList: {
             items: components["schemas"]["ReviewComment"][];
         };
@@ -632,6 +735,8 @@ export interface components {
         RepoPath: string;
         /** @description The pull request's number. */
         Number: number;
+        /** @description The issue's or pull request's number. */
+        ThreadNumber: number;
         /** @description Narrow to repositories of this account (a person or an organisation). */
         Owner: string;
         /** @description Narrow to the repository of this name. Meant to be used with owner. */
@@ -1061,6 +1166,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Sent"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getThread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The account that owns the repository. */
+                owner: components["parameters"]["OwnerPath"];
+                /** @description The repository's name. */
+                repo: components["parameters"]["RepoPath"];
+                /** @description The issue's or pull request's number. */
+                number: components["parameters"]["ThreadNumber"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The thread. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listEntries: {
+        parameters: {
+            query?: {
+                /** @description The next_page_token of the page before. Opaque. */
+                page_token?: components["parameters"]["PageToken"];
+                /** @description The most items to answer with. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Start the page at this entry (an Entry id such as comment-123). An id the thread does not have starts at the beginning. */
+                at?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The account that owns the repository. */
+                owner: components["parameters"]["OwnerPath"];
+                /** @description The repository's name. */
+                repo: components["parameters"]["RepoPath"];
+                /** @description The issue's or pull request's number. */
+                number: components["parameters"]["ThreadNumber"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the conversation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EntryPage"];
                 };
             };
             default: components["responses"]["Error"];

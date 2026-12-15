@@ -163,24 +163,28 @@ func (s *Server) ListReviewComments(
 	}
 	out := gen.ReviewCommentList{Items: make([]gen.ReviewComment, 0, len(comments))}
 	for i := range comments {
-		c := &comments[i]
-		item := gen.ReviewComment{
-			Id: c.ID, Author: gen.Actor{Login: c.AuthorLogin, Bot: c.AuthorIsBot}, Body: c.Body,
-			Path: c.Path, Side: gen.Side(c.Side), Line: positive(c.Line), StartLine: positive(c.StartLine),
-			StartSide: sideOrNil(c.StartSide), OriginalLine: positive(c.OriginalLine),
-			CommitSha: c.CommitSHA, DiffHunk: c.DiffHunk, Outdated: c.Line < 1,
-			CreatedAt: c.CreatedAt.UTC(), UpdatedAt: c.UpdatedAt.UTC(),
-		}
-		if c.Side == "" {
-			// GitHub leaves the side out of a comment on a whole file.
-			item.Side = gen.RIGHT
-		}
-		if c.InReplyToID != 0 {
-			item.InReplyToId = &c.InReplyToID
-		}
-		out.Items = append(out.Items, item)
+		out.Items = append(out.Items, reviewComment(&comments[i]))
 	}
 	return gen.ListReviewComments200JSONResponse(out), nil
+}
+
+// reviewComment is a line comment as the API gives it.
+func reviewComment(c *store.ReviewComment) gen.ReviewComment {
+	item := gen.ReviewComment{
+		Id: c.ID, Author: gen.Actor{Login: c.AuthorLogin, Bot: c.AuthorIsBot}, Body: c.Body,
+		Path: c.Path, Side: gen.Side(c.Side), Line: positive(c.Line), StartLine: positive(c.StartLine),
+		StartSide: sideOrNil(c.StartSide), OriginalLine: positive(c.OriginalLine),
+		CommitSha: c.CommitSHA, DiffHunk: c.DiffHunk, Outdated: c.Line < 1,
+		CreatedAt: c.CreatedAt.UTC(), UpdatedAt: c.UpdatedAt.UTC(),
+	}
+	if c.Side == "" {
+		// GitHub leaves the side out of a comment on a whole file.
+		item.Side = gen.RIGHT
+	}
+	if c.InReplyToID != 0 {
+		item.InReplyToId = &c.InReplyToID
+	}
+	return item
 }
 
 func draft(d *service.Draft) gen.Draft {

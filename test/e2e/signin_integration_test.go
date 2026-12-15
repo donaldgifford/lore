@@ -316,10 +316,10 @@ func TestNothingLeaks(t *testing.T) {
 	if !strings.Contains(string(narrowed.body), "canarytext") {
 		t.Fatalf("alice's view of the canary does not show it: %s", narrowed.body)
 	}
-	for _, suffix := range []string{"", "/diff", "/comments"} {
-		a := s.call(http.MethodGet, canaryPull+suffix, insider, nil)
+	for _, path := range []string{canaryPull, canaryPull + "/diff", canaryPull + "/comments", canaryThread, canaryThread + "/entries"} {
+		a := s.call(http.MethodGet, path, insider, nil)
 		if a.status != http.StatusOK || !strings.Contains(string(a.body), "canarytext") {
-			t.Fatalf("alice's GET %s = %d %s, want 200 showing the canary", canaryPull+suffix, a.status, a.body)
+			t.Fatalf("alice's GET %s = %d %s, want 200 showing the canary", path, a.status, a.body)
 		}
 	}
 

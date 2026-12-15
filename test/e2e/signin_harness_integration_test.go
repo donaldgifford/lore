@@ -244,7 +244,8 @@ func startSignIn(t *testing.T) *signInStack {
 		Review: service.NewReview(&service.ReviewOptions{
 			Reader: reader, State: store.NewReviews(s.apiPool), Tokens: s.source, Now: s.now, Actions: s.actions(true),
 		}),
-		Logger: s.log,
+		Threads: service.NewThreads(&service.ThreadsOptions{Reader: reader, BodiesStored: true}),
+		Logger:  s.log,
 	}).Handler())
 	t.Cleanup(srv.Close)
 	s.url = srv.URL + loreapi.BasePath

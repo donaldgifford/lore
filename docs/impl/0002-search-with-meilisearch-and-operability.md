@@ -513,17 +513,17 @@ read only, and replying stays on GitHub.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] `getThread` in `api/openapi.yaml`: the header of an issue or a pull
+- [x] `getThread` in `api/openapi.yaml`: the header of an issue or a pull
       request, with state, author, labels, assignees and the body
-- [ ] `listEntries`: comments, reviews and review comments with state
+- [x] `listEntries`: comments, reviews and review comments with state
       changes between them, oldest first and paged. Review comments are
       grouped under their review, with the diff hunk they were made on
-- [ ] A page can start at a given entry, so that a link to one comment in a
+- [x] A page can start at a given entry, so that a link to one comment in a
       long thread opens there
-- [ ] State changes before lore was installed are not in the store, because
+- [x] State changes before lore was installed are not in the store, because
       they come from webhooks. Show opened, closed and merged from the
       thread itself, and the rest only where it is known
-- [ ] A thread outside the person's repositories answers exactly as one that
+- [x] A thread outside the person's repositories answers exactly as one that
       does not exist. Add both operations to the visibility harness
 - [ ] UI: the page, with bodies through the existing markdown component,
       `#comment-…` links, a link to GitHub, and "Review" on an open pull

@@ -41,16 +41,20 @@ type Options struct {
 	// Review answers the review operations. Without it they are
 	// unavailable.
 	Review Review
-	Logger *slog.Logger
+	// Threads answers the thread page's operations. Without it they are
+	// unavailable.
+	Threads Threads
+	Logger  *slog.Logger
 }
 
 // Server implements the generated strict server interface.
 type Server struct {
-	build  Build
-	auth   Auth
-	inbox  Inbox
-	review Review
-	log    *slog.Logger
+	build   Build
+	auth    Auth
+	inbox   Inbox
+	review  Review
+	threads Threads
+	log     *slog.Logger
 }
 
 var _ gen.StrictServerInterface = (*Server)(nil)
@@ -61,7 +65,9 @@ func NewServer(opts *Options) *Server {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Server{build: opts.Build, auth: opts.Auth, inbox: opts.Inbox, review: opts.Review, log: log}
+	return &Server{
+		build: opts.Build, auth: opts.Auth, inbox: opts.Inbox, review: opts.Review, threads: opts.Threads, log: log,
+	}
 }
 
 // Handler returns the API mounted under BasePath, with the OpenAPI

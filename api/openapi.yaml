@@ -37,6 +37,8 @@ tags:
     description: A pull request as the review screen shows it, and what the caller leaves on it before submitting.
   - name: actions
     description: What the caller does on GitHub through lore, each with their own token.
+  - name: threads
+    description: Any issue or pull request and its conversation, read only.
 paths:
   /meta:
     get:
@@ -374,6 +376,60 @@ paths:
                 $ref: "#/components/schemas/Sent"
         default:
           $ref: "#/components/responses/Error"
+  /repos/{owner}/{repo}/threads/{number}:
+    get:
+      operationId: getThread
+      summary: The header of an issue or a pull request, as the thread page shows it.
+      description: >-
+        Any thread lore holds. One outside the caller's repositories
+        answers exactly as one that does not exist.
+      tags: [threads]
+      parameters:
+        - $ref: "#/components/parameters/OwnerPath"
+        - $ref: "#/components/parameters/RepoPath"
+        - $ref: "#/components/parameters/ThreadNumber"
+      responses:
+        "200":
+          description: The thread.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Thread"
+        default:
+          $ref: "#/components/responses/Error"
+  /repos/{owner}/{repo}/threads/{number}/entries:
+    get:
+      operationId: listEntries
+      summary: A thread's conversation, oldest first.
+      description: >-
+        Comments, reviews with their line comments grouped under them, and
+        the state changes between them. A page starts after
+        page_token, or at the entry named by at, and says how to read the
+        pages on either side.
+      tags: [threads]
+      parameters:
+        - $ref: "#/components/parameters/OwnerPath"
+        - $ref: "#/components/parameters/RepoPath"
+        - $ref: "#/components/parameters/ThreadNumber"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/Limit"
+        - name: at
+          in: query
+          description: >-
+            Start the page at this entry (an Entry id such as comment-123).
+            An id the thread does not have starts at the beginning.
+          schema:
+            type: string
+            maxLength: 64
+      responses:
+        "200":
+          description: One page of the conversation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EntryPage"
+        default:
+          $ref: "#/components/responses/Error"
 components:
   parameters:
     OwnerPath:
@@ -397,6 +453,14 @@ components:
       in: path
       required: true
       description: The pull request's number.
+      schema:
+        type: integer
+        minimum: 1
+    ThreadNumber:
+      name: number
+      in: path
+      required: true
+      description: The issue's or pull request's number.
       schema:
         type: integer
         minimum: 1
@@ -817,6 +881,136 @@ components:
       description: The side of a diff. LEFT is the base and RIGHT the head.
       type: string
       enum: [LEFT, RIGHT]
+    Thread:
+      description: An issue or a pull request as the thread page's header shows it.
+      type: object
+      required:
+        - repository
+        - number
+        - kind
+        - title
+        - body
+        - bodies_stored
+        - author
+        - state
+        - labels
+        - assignees
+        - comments
+        - created_at
+        - last_activity_at
+        - url
+      properties:
+        repository:
+          $ref: "#/components/schemas/RepositoryRef"
+        number:
+          type: integer
+        kind:
+          type: string
+          enum: [pull, issue]
+        title:
+          type: string
+        body:
+          type: string
+          description: Empty when bodies are not stored (see bodies_stored).
+        bodies_stored:
+          type: boolean
+          description: >-
+            False when lore is configured to keep no bodies
+            (sync.comment_bodies = false): the conversation is on GitHub.
+        author:
+          $ref: "#/components/schemas/Actor"
+        state:
+          type: string
+          enum: [open, closed, merged]
+        state_reason:
+          type: string
+          description: Why an issue was closed or reopened (completed, not_planned, duplicate, reopened), when GitHub said.
+        draft:
+          type: boolean
+          description: A pull request that is a draft. Absent for an issue.
+        labels:
+          type: array
+          items:
+            $ref: "#/components/schemas/Label"
+        assignees:
+          type: array
+          items:
+            $ref: "#/components/schemas/Actor"
+        comments:
+          type: integer
+          description: How many comments GitHub counts on the conversation.
+        created_at:
+          type: string
+          format: date-time
+        last_activity_at:
+          type: string
+          format: date-time
+        closed_at:
+          type: string
+          format: date-time
+        merged_at:
+          type: string
+          format: date-time
+        url:
+          type: string
+          description: The thread on GitHub.
+    EntryPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Entry"
+        next_page_token:
+          type: string
+          description: Reads the entries after this page. Absent on the last.
+        previous_page_token:
+          type: string
+          description: Reads the entries before this page. Absent on the first.
+    Entry:
+      description: >-
+        One item of a conversation. A comment or a review has an author
+        and a body; a review carries its line comments. An event is a
+        state change: opened, closed, reopened, merged, a push, a label,
+        an assignment or a review request.
+      type: object
+      required: [id, kind, at]
+      properties:
+        id:
+          type: string
+          description: Stable within the thread, and the anchor a link to it uses.
+        kind:
+          type: string
+          enum: [comment, review, review_comment, event]
+        at:
+          type: string
+          format: date-time
+          description: When it happened.
+        author:
+          $ref: "#/components/schemas/Actor"
+        body:
+          type: string
+        review_state:
+          type: string
+          enum: [approved, changes_requested, commented, dismissed]
+        comments:
+          type: array
+          description: A review's line comments, oldest first.
+          items:
+            $ref: "#/components/schemas/ReviewComment"
+        review_comment:
+          $ref: "#/components/schemas/ReviewComment"
+        event:
+          type: string
+          description: >-
+            What happened, for an event: opened, closed, reopened, merged,
+            head_changed, labeled, unlabeled, assigned, unassigned,
+            review_requested, review_request_removed, ready_for_review or
+            converted_to_draft.
+        subject:
+          type: string
+          description: What an event was about, where it has one (the label, the person, the commit).
     ReviewCommentList:
       type: object
       required: [items]

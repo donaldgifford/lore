@@ -50,6 +50,9 @@ func runAPI(args []string, stdout, stderr io.Writer) int {
 			Build: api.Build{Version: version, Commit: commit, Date: date},
 			Auth:  signIn.auth,
 			Inbox: service.NewInbox(reader, nil),
+			Threads: service.NewThreads(&service.ThreadsOptions{
+				Reader: reader, WebBase: signIn.webBase, BodiesStored: r.cfg.Sync.CommentBodies,
+			}),
 			Review: service.NewReview(&service.ReviewOptions{
 				Reader: reader, State: store.NewReviews(r.store), Tokens: signIn.tokens, WebBase: signIn.webBase,
 				Actions: service.ActionOptions{
