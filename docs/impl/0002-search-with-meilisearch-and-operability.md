@@ -860,7 +860,7 @@ found.
       than 1,000 results
 - [ ] Keep the previous results on screen while the next load, and cancel
       requests that were overtaken
-- [ ] Keep the query out of the BFF's logs and spans
+- [x] Keep the query out of the BFF's logs and spans
 - [ ] Tests: the keyboard, the tabs and their totals, facets editing the
       query, the queue from a selection, each state, and a snippet that
       contains markup

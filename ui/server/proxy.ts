@@ -117,7 +117,7 @@ export function mountProxy(app: Hono, deps: ProxyDeps): void {
       upstream = await deps.fetch(target, { method, headers, redirect: "manual", ...(body ? { body } : {}) });
     } catch (err) {
       endClientSpan(span, undefined);
-      deps.log("error", "api upstream unreachable", { [Field.requestId]: requestId, [Field.error]: String(err) });
+      deps.log("error", "api upstream unreachable", { [Field.requestId]: requestId, [Field.error]: withoutTarget(String(err), target) });
       return problem(502, "Bad Gateway", "the API is unreachable");
     }
     endClientSpan(span, upstream.status);
@@ -136,4 +136,14 @@ export function mountProxy(app: Hono, deps: ProxyDeps): void {
     c.status(upstream.status as StatusCode);
     return c.newResponse(method === "HEAD" ? null : upstream.body);
   });
+}
+
+// withoutTarget is an error's text with the URL it was about taken out:
+// the path can name a repository, and the query holds what was searched
+// for (IMPL-0002 Phase 10).
+export function withoutTarget(text: string, target: URL): string {
+  let out = text.replaceAll(target.href, "<api>");
+  if (target.search) out = out.replaceAll(target.search, "");
+  if (target.pathname !== "/") out = out.replaceAll(target.pathname, "<path>");
+  return out;
 }
