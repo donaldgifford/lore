@@ -134,9 +134,35 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Event:      r.Header.Get(HeaderEvent),
 		ReceivedAt: h.now(),
 	}
-	status, outcome := h.serve(w, r, &meta)
+	var got translated
+	status, outcome := h.serve(w, r, &meta, &got)
 	w.WriteHeader(status)
 	h.metrics.Webhook(meta.App, metricEvent(meta.Event), outcome)
+	h.logDelivery(r.Context(), &meta, &got, outcome, status)
+}
+
+// translated is what the delivery line reports of a translation.
+type translated struct {
+	action         string
+	installationID int64
+	repoID         int64
+}
+
+// logDelivery writes the one line every answered delivery leaves, rejected
+// ones included: which delivery it was, what lore made of it, and how
+// long that took. Searching the logs by delivery id always finds it.
+func (h *Handler) logDelivery(ctx context.Context, meta *Meta, got *translated, outcome string, status int) {
+	h.log.InfoContext(ctx, "delivery",
+		observability.FieldDeliveryID, observability.LogSafe(meta.GUID),
+		observability.FieldEvent, metricEvent(meta.Event),
+		observability.FieldAction, observability.LogSafe(got.action),
+		observability.FieldApp, meta.App,
+		observability.FieldInstallationID, got.installationID,
+		observability.FieldRepoID, got.repoID,
+		observability.FieldOutcome, outcome,
+		observability.FieldStatus, status,
+		observability.FieldDurationMS, h.now().Sub(meta.ReceivedAt).Milliseconds(),
+	)
 }
 
 // metricEvent keeps the event label to names lore knows, so a caller
@@ -151,7 +177,7 @@ func metricEvent(event string) string {
 const eventPing = "ping"
 
 // serve decides the answer and the outcome.
-func (h *Handler) serve(w http.ResponseWriter, r *http.Request, meta *Meta) (status int, outcome string) {
+func (h *Handler) serve(w http.ResponseWriter, r *http.Request, meta *Meta, got *translated) (status int, outcome string) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
 		return http.StatusMethodNotAllowed, OutcomeRejected
@@ -178,16 +204,17 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, meta *Meta) (sta
 	if meta.Event == eventPing {
 		return http.StatusOK, OutcomeIgnored
 	}
-	return h.record(r.Context(), meta, payload)
+	return h.record(r.Context(), meta, payload, got)
 }
 
 // record translates a verified delivery and writes it down.
-func (h *Handler) record(ctx context.Context, meta *Meta, payload []byte) (status int, outcome string) {
+func (h *Handler) record(ctx context.Context, meta *Meta, payload []byte, got *translated) (status int, outcome string) {
 	// GitHub hanging up must not cut the write short; the deadline does.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), h.deadline)
 	defer cancel()
 
 	tr, terr := h.translator.Translate(meta, payload)
+	*got = translated{action: tr.Action, installationID: tr.InstallationID, repoID: tr.RepoID}
 	d := store.Delivery{
 		GUID:           meta.GUID,
 		Event:          meta.Event,

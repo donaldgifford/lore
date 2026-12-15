@@ -267,7 +267,7 @@ traces share field names, so they land together.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] Logs: write one `info` line for every delivery `ingest` answers, with
+- [x] Logs: write one `info` line for every delivery `ingest` answers, with
       delivery id, event, action, installation id, repository id, outcome
       and duration. Today a delivery that worked leaves no line
 - [ ] Logs: carry the delivery id through the outbox payload and the
