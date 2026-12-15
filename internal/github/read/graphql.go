@@ -127,6 +127,16 @@ const (
   rateLimit { cost remaining resetAt }
 }` + issueFields + actorFragment
 
+	issuesQuery = `query Issues($owner: String!, $name: String!, $states: [IssueState!], $first: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    issues(states: $states, first: $first, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) {
+      nodes { ...issue }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+  rateLimit { cost remaining resetAt }
+}` + issueFields + actorFragment
+
 	threadFilesQuery = `query ThreadFiles($owner: String!, $name: String!, $number: Int!, $after: String!) {
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
@@ -599,6 +609,54 @@ func (c *Client) Issue(ctx context.Context, owner, name string, number int) (*Sn
 	return &snap, out.RateLimit, nil
 }
 
+// listVars is the variables of a repository's pull request or issue
+// listing: every state when states is empty.
+func listVars(owner, name string, states []string, first int, after string) map[string]any {
+	v := map[string]any{"owner": owner, "name": name, "first": first, "after": cursor(after)}
+	if len(states) > 0 {
+		v["states"] = states
+	}
+	return v
+}
+
+// Issue states, as Issues filters by them.
+const (
+	IssueOpen   = "OPEN"
+	IssueClosed = "CLOSED"
+)
+
+// Issues reads one page of a repository's issues in the given states
+// (all of them when states is empty), most recently updated first.
+// GitHub's issues connection holds no pull requests.
+func (c *Client) Issues(
+	ctx context.Context, owner, name string, states []string, first int, after string,
+) ([]Snapshot, Page, Cost, error) {
+	var out struct {
+		Repository *struct {
+			Issues struct {
+				Nodes    []issueNode `json:"nodes"`
+				PageInfo Page        `json:"pageInfo"`
+			} `json:"issues"`
+		} `json:"repository"`
+		RateLimit Cost `json:"rateLimit"`
+	}
+	v := listVars(owner, name, states, first, after)
+	err := c.gh.GraphQL(ctx, issuesQuery, v, &out)
+	c.spent(out.RateLimit)
+	if err != nil {
+		return nil, Page{}, out.RateLimit, fmt.Errorf("list issues of %s/%s: %w", owner, name, err)
+	}
+	if out.Repository == nil {
+		return nil, Page{}, out.RateLimit, nil
+	}
+	nodes := out.Repository.Issues.Nodes
+	snaps := make([]Snapshot, 0, len(nodes))
+	for i := range nodes {
+		snaps = append(snaps, nodes[i].snapshot())
+	}
+	return snaps, out.Repository.Issues.PageInfo, out.RateLimit, nil
+}
+
 // ThreadFiles reads the page of a pull request's changed files after a
 // cursor.
 func (c *Client) ThreadFiles(ctx context.Context, owner, name string, number int, after string) ([]store.File, Page, Cost, error) {
@@ -646,10 +704,7 @@ func (c *Client) Pulls(
 		} `json:"repository"`
 		RateLimit Cost `json:"rateLimit"`
 	}
-	v := map[string]any{"owner": owner, "name": name, "first": first, "after": cursor(after)}
-	if len(states) > 0 {
-		v["states"] = states
-	}
+	v := listVars(owner, name, states, first, after)
 	err := c.gh.GraphQL(ctx, pullsQuery, v, &out)
 	c.spent(out.RateLimit)
 	if err != nil {

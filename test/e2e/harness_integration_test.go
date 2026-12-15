@@ -273,6 +273,7 @@ func (s *stack) install(prs ...fakegithub.PR) {
 	s.gh.SetPulls(prs...)
 	s.accepted("installation", fakegithub.InstallationEvent("created", &installation, alice, api, scratch))
 	s.eventually("the backfill of acme/api", func() bool {
-		return s.count(`SELECT count(*) FROM repo_sync WHERE repo_id = $1 AND backfill_state = 'done'`, api.ID) == 1
+		return s.count(`SELECT count(*) FROM repo_sync
+			WHERE repo_id = $1 AND backfill_state = 'done' AND issues_state = 'done'`, api.ID) == 1
 	})
 }

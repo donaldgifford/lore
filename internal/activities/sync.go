@@ -22,6 +22,7 @@ const (
 	opIssue          = "Issue"
 	opThreadFiles    = "ThreadFiles"
 	opPulls          = "Pulls"
+	opIssues         = "Issues"
 	opUpdatedThreads = "UpdatedThreads"
 )
 

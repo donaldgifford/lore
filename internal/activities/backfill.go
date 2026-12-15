@@ -28,17 +28,43 @@ const (
 	phaseTail   = "tail"
 )
 
-// backfillPageSize is how many pull requests one page reads. Each also
-// costs up to three REST listings.
+// backfillPageSize is how many threads one page reads. Each also costs
+// up to three REST listings.
 const backfillPageSize = 20
 
-// BackfillPage reads one page of a repository's pull requests into the
-// store, with everything written on each, and saves the cursor. The
-// cursor is saved only after the page is applied, so a page that fails
-// part way is read again, and applying it again changes nothing.
+// pass is one of a repository's two backfills: its pull requests, then
+// its issues. Each has its own state and cursor, so a repository whose
+// pull requests were backfilled before lore had issues gets its issues
+// without reading its pull requests again.
+type pass struct {
+	issues bool
+	state  store.RepoSync
+}
+
+// list reads a page of the pass's threads.
+func (p *pass) list(ctx context.Context, job *recording, phase, cursor string) ([]read.Snapshot, read.Page, read.Cost, error) {
+	c, owner, name := job.inst.client, job.repo.OwnerLogin, job.repo.Name
+	if p.issues {
+		return c.Issues(ctx, owner, name, issueStates(phase), backfillPageSize, cursor)
+	}
+	return c.Pulls(ctx, owner, name, states(phase), backfillPageSize, cursor)
+}
+
+func (p *pass) op() string {
+	if p.issues {
+		return opIssues
+	}
+	return opPulls
+}
+
+// BackfillPage reads one page of a repository's pull requests, or once
+// they are done its issues, into the store, with everything written on
+// each, and saves the cursor. The cursor is saved only after the page is
+// applied, so a page that fails part way is read again, and applying it
+// again changes nothing.
 func (a *Activities) BackfillPage(ctx context.Context, in *workflows.BackfillInput) (*workflows.BackfillResult, error) {
 	res := new(workflows.BackfillResult)
-	state, repo, done, err := a.backfillState(ctx, in.RepoID)
+	p, repo, done, err := a.backfillState(ctx, in.RepoID)
 	if err != nil || done {
 		res.Done = done
 		return res, err
@@ -48,20 +74,20 @@ func (a *Activities) BackfillPage(ctx context.Context, in *workflows.BackfillInp
 		res.Done = gone
 		return res, err
 	}
-	if state.StartedAt.IsZero() {
+	if p.state.StartedAt.IsZero() {
 		// The start time has to be on record before the first read: the
 		// tail phase reads back to it.
-		if state, err = a.beginBackfill(ctx, in.RepoID); err != nil {
+		if p.state, err = a.beginBackfill(ctx, in.RepoID, p.issues); err != nil {
 			return nil, err
 		}
 	}
 
-	phase, cursor := splitCursor(state.Cursor)
+	phase, cursor := splitCursor(p.state.Cursor)
 	job := recording{
 		inst: inst, repo: &repo, source: store.SourceBackfill, deep: true,
 		key: eventKey(ctx, store.SourceBackfill), usage: &res.Usage, observedAt: a.now(),
 	}
-	page, reached, err := a.recordPage(ctx, &job, phase, cursor, state.StartedAt, &res.Threads)
+	page, reached, err := a.recordPage(ctx, &job, &p, phase, cursor, &res.Threads)
 	gone, err = a.settle(inst.ID, inst.client, &res.Usage, err)
 	if err != nil || gone || !res.RetryAt.IsZero() {
 		res.Done = gone
@@ -69,43 +95,57 @@ func (a *Activities) BackfillPage(ctx context.Context, in *workflows.BackfillInp
 	}
 
 	next := advance(phase, page, reached)
-	if err := a.store.SaveRepoSync(ctx, in.RepoID, next); err != nil {
+	if err := a.saveBackfill(ctx, in.RepoID, p.issues, next); err != nil {
 		return nil, err
 	}
-	res.Done = next.State == store.BackfillDone
+	// The pull requests finishing leaves the issues to read.
+	res.Done = p.issues && next.State == store.BackfillDone
 	return res, nil
 }
 
-// backfillState reads where a repository's backfill has got to. done is
-// true when there is nothing left to read: the backfill finished, or the
-// repository is gone or no longer one lore syncs.
-func (a *Activities) backfillState(ctx context.Context, repoID int64) (state store.RepoSync, repo db.Repo, done bool, err error) {
-	if state, err = a.store.RepoSync(ctx, repoID); err != nil {
-		return state, repo, false, err
+func (a *Activities) saveBackfill(ctx context.Context, repoID int64, issues bool, s store.RepoSync) error {
+	if issues {
+		return a.store.SaveIssueSync(ctx, repoID, s)
+	}
+	return a.store.SaveRepoSync(ctx, repoID, s)
+}
+
+// backfillState reads where a repository's backfill has got to: the pass
+// to carry on with. done is true when there is nothing left to read: both
+// passes finished, or the repository is gone or no longer one lore syncs.
+func (a *Activities) backfillState(ctx context.Context, repoID int64) (p pass, repo db.Repo, done bool, err error) {
+	if p.state, err = a.store.RepoSync(ctx, repoID); err != nil {
+		return p, repo, false, err
+	}
+	if p.state.State == store.BackfillDone {
+		p.issues = true
+		if p.state, err = a.store.IssueSync(ctx, repoID); err != nil {
+			return p, repo, false, err
+		}
 	}
 	repo, err = a.store.Repo(ctx, repoID)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		return state, repo, true, nil
+		return p, repo, true, nil
 	case err != nil:
-		return state, repo, false, err
+		return p, repo, false, err
 	}
-	return state, repo, state.State == store.BackfillDone || !syncable(&repo), nil
+	return p, repo, (p.issues && p.state.State == store.BackfillDone) || !syncable(&repo), nil
 }
 
-// recordPage reads one page of pull requests and records the ones the
-// phase wants, counting them in threads. reached is true when the phase
-// has read as far back as it goes.
+// recordPage reads one page of the pass's threads and records the ones
+// the phase wants, counting them in threads. reached is true when the
+// phase has read as far back as it goes.
 func (a *Activities) recordPage(
-	ctx context.Context, job *recording, phase, cursor string, started time.Time, threads *int,
+	ctx context.Context, job *recording, p *pass, phase, cursor string, threads *int,
 ) (page read.Page, reached bool, err error) {
-	snaps, page, cost, err := job.inst.client.Pulls(ctx, job.repo.OwnerLogin, job.repo.Name, states(phase), backfillPageSize, cursor)
-	a.spent(job.usage, opPulls, cost)
+	snaps, page, cost, err := p.list(ctx, job, phase, cursor)
+	a.spent(job.usage, p.op(), cost)
 	if err != nil {
 		return page, false, err
 	}
 	for i := range snaps {
-		skip, reached := a.past(phase, snaps[i].Thread, started)
+		skip, reached := a.past(phase, snaps[i].Thread, p.state.StartedAt)
 		if reached {
 			return page, true, nil
 		}
@@ -121,11 +161,14 @@ func (a *Activities) recordPage(
 	return page, false, nil
 }
 
-// beginBackfill records that a repository's backfill has begun.
-func (a *Activities) beginBackfill(ctx context.Context, repoID int64) (store.RepoSync, error) {
+// beginBackfill records that one of a repository's backfills has begun.
+func (a *Activities) beginBackfill(ctx context.Context, repoID int64, issues bool) (store.RepoSync, error) {
 	begin := store.RepoSync{State: store.BackfillRunning, Cursor: joinCursor(phaseOpen, "")}
-	if err := a.store.SaveRepoSync(ctx, repoID, begin); err != nil {
+	if err := a.saveBackfill(ctx, repoID, issues, begin); err != nil {
 		return store.RepoSync{}, err
+	}
+	if issues {
+		return a.store.IssueSync(ctx, repoID)
 	}
 	return a.store.RepoSync(ctx, repoID)
 }
@@ -162,6 +205,19 @@ func states(phase string) []string {
 		return []string{read.PullOpen}
 	case phaseClosed:
 		return []string{read.PullClosed, read.PullMerged}
+	default:
+		return nil
+	}
+}
+
+// issueStates is the issue states a phase reads: all of them for the
+// tail.
+func issueStates(phase string) []string {
+	switch phase {
+	case phaseOpen:
+		return []string{read.IssueOpen}
+	case phaseClosed:
+		return []string{read.IssueClosed}
 	default:
 		return nil
 	}

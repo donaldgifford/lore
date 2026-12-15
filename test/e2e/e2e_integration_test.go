@@ -62,6 +62,30 @@ func pulls(now time.Time) []fakegithub.PR {
 	}
 }
 
+// issues is the issues of acme/api: an open one with a conversation, and
+// one closed as not planned. They number after the pull requests.
+func issues(now time.Time) []fakegithub.Issue {
+	day := 24 * time.Hour
+	at := func(d time.Duration) time.Time { return now.Add(-d).Truncate(time.Second) }
+	closed := at(4 * day)
+	return []fakegithub.Issue{
+		{
+			RepoID: api.ID, Number: 10, Title: "The widget wobbles", Body: "It wobbles.", Author: bob,
+			CreatedAt: at(5 * day), UpdatedAt: at(1 * day),
+			Labels:    []fakegithub.Label{{Name: "bug", Color: "d73a4a"}},
+			Assignees: []fakegithub.User{alice},
+			Comments: []fakegithub.Comment{
+				{ID: 41, Author: alice, Body: "Seen it.", CreatedAt: at(1 * day), UpdatedAt: at(1 * day)},
+			},
+		},
+		{
+			RepoID: api.ID, Number: 11, Title: "Paint it blue", Author: alice,
+			State: fakegithub.StateClosed, StateReason: fakegithub.ReasonNotPlanned,
+			CreatedAt: at(6 * day), UpdatedAt: closed, ClosedAt: &closed,
+		},
+	}
+}
+
 // TestInstallAndBackfill: installing the App on an account brings in the
 // history of the repositories in scope, and nothing of the others,
 // without lore writing anything to GitHub.
@@ -69,10 +93,29 @@ func TestInstallAndBackfill(t *testing.T) {
 	t.Parallel()
 	s := start(t)
 	s.gh.SetTeams(fakegithub.Team{ID: 70, Org: account, Slug: "platform", Name: "Platform", Members: []fakegithub.User{alice, bob}})
+	s.gh.SetIssues(issues(time.Now())...)
 	s.install(pulls(time.Now())...)
 
-	if got := s.count(`SELECT count(*) FROM threads WHERE repo_id = $1`, api.ID); got != 3 {
-		t.Errorf("threads of acme/api = %d, want 3", got)
+	if got := s.count(`SELECT count(*) FROM threads WHERE repo_id = $1 AND kind = 'pull'`, api.ID); got != 3 {
+		t.Errorf("pull requests of acme/api = %d, want 3", got)
+	}
+	if got := s.count(`SELECT count(*) FROM threads WHERE repo_id = $1 AND kind = 'issue'`, api.ID); got != 2 {
+		t.Errorf("issues of acme/api = %d, want 2", got)
+	}
+	if got := s.count(`SELECT count(*) FROM pulls WHERE repo_id = $1 AND number >= 10`, api.ID); got != 0 {
+		t.Errorf("pull rows of issues = %d, want none", got)
+	}
+	if got := query[string](s, `SELECT state || '/' || state_reason FROM threads WHERE repo_id = $1 AND number = 11`, api.ID); got != "closed/not_planned" {
+		t.Errorf("state of issue 11 = %q, want closed/not_planned", got)
+	}
+	for query, want := range map[string]int{
+		`SELECT count(*) FROM entries WHERE number = 10 AND kind = 'comment'`: 1,
+		`SELECT count(*) FROM thread_labels WHERE number = 10`:                1,
+		`SELECT count(*) FROM assignees WHERE number = 10`:                    1,
+	} {
+		if got := s.count(query); got != want {
+			t.Errorf("%s = %d, want %d", query, got, want)
+		}
 	}
 	for number, want := range map[int]string{1: "open", 2: "merged", 3: "closed"} {
 		if got := query[string](s, `SELECT state FROM threads WHERE repo_id = $1 AND number = $2`, api.ID, number); got != want {
@@ -90,8 +133,8 @@ func TestInstallAndBackfill(t *testing.T) {
 	if got := s.count(`SELECT count(*) FROM pull_files WHERE repo_id = $1 AND number = 1`, api.ID); got != 1 {
 		t.Errorf("changed files of #1 = %d, want 1", got)
 	}
-	if got := s.count(`SELECT count(*) FROM events WHERE source = 'backfill' AND kind = 'thread.synced'`); got != 3 {
-		t.Errorf("backfilled thread events = %d, want 3", got)
+	if got := s.count(`SELECT count(*) FROM events WHERE source = 'backfill' AND kind = 'thread.synced'`); got != 5 {
+		t.Errorf("backfilled thread events = %d, want 5", got)
 	}
 
 	if query[bool](s, `SELECT in_scope FROM repos WHERE id = $1`, scratch.ID) {

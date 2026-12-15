@@ -141,18 +141,45 @@ type RepoSync struct {
 // RepoSync returns a repository's backfill state: pending, with no
 // cursor, for a repository that has never been backfilled.
 func (w *Writer) RepoSync(ctx context.Context, repoID int64) (RepoSync, error) {
+	pulls, _, err := w.repoSyncs(ctx, repoID)
+	return pulls, err
+}
+
+// IssueSync returns the state of a repository's issue backfill, which is
+// separate from its pull requests'.
+func (w *Writer) IssueSync(ctx context.Context, repoID int64) (RepoSync, error) {
+	_, issues, err := w.repoSyncs(ctx, repoID)
+	return issues, err
+}
+
+// SaveIssueSync records the state of a repository's issue backfill.
+func (w *Writer) SaveIssueSync(ctx context.Context, repoID int64, s RepoSync) error {
+	if err := db.New(w.pool).UpsertIssueSync(ctx, db.UpsertIssueSyncParams{
+		RepoID: repoID, IssuesState: s.State, IssuesCursor: s.Cursor,
+	}); err != nil {
+		return fmt.Errorf("save issue backfill state of %d: %w", repoID, err)
+	}
+	return nil
+}
+
+// repoSyncs reads both backfills of a repository.
+func (w *Writer) repoSyncs(ctx context.Context, repoID int64) (pulls, issues RepoSync, err error) {
 	row, err := db.New(w.pool).GetRepoSync(ctx, repoID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return RepoSync{State: BackfillPending}, nil
+		return RepoSync{State: BackfillPending}, RepoSync{State: BackfillPending}, nil
 	}
 	if err != nil {
-		return RepoSync{}, fmt.Errorf("read backfill state of %d: %w", repoID, err)
+		return RepoSync{}, RepoSync{}, fmt.Errorf("read backfill state of %d: %w", repoID, err)
 	}
-	out := RepoSync{State: row.BackfillState, Cursor: row.BackfillCursor}
+	pulls = RepoSync{State: row.BackfillState, Cursor: row.BackfillCursor}
 	if row.BackfillStartedAt != nil {
-		out.StartedAt = *row.BackfillStartedAt
+		pulls.StartedAt = *row.BackfillStartedAt
 	}
-	return out, nil
+	issues = RepoSync{State: row.IssuesState, Cursor: row.IssuesCursor}
+	if row.IssuesStartedAt != nil {
+		issues.StartedAt = *row.IssuesStartedAt
+	}
+	return pulls, issues, nil
 }
 
 // SaveRepoSync records where a repository's backfill has got to, so a

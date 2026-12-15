@@ -455,7 +455,7 @@ has a `kind`. INV-0001 counted 348 issues, beside 3,552 pull requests.
       noting them, and ask for a sync where the payload is not enough
 - [x] A deleted issue leaves the store. A transferred one leaves its old
       repository, and arrives in the new one if that is in scope
-- [ ] Backfill: an issue pass with a cursor of its own, so that repositories
+- [x] Backfill: an issue pass with a cursor of its own, so that repositories
       already backfilled get their issues without reading their pull
       requests again
 - [ ] Repair: find issues as well as pull requests updated since the last

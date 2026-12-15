@@ -205,6 +205,10 @@ type RepoSync struct {
 	BackfillStartedAt *time.Time
 	BackfillDoneAt    *time.Time
 	UpdatedAt         time.Time
+	IssuesState       string
+	IssuesCursor      string
+	IssuesStartedAt   *time.Time
+	IssuesDoneAt      *time.Time
 }
 
 type ReviewDraft struct {
