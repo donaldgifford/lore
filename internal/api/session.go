@@ -65,6 +65,9 @@ func (s *Server) authenticate(next gen.StrictHandlerFunc, operationID string) ge
 			WriteProblem(w, r, status, code, "")
 			return nil, nil
 		}
+		if id, ok := person.UserID(); ok {
+			noteUser(ctx, id)
+		}
 		ctx = auth.WithPrincipal(ctx, person)
 		return next(ctx, w, r.WithContext(ctx), request)
 	}

@@ -273,7 +273,7 @@ traces share field names, so they land together.
 - [x] Logs: carry the delivery id through the outbox payload and the
       `SyncThread` hint into the worker's log lines. A sync that answers
       several hints logs the first id and how many there were
-- [ ] Logs: add the response size and the signed-in user's GitHub id to the
+- [x] Logs: add the response size and the signed-in user's GitHub id to the
       API's request line ([question
       14](#14-what-identifies-a-person-in-the-logs)). Keep logging the route
       pattern and not the path
