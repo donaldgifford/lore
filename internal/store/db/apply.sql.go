@@ -46,6 +46,15 @@ func (q *Queries) DeleteAllOwners(ctx context.Context) error {
 	return err
 }
 
+const deleteAllRemovedThreads = `-- name: DeleteAllRemovedThreads :exec
+DELETE FROM removed_threads
+`
+
+func (q *Queries) DeleteAllRemovedThreads(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteAllRemovedThreads)
+	return err
+}
+
 const deleteAllRepos = `-- name: DeleteAllRepos :exec
 DELETE FROM repos
 `
@@ -155,6 +164,15 @@ func (q *Queries) DeleteRepoLabels(ctx context.Context, repoID int64) error {
 	return err
 }
 
+const deleteRepoRemovedThreads = `-- name: DeleteRepoRemovedThreads :exec
+DELETE FROM removed_threads WHERE repo_id = $1
+`
+
+func (q *Queries) DeleteRepoRemovedThreads(ctx context.Context, repoID int64) error {
+	_, err := q.db.Exec(ctx, deleteRepoRemovedThreads, repoID)
+	return err
+}
+
 const deleteRepoSync = `-- name: DeleteRepoSync :exec
 DELETE FROM repo_sync WHERE repo_id = $1
 `
@@ -225,6 +243,37 @@ DELETE FROM team_members WHERE team_id = $1
 
 func (q *Queries) DeleteTeamMembers(ctx context.Context, teamID int64) error {
 	_, err := q.db.Exec(ctx, deleteTeamMembers, teamID)
+	return err
+}
+
+const deleteThread = `-- name: DeleteThread :execrows
+DELETE FROM threads WHERE repo_id = $1 AND number = $2
+`
+
+type DeleteThreadParams struct {
+	RepoID int64
+	Number int32
+}
+
+func (q *Queries) DeleteThread(ctx context.Context, arg DeleteThreadParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteThread, arg.RepoID, arg.Number)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteThreadEntries = `-- name: DeleteThreadEntries :exec
+DELETE FROM entries WHERE repo_id = $1 AND number = $2
+`
+
+type DeleteThreadEntriesParams struct {
+	RepoID int64
+	Number int32
+}
+
+func (q *Queries) DeleteThreadEntries(ctx context.Context, arg DeleteThreadEntriesParams) error {
+	_, err := q.db.Exec(ctx, deleteThreadEntries, arg.RepoID, arg.Number)
 	return err
 }
 
@@ -436,6 +485,23 @@ func (q *Queries) InsertPullFiles(ctx context.Context, arg InsertPullFilesParams
 	return err
 }
 
+const insertRemovedThread = `-- name: InsertRemovedThread :exec
+INSERT INTO removed_threads (repo_id, number, removed_at)
+VALUES ($1, $2, $3)
+ON CONFLICT (repo_id, number) DO NOTHING
+`
+
+type InsertRemovedThreadParams struct {
+	RepoID    int64
+	Number    int32
+	RemovedAt time.Time
+}
+
+func (q *Queries) InsertRemovedThread(ctx context.Context, arg InsertRemovedThreadParams) error {
+	_, err := q.db.Exec(ctx, insertRemovedThread, arg.RepoID, arg.Number, arg.RemovedAt)
+	return err
+}
+
 const insertReviewRequests = `-- name: InsertReviewRequests :exec
 INSERT INTO review_requests (repo_id, number, reviewer_kind, reviewer_id, reviewer_name)
 SELECT $1, $2, r.kind, r.id, r.name
@@ -535,6 +601,22 @@ func (q *Queries) InsertTimeline(ctx context.Context, arg InsertTimelineParams) 
 		arg.OccurredAt,
 	)
 	return err
+}
+
+const isThreadRemoved = `-- name: IsThreadRemoved :one
+SELECT EXISTS (SELECT 1 FROM removed_threads WHERE repo_id = $1 AND number = $2)
+`
+
+type IsThreadRemovedParams struct {
+	RepoID int64
+	Number int32
+}
+
+func (q *Queries) IsThreadRemoved(ctx context.Context, arg IsThreadRemovedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isThreadRemoved, arg.RepoID, arg.Number)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const markRepoPurged = `-- name: MarkRepoPurged :exec
@@ -1038,19 +1120,20 @@ func (q *Queries) UpsertTeam(ctx context.Context, arg UpsertTeamParams) error {
 
 const upsertThread = `-- name: UpsertThread :exec
 INSERT INTO threads (
-    repo_id, number, kind, node_id, title, body, state, author_id,
+    repo_id, number, kind, node_id, title, body, state, state_reason, author_id,
     author_login, locked, comments_count, created_at, updated_at, closed_at,
     observed_at
 ) VALUES (
-    $1, $2, 'pull', $3, $4, $5, $6, $7,
-    $8, $9, $10, $11, $12, $13,
-    $14
+    $1, $2, $3, $4, $5, $6, $7, $8, $9,
+    $10, $11, $12, $13, $14, $15,
+    $16
 )
 ON CONFLICT (repo_id, number) DO UPDATE SET
     node_id        = excluded.node_id,
     title          = excluded.title,
     body           = excluded.body,
     state          = excluded.state,
+    state_reason   = excluded.state_reason,
     author_id      = excluded.author_id,
     author_login   = excluded.author_login,
     locked         = excluded.locked,
@@ -1064,10 +1147,12 @@ ON CONFLICT (repo_id, number) DO UPDATE SET
 type UpsertThreadParams struct {
 	RepoID        int64
 	Number        int32
+	Kind          string
 	NodeID        string
 	Title         string
 	Body          string
 	State         string
+	StateReason   string
 	AuthorID      *int64
 	AuthorLogin   string
 	Locked        bool
@@ -1082,10 +1167,12 @@ func (q *Queries) UpsertThread(ctx context.Context, arg UpsertThreadParams) erro
 	_, err := q.db.Exec(ctx, upsertThread,
 		arg.RepoID,
 		arg.Number,
+		arg.Kind,
 		arg.NodeID,
 		arg.Title,
 		arg.Body,
 		arg.State,
+		arg.StateReason,
 		arg.AuthorID,
 		arg.AuthorLogin,
 		arg.Locked,

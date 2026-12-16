@@ -56,6 +56,12 @@ export const browserSession: SessionSource = {
 const SourceContext = createContext<SessionSource>(browserSession);
 const MeContext = createContext<Me | undefined>(undefined);
 
+// useSessionSource is where the session comes from, for a page outside
+// the gate that wants to know who, if anyone, is signed in.
+export function useSessionSource(): SessionSource {
+  return useContext(SourceContext);
+}
+
 // SessionProvider replaces where the session comes from.
 export function SessionProvider({ source, children }: { source: SessionSource; children: ReactNode }) {
   return <SourceContext.Provider value={source}>{children}</SourceContext.Provider>;

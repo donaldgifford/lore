@@ -1,7 +1,7 @@
 import type { Hono } from "hono";
 
 import type { Config } from "./config";
-import type { Logger } from "./log";
+import { Field, type Logger } from "./log";
 import type { UpstreamFetch } from "./upstream";
 
 // A probe result is reused for upstreamCacheMs, so a burst of kubelet
@@ -34,7 +34,7 @@ export function mountHealth(app: Hono, deps: HealthDeps): void {
       });
       ok = res.ok;
     } catch (err) {
-      deps.log("warn", "api upstream health probe failed", { error: String(err) });
+      deps.log("warn", "api upstream health probe failed", { [Field.error]: String(err) });
     }
     cached = { ok, at: now() };
     return ok;

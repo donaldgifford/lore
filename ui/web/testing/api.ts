@@ -67,6 +67,44 @@ export function toPull(p: Pull): Schemas["Pull"] {
   };
 }
 
+// toThread is a fixture pull request as the thread page's header.
+export function toThread(p: Pull): Schemas["Thread"] {
+  const pull = toPull(p);
+  return {
+    repository: pull.repository,
+    number: p.number,
+    kind: "pull",
+    title: p.title,
+    body: p.body,
+    bodies_stored: true,
+    author: pull.author,
+    state: p.state,
+    draft: p.draft,
+    labels: pull.labels,
+    assignees: [],
+    comments: p.comments.length,
+    created_at: p.updatedAt,
+    last_activity_at: p.updatedAt,
+    url: pull.url,
+  };
+}
+
+// toEntries is a fixture pull request's conversation: its opening, then
+// one review holding its line comments.
+export function toEntries(p: Pull): Schemas["Entry"][] {
+  const comments = toComments(p);
+  const opened: Schemas["Entry"] = { id: "opened", kind: "event", event: "opened", at: p.updatedAt, author: { login: p.author, bot: p.bot } };
+  if (comments.length === 0) return [opened];
+  const first = comments[0]!;
+  return [opened, { id: "review-1", kind: "review", at: first.created_at, author: first.author, body: "", review_state: "commented", comments }];
+}
+
+// ThreadFixture replaces what the fake says of one thread.
+export interface ThreadFixture {
+  thread: Schemas["Thread"];
+  entries: Schemas["Entry"][];
+}
+
 function toComments(p: Pull): Schemas["ReviewComment"][] {
   const first = new Map<string, number>();
   return p.comments.map((c, i) => {
@@ -128,6 +166,136 @@ export interface FakeApiOptions {
   refuse?: Refusal | undefined;
   // header changes what a pull request's header says, by id.
   header?: Record<string, Partial<Schemas["Pull"]>>;
+  // threads are issues and pull requests the thread page reads, by id,
+  // beside the fixture pull requests.
+  threads?: Record<string, ThreadFixture>;
+  // search is what /meta and /search say: on, with the fixture pull
+  // requests and their comments, unless it says otherwise.
+  search?: SearchFixture;
+  // status replaces the status the fake reports.
+  status?: Schemas["Status"];
+}
+
+// STATUS is a lore that is healthy and caught up.
+export const STATUS: Schemas["Status"] = {
+  state: "operational",
+  checked_at: new Date(0).toISOString(),
+  components: [
+    { id: "api", state: "operational", summary: "answering" },
+    { id: "postgres", state: "operational", summary: "answering" },
+    { id: "webhooks", state: "operational", summary: "receiving", at: new Date(0).toISOString() },
+    { id: "sync", state: "operational", summary: "nothing waiting" },
+  ],
+};
+
+// SYNC_STATUS is the admin's detail of the fixture repositories.
+export const SYNC_STATUS: Schemas["SyncStatus"] = {
+  installations: [
+    {
+      id: 100,
+      app: "lore-dev",
+      account: "acme-platform",
+      last_repair_at: new Date(0).toISOString(),
+      last_repair_error: "",
+      budget: { resources: [{ name: "core", limit: 5000, remaining: 4200, reset_at: new Date(0).toISOString() }] },
+      repositories: [{ repository: { id: 1, owner: "acme-platform", name: "gateway" }, backfill: "running" }],
+    },
+  ],
+};
+
+// SearchFixture changes how the fake searches.
+export interface SearchFixture {
+  // off is lore without a search block: /meta says so, /search is 501.
+  off?: boolean;
+  // refuse answers every search with this problem until it is cleared.
+  refuse?: Refusal | undefined;
+  // threads and comments replace what is searched.
+  threads?: Schemas["ThreadHit"][];
+  comments?: Schemas["CommentHit"][];
+  // threadsTotal claims more threads than are listed: past what the API
+  // pages through.
+  threadsTotal?: number;
+}
+
+// toThreadHit is a fixture pull request as a search finds it.
+export function toThreadHit(p: Pull): Schemas["ThreadHit"] {
+  const row = toRow(p);
+  const { reason: _, ...fields } = row;
+  return { ...fields, kind: "pull", created_at: p.updatedAt, title_segments: [{ text: p.title, mark: false }], snippet: [], named: false };
+}
+
+// toCommentHits is a fixture pull request's comments as a search finds
+// them: each in the review the thread page shows them under.
+export function toCommentHits(p: Pull): Schemas["CommentHit"][] {
+  const row = toRow(p);
+  return p.comments.map((c) => ({
+    id: "review-1",
+    repository: row.repository,
+    number: p.number,
+    thread_title: p.title,
+    thread_state: p.state,
+    thread_kind: "pull",
+    author: { login: c.author, bot: false },
+    created_at: c.at,
+    snippet: [{ text: c.body, mark: false }],
+  }));
+}
+
+// searchOf answers /search over hits: every word not a prefix must be in
+// a hit's text, is: and repo: narrow, and the first match is marked.
+function searchOf(url: URL, fixture: SearchFixture, pulls: readonly Pull[]): Response {
+  const q = url.searchParams.get("q") ?? "";
+  const tab = url.searchParams.get("in") === "comments" ? "comments" : "threads";
+  const sort = url.searchParams.get("sort") ?? "relevance";
+  const ws = q.split(/\s+/).filter(Boolean);
+  const textWords = ws.filter((w) => !/^-?[a-z]+:/.test(w)).map((w) => w.toLowerCase());
+  const has = (w: string) => ws.some((x) => x.toLowerCase() === w);
+  const repo = ws.find((w) => w.startsWith("repo:"))?.slice(5).toLowerCase();
+  const fits = (h: { repository: { owner: string; name: string }; author: { bot: boolean } }, text: string, kind: string, state: string) =>
+    textWords.every((w) => text.toLowerCase().includes(w)) &&
+    (!has("is:bot") || h.author.bot) &&
+    (!has("-is:bot") || !h.author.bot) &&
+    (!has("is:pr") || kind === "pull") &&
+    (!has("is:issue") || kind === "issue") &&
+    (!has("is:open") || state === "open") &&
+    (!repo || `${h.repository.owner}/${h.repository.name}`.toLowerCase() === repo);
+  const mark = (text: string): Schemas["Segment"][] => {
+    const w = textWords[0];
+    const i = w ? text.toLowerCase().indexOf(w) : -1;
+    if (!w || i < 0) return [{ text, mark: false }];
+    return [{ text: text.slice(0, i), mark: false }, { text: text.slice(i, i + w.length), mark: true }, { text: text.slice(i + w.length), mark: false }].filter((x) => x.text !== "");
+  };
+  const threads = (fixture.threads ?? pulls.map(toThreadHit))
+    .filter((h) => fits(h, `${h.title} ${h.snippet.map((x) => x.text).join("")}`, h.kind, h.state))
+    .map((h) => ({ ...h, title_segments: mark(h.title) }));
+  const comments = (fixture.comments ?? pulls.flatMap(toCommentHits))
+    .filter((h) => fits(h, h.snippet.map((x) => x.text).join(""), h.thread_kind, h.thread_state))
+    .map((h) => ({ ...h, snippet: mark(h.snippet.map((x) => x.text).join("")) }));
+  if (sort === "updated") threads.sort((a, b) => b.last_activity_at.localeCompare(a.last_activity_at));
+  const list: readonly unknown[] = tab === "threads" ? threads : comments;
+  const limit = Number(url.searchParams.get("limit") ?? 20);
+  const from = Number(url.searchParams.get("page_token") ?? 0);
+  const next = from + limit < list.length ? String(from + limit) : undefined;
+  const counts = (values: string[]) => [...new Set(values)].map((value) => ({ value, count: values.filter((v) => v === value).length }));
+  const facetOf: { author: { login: string; bot: boolean }; repository: Schemas["RepositoryRef"] }[] = tab === "threads" ? threads : comments;
+  const repos = new Map(facetOf.map((h) => [h.repository.id, h.repository]));
+  const result: Schemas["SearchResult"] = {
+    query: { text: textWords.join(" "), filters: [], refs: [] },
+    in: tab,
+    threads_total: fixture.threadsTotal ?? threads.length,
+    comments_total: comments.length,
+    facets: {
+      kind: counts(tab === "threads" ? threads.map((h) => h.kind) : comments.map((h) => h.thread_kind)),
+      state: counts(tab === "threads" ? threads.map((h) => h.state) : comments.map((h) => h.thread_state)),
+      bot: counts(facetOf.map((h) => String(h.author.bot))),
+      author: counts(facetOf.map((h) => h.author.login)),
+      label: counts(tab === "threads" ? threads.flatMap((h) => h.labels.map((l) => l.name)) : []),
+      repository: [...repos.values()].map((repository) => ({ repository, count: facetOf.filter((h) => h.repository.id === repository.id).length })),
+    },
+    ...(tab === "threads" ? { threads: threads.slice(from, from + limit) } : { comments: comments.slice(from, from + limit) }),
+    ...(next ? { next_page_token: next } : {}),
+  };
+  return Response.json(result);
 }
 
 const problem = (status: number, code: string) =>
@@ -208,6 +376,37 @@ export function fakeApi(opts: FakeApiOptions = {}): FakeApi {
     return problem(404, "not_found");
   };
 
+  // thread answers getThread and listEntries. A token is where the next
+  // page starts (f) or where the previous one ends (b).
+  const thread = (url: URL): Response | undefined => {
+    const m = /^\/api\/v1\/repos\/([^/]+)\/([^/]+)\/threads\/(\d+)(\/entries)?$/.exec(url.pathname);
+    if (!m) return undefined;
+    const id = `${m[1]}/${m[2]}/${m[3]}`.toLowerCase();
+    const fixture =
+      Object.entries(opts.threads ?? {}).find(([k]) => k.toLowerCase() === id)?.[1] ??
+      ((p) => (p ? { thread: toThread(p), entries: toEntries(p) } : undefined))((opts.pulls ?? PULLS).find((p) => p.id.toLowerCase() === id));
+    if (!fixture) return problem(404, "not_found");
+    if (!m[4]) return Response.json(fixture.thread);
+    const all = fixture.entries;
+    const limit = Number(url.searchParams.get("limit") ?? 50);
+    const token = url.searchParams.get("page_token");
+    let start = 0;
+    let end: number;
+    if (token?.startsWith("b")) {
+      end = Number(token.slice(1));
+      start = Math.max(0, end - limit);
+    } else {
+      if (token) start = Number(token.slice(1));
+      else if (url.searchParams.get("at")) start = Math.max(0, all.findIndex((e) => e.id === url.searchParams.get("at")));
+      end = Math.min(all.length, start + limit);
+    }
+    return Response.json({
+      items: all.slice(start, end),
+      ...(end < all.length ? { next_page_token: `f${end}` } : {}),
+      ...(start > 0 ? { previous_page_token: `b${start}` } : {}),
+    });
+  };
+
   const handle = async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
     requests.push(`${url.pathname}${url.search}`);
@@ -223,6 +422,20 @@ export function fakeApi(opts: FakeApiOptions = {}): FakeApi {
     const all = opts.pulls ?? PULLS;
     const pulls = all.filter((p) => (!author || p.bot === (author === "bots")) && (!owner || p.owner.toLowerCase() === owner) && (!repo || p.repo.toLowerCase() === repo));
 
+    const search = opts.search ?? {};
+    if (url.pathname === "/api/v1/status") return Response.json(opts.status ?? STATUS);
+    if (url.pathname === "/api/v1/status/sync") return Response.json(SYNC_STATUS);
+    if (url.pathname === "/api/v1/meta") {
+      return Response.json({ version: "test", commit: "test", built_at: new Date(0).toISOString(), search: !search.off });
+    }
+    if (url.pathname === "/api/v1/search") {
+      if (search.off) return problem(501, "search_disabled");
+      if (search.refuse) {
+        const { status, code, ...rest } = search.refuse;
+        return new Response(JSON.stringify({ type: "about:blank", title: code, status, code, ...rest }), { status, headers: { "content-type": "application/problem+json" } });
+      }
+      return searchOf(url, search, all);
+    }
     if (url.pathname === "/api/v1/inbox") {
       return Response.json({ views: VIEWS.map((v) => ({ id: v.id, count: pulls.filter((p) => viewOf(p) === v.id).length })) });
     }
@@ -245,7 +458,7 @@ export function fakeApi(opts: FakeApiOptions = {}): FakeApi {
       }
       return Response.json({ items: [...items.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, item]) => item) });
     }
-    return review(url, request.method, body) ?? problem(404, "not_found");
+    return review(url, request.method, body) ?? thread(url) ?? problem(404, "not_found");
   };
   return { requests, writes, drafts, viewed, reviews, fetch: handle };
 }

@@ -20,12 +20,13 @@ WHERE o.id IN (
     SELECT p.id
     FROM outbox p
     WHERE p.done_at IS NULL
+      AND p.kind <> 'index'
       AND (p.not_before IS NULL OR p.not_before <= now())
     ORDER BY p.id
     LIMIT $2
     FOR UPDATE SKIP LOCKED
 )
-RETURNING o.id, o.kind, o.dedupe_key, o.payload, o.attempts, o.created_at
+RETURNING o.id, o.kind, o.dedupe_key, o.payload, o.attempts, o.created_at, o.traceparent
 `
 
 type ClaimOutboxParams struct {
@@ -34,12 +35,13 @@ type ClaimOutboxParams struct {
 }
 
 type ClaimOutboxRow struct {
-	ID        int64
-	Kind      string
-	DedupeKey string
-	Payload   json.RawMessage
-	Attempts  int32
-	CreatedAt time.Time
+	ID          int64
+	Kind        string
+	DedupeKey   string
+	Payload     json.RawMessage
+	Attempts    int32
+	CreatedAt   time.Time
+	Traceparent *string
 }
 
 func (q *Queries) ClaimOutbox(ctx context.Context, arg ClaimOutboxParams) ([]ClaimOutboxRow, error) {
@@ -58,6 +60,7 @@ func (q *Queries) ClaimOutbox(ctx context.Context, arg ClaimOutboxParams) ([]Cla
 			&i.Payload,
 			&i.Attempts,
 			&i.CreatedAt,
+			&i.Traceparent,
 		); err != nil {
 			return nil, err
 		}
@@ -212,19 +215,25 @@ func (q *Queries) InsertEvent(ctx context.Context, arg InsertEventParams) (int64
 }
 
 const insertOutbox = `-- name: InsertOutbox :exec
-INSERT INTO outbox (kind, dedupe_key, payload)
-VALUES ($1, $2, $3)
+INSERT INTO outbox (kind, dedupe_key, payload, traceparent)
+VALUES ($1, $2, $3, $4)
 ON CONFLICT (kind, dedupe_key) WHERE claimed_at IS NULL DO NOTHING
 `
 
 type InsertOutboxParams struct {
-	Kind      string
-	DedupeKey string
-	Payload   json.RawMessage
+	Kind        string
+	DedupeKey   string
+	Payload     json.RawMessage
+	Traceparent *string
 }
 
 func (q *Queries) InsertOutbox(ctx context.Context, arg InsertOutboxParams) error {
-	_, err := q.db.Exec(ctx, insertOutbox, arg.Kind, arg.DedupeKey, arg.Payload)
+	_, err := q.db.Exec(ctx, insertOutbox,
+		arg.Kind,
+		arg.DedupeKey,
+		arg.Payload,
+		arg.Traceparent,
+	)
 	return err
 }
 

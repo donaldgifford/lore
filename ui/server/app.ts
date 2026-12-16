@@ -9,6 +9,7 @@ import { jsonLogger, type Logger } from "./log";
 import { mountProxy } from "./proxy";
 import { sessionCookie } from "./session";
 import { mountStatic, securityHeaders } from "./static";
+import { serverSpans } from "./tracing";
 import type { UpstreamFetch } from "./upstream";
 
 export interface AppDeps {
@@ -27,6 +28,7 @@ const defaultStaticDir = fileURLToPath(new URL("../dist", import.meta.url));
 export function createApp({ config, staticDir = defaultStaticDir, log = jsonLogger, fetch: upstream = fetch }: AppDeps): Hono {
   const app = new Hono();
   const session = sessionCookie(config.sessionKeys);
+  app.use(serverSpans());
   app.use(securityHeaders);
   mountHealth(app, { config, log, fetch: upstream });
   mountAuth(app, { config, session, log, fetch: upstream });

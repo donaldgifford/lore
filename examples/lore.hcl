@@ -80,6 +80,14 @@ tokens {
     key        = "lore-tokens"
     token_file = "/var/run/secrets/openbao/token" # read on every call
     # ca_file  = "/etc/lore/openbao-ca.pem"
+
+    # Instead of token_file: log in as the pod's ServiceAccount through
+    # OpenBao's Kubernetes auth method (RUNBOOK-0001 has the policy).
+    # kubernetes {
+    #   mount    = "kubernetes"
+    #   role     = "lore-api"
+    #   jwt_file = "/var/run/secrets/openbao/serviceaccount/token"
+    # }
   }
 
   # Local development only, instead of transit: a 32-byte key in a file.
@@ -91,4 +99,14 @@ tokens {
 actions {
   enabled       = true               # false makes lore read only
   review_footer = "Reviewed in lore" # the last line of a review; "" adds none
+}
+
+# Where the search index lives: Meilisearch. Optional; without it lore runs
+# without search. The index is derived from the store and can be rebuilt
+# at any time. The api role reads only search_key_file and the worker only
+# index_key_file, so the api role can hold a key that cannot write.
+search {
+  url             = "http://lore-meilisearch:7700"
+  search_key_file = "/etc/lore/secrets/search/search-key"
+  index_key_file  = "/etc/lore/secrets/search/index-key"
 }

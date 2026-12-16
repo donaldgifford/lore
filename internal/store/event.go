@@ -105,7 +105,29 @@ const (
 	// OutboxReconcileInstallation asks for an installation's repository
 	// list to be reconciled with GitHub.
 	OutboxReconcileInstallation OutboxKind = "reconcile_installation"
+	// OutboxIndex asks for a thread's search documents to be written
+	// again from the store, or a purged repository's to be deleted. The
+	// dispatcher does not hand these on one by one: IndexBatch claims
+	// them (IMPL-0002 question 5).
+	OutboxIndex OutboxKind = "index"
 )
+
+// IndexRef is the payload of an OutboxIndex item: a thread, or with no
+// Number a whole repository, whose documents are to match the store.
+type IndexRef struct {
+	RepoID int64 `json:"repo_id"`
+	Number int   `json:"number,omitempty"`
+}
+
+// IndexItem returns the outbox item that asks for ref's documents to be
+// written again.
+func IndexItem(ref IndexRef) OutboxItem {
+	key := fmt.Sprintf("%d/%d", ref.RepoID, ref.Number)
+	if ref.Number == 0 {
+		key = fmt.Sprintf("%d", ref.RepoID)
+	}
+	return OutboxItem{Kind: OutboxIndex, DedupeKey: key, Payload: ref}
+}
 
 // OutboxItem is one row for the outbox. Pending items with the same Kind
 // and DedupeKey collapse into one.
@@ -123,6 +145,9 @@ type ThreadRef struct {
 	Owner          string `json:"owner"`
 	Repo           string `json:"repo"`
 	Number         int    `json:"number"`
+	// Kind is set for an issue; a ref without one is a pull request, or
+	// a thread whose kind the store already knows.
+	Kind ThreadKind `json:"kind,omitempty"`
 }
 
 // SyncThreadItem returns the outbox item that asks for ref to be synced.

@@ -1,0 +1,101 @@
+---
+suite: search, policy and scrape
+templates:
+  - templates/meilisearch-policy.yaml
+  - templates/meilisearch-servicemonitor.yaml
+  - templates/meilisearch.yaml
+values:
+  - values/minimal.yaml
+set:
+  search.mode: bundled
+  search.existingSecret: lore-search
+tests:
+  - it: renders neither by default
+    template: templates/meilisearch-policy.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders no policy for an external Meilisearch
+    template: templates/meilisearch-policy.yaml
+    set:
+      search.mode: external
+      search.url: https://meili.example.com
+      networkPolicy.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: admits the api role and the worker only
+    template: templates/meilisearch-policy.yaml
+    set:
+      networkPolicy.enabled: true
+    asserts:
+      - equal:
+          path: spec.podSelector.matchLabels["app.kubernetes.io/component"]
+          value: meilisearch
+      - lengthEqual:
+          path: spec.ingress
+          count: 1
+      - lengthEqual:
+          path: spec.ingress[0].from
+          count: 2
+      - equal:
+          path: spec.ingress[0].from[0].podSelector.matchLabels["app.kubernetes.io/component"]
+          value: api
+      - equal:
+          path: spec.ingress[0].from[1].podSelector.matchLabels["app.kubernetes.io/component"]
+          value: worker
+
+  - it: admits the metricsFrom peers too
+    template: templates/meilisearch-policy.yaml
+    set:
+      networkPolicy.enabled: true
+      networkPolicy.metricsFrom:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+    asserts:
+      - lengthEqual:
+          path: spec.ingress[0].from
+          count: 3
+      - equal:
+          path: spec.ingress[0].from[2].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]
+          value: monitoring
+
+  - it: scrapes with the master key
+    template: templates/meilisearch-servicemonitor.yaml
+    set:
+      serviceMonitor.enabled: true
+    asserts:
+      - equal:
+          path: spec.endpoints[0].path
+          value: /metrics
+      - equal:
+          path: spec.endpoints[0].authorization.credentials
+          value: {name: lore-search, key: master-key}
+      - equal:
+          path: spec.selector.matchLabels["app.kubernetes.io/component"]
+          value: meilisearch
+
+  - it: turns metrics on only for a scrape
+    template: templates/meilisearch.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: {name: MEILI_EXPERIMENTAL_ENABLE_METRICS, value: "true"}
+
+  - it: turns metrics on with the ServiceMonitor
+    template: templates/meilisearch.yaml
+    set:
+      serviceMonitor.enabled: true
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: MEILI_EXPERIMENTAL_ENABLE_METRICS, value: "true"}

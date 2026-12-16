@@ -21,6 +21,24 @@ type OutboxRow struct {
 	Attempts int
 	// CreatedAt is when the work was asked for.
 	CreatedAt time.Time
+	// Traceparent is the trace the work was asked for in, or "".
+	Traceparent string
+}
+
+// DeliveryIDField is the payload field that names the delivery an outbox
+// row came from, when one did.
+const DeliveryIDField = "delivery_id"
+
+// DeliveryID returns the delivery that asked for the row, or "" for work
+// that did not come from a webhook.
+func (r *OutboxRow) DeliveryID() string {
+	var v struct {
+		DeliveryID string `json:"delivery_id"`
+	}
+	if json.Unmarshal(r.Payload, &v) != nil {
+		return ""
+	}
+	return v.DeliveryID
 }
 
 // outboxHold is how long a claim keeps an item from other drains. A
@@ -29,7 +47,8 @@ type OutboxRow struct {
 const outboxHold = time.Minute
 
 // DrainOutbox claims up to batch pending items, oldest first, and calls
-// send for each. An item send accepts is marked done; one it refuses
+// send for each. OutboxIndex items are not among them: IndexBatch claims
+// those itself. An item send accepts is marked done; one it refuses
 // stays pending and waits, longer each time, before it is offered again.
 // It returns how many were sent.
 //
@@ -61,6 +80,9 @@ func (w *Writer) DrainOutbox(
 			Payload:   rows[i].Payload,
 			Attempts:  int(rows[i].Attempts),
 			CreatedAt: rows[i].CreatedAt,
+		}
+		if tp := rows[i].Traceparent; tp != nil {
+			row.Traceparent = *tp
 		}
 		if serr := send(ctx, &row); serr != nil {
 			if err := q.FailOutbox(ctx, db.FailOutboxParams{LastError: serr.Error(), ID: row.ID}); err != nil {

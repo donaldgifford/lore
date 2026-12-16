@@ -39,7 +39,7 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      serviceAccountName: {{ include "lore.serviceAccountName" $ }}
+      serviceAccountName: {{ ternary (include "lore.apiServiceAccountName" $) (include "lore.serviceAccountName" $) (eq $role "api") }}
       automountServiceAccountToken: {{ $.Values.serviceAccount.automount }}
       terminationGracePeriodSeconds: 60
       {{- with $.Values.podSecurityContext }}
@@ -91,6 +91,7 @@ spec:
             - name: LORE_CONFIG
               value: /etc/lore/lore.hcl
             {{- include "lore.temporalEnv" $ | nindent 12 }}
+            {{- with include "lore.tracingEnv" $ }}{{ . | nindent 12 }}{{ end }}
             {{- if eq $role "worker" }}
             {{- with $r.buildId }}
             - name: TEMPORAL_BUILD_ID

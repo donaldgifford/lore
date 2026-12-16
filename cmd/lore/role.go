@@ -20,6 +20,7 @@ import (
 
 	"github.com/donaldgifford/lore/internal/config"
 	"github.com/donaldgifford/lore/internal/observability"
+	"github.com/donaldgifford/lore/internal/search"
 	"github.com/donaldgifford/lore/internal/store"
 	"github.com/donaldgifford/lore/internal/temporal"
 )
@@ -90,6 +91,23 @@ func (r *role) background(name string, run func(context.Context) error) {
 // onStop registers f to run once the role has stopped serving.
 func (r *role) onStop(f func()) { r.stops = append(r.stops, f) }
 
+// searchClient is a client for the configured Meilisearch, with the key
+// in keyFile (the role's own: search_key_file or index_key_file). The
+// caller checks cfg.Search.Enabled first. An empty keyFile is a
+// Meilisearch with no master key, for local development.
+func (r *role) searchClient(keyFile string) (*search.Client, error) {
+	var key string
+	if keyFile != "" {
+		s, err := config.ReadSecret(keyFile, "search key")
+		if err != nil {
+			return nil, err
+		}
+		key = s.Reveal()
+	}
+	hc := &http.Client{Transport: observability.ClientTransport(nil, "meilisearch", nil, true)}
+	return search.New(r.cfg.Search.URL, key, hc), nil
+}
+
 // dialTemporal connects to the cluster named by the TEMPORAL_* variables.
 // A role that cannot work without Temporal requires it: the connection
 // is made now and is a readiness check. A role that only hands work to
@@ -119,6 +137,9 @@ func (r *role) writer() *store.Writer {
 	var opts []store.WriterOption
 	if !r.cfg.Sync.CommentBodies {
 		opts = append(opts, store.WithMetadataOnly())
+	}
+	if r.cfg.Search.Enabled() {
+		opts = append(opts, store.WithIndex())
 	}
 	return store.NewWriter(r.store, opts...)
 }
@@ -185,6 +206,12 @@ func startRole(ctx context.Context, name, path string, stdout, stderr io.Writer,
 	if err != nil {
 		return err
 	}
+	tracing, err := observability.NewTracing(ctx, &observability.TracingOptions{
+		Service: "lore-" + name, Version: version, Logger: log, Meters: mp,
+	})
+	if err != nil {
+		return err
+	}
 	r := &role{
 		name:           name,
 		cfg:            cfg,
@@ -195,7 +222,10 @@ func startRole(ctx context.Context, name, path string, stdout, stderr io.Writer,
 	}
 	defer func() {
 		if err := mp.Shutdown(context.WithoutCancel(ctx)); err != nil {
-			r.log.Warn("meter provider shutdown", "error", err)
+			r.log.Warn("meter provider shutdown", observability.FieldError, err)
+		}
+		if err := tracing.Shutdown(context.WithoutCancel(ctx)); err != nil {
+			r.log.Warn("tracer provider shutdown", observability.FieldError, err)
 		}
 	}()
 	return r.serve(ctx, fn)

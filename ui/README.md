@@ -49,10 +49,13 @@ ui/
   web/        React + Vite SPA
     src/shell/    the frame from the package's parts, nav, errors
     src/api/      the generated types, the client, TanStack Query hooks
-    src/views/    pages: inbox, review, signed-out; views.ts names the inbox's views
+    src/views/    pages: inbox, review, thread, search, signed-out; views.ts names the inbox's views
+    src/search/   the search box's text: splitting it as the API does, and the
+                  edits a facet or the People / Bots control makes to it
     src/session.tsx  who is signed in: the gate the shell renders under
     src/review/   the review screen's parts: the queue, the draft editor, comment threads
-    src/components/  badges, the @pierre/diffs wrapper: its theme, workers and scroller
+    src/components/  badges, ThreadRow (the inbox's and the search's row), the
+                     @pierre/diffs wrapper: its theme, workers and scroller
     testing/      per-file DOM, the app harness, the fixture pull requests and
                   patches, and the fixtures as the API answers (api.ts)
   scripts/    gates: check-dist (CSP-clean build, diff library out of the entry

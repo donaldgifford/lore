@@ -1,16 +1,17 @@
 # Local development
 
-The local stack is Postgres and a Temporal dev server in Docker Compose.
+The local stack is Postgres, a Temporal dev server and Meilisearch in Docker
+Compose.
 The lore roles run from source against them.
 
 ```sh
-just dev-up        # start Postgres and Temporal, wait until healthy
+just dev-up        # start Postgres, Temporal and Meilisearch, wait until healthy
 just dev-migrate   # apply the store schema (safe to run again)
 just dev-api       # the API role on 127.0.0.1:8080 (metrics :9090)
 just dev-ingest    # the webhook receiver on 127.0.0.1:8081 (metrics :9091)
 just dev-worker    # the Temporal worker on 127.0.0.1:8082 (metrics :9092)
 just dev-down      # stop, keeping Postgres data
-just dev-reset     # stop and delete Postgres data
+just dev-reset     # stop and delete Postgres data and the index
 ```
 
 | Service | Address | Notes |
@@ -18,9 +19,11 @@ just dev-reset     # stop and delete Postgres data
 | Postgres | `127.0.0.1:5433` | database `lore`, superuser `postgres`, password `lore` |
 | Temporal | `127.0.0.1:7233` | namespace `lore`, in memory |
 | Temporal UI | <http://127.0.0.1:8233> | |
+| Meilisearch | <http://127.0.0.1:7700> | master key `lore-dev-master-key-0123456789` |
 
-Set `LORE_DEV_PG_PORT`, `LORE_DEV_TEMPORAL_PORT` or
-`LORE_DEV_TEMPORAL_UI_PORT` to move a port that is taken.
+Set `LORE_DEV_PG_PORT`, `LORE_DEV_TEMPORAL_PORT`,
+`LORE_DEV_TEMPORAL_UI_PORT` or `LORE_DEV_MEILI_PORT` to move a port that is
+taken.
 
 ## Configuration
 
@@ -36,8 +39,9 @@ which is not committed:
 | `dev/secrets/store/*-dsn` | One Postgres DSN per database role |
 | `dev/secrets/tokens/key` | The key that seals people's GitHub tokens locally |
 | `dev/secrets/ui/session-key` | The secret the BFF seals its cookies with |
+| `dev/secrets/search/master-key` | The local Meilisearch's master key, from `compose.yaml` |
 
-`just dev-migrate` writes the last three kinds; the App's files are
+`just dev-migrate` writes the last four kinds; the App's files are
 yours to put there.
 
 A role reads only the files it needs, when it starts, so a role that does

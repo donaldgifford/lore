@@ -5,9 +5,117 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 this project adheres to [Semantic Versioning](https://semver.org/).
 ## [unreleased]
 
+### Features
+
+- *(ingest)* Log one line for every delivery
+- *(worker)* Log the delivery a sync answers
+- *(api)* Log response size and the signed-in user's id
+- *(observability)* Export traces over OTLP when configured
+- *(observability)* Log the first failed trace export and count them
+- *(observability)* Write trace and span ids on log lines
+- *(observability)* Trace the servers, Postgres, GitHub, OpenBao and Temporal
+- *(store)* Carry a delivery's trace through the outbox to the sync
+- *(ui)* Trace the BFF and hand the API its span
+- *(chart)* Tracing values for the roles and the UI
+- *(visibility)* Count lookups and refreshes, and time the refresh
+- *(service)* Count actions by outcome, and secondary rate limit pauses
+- *(tokens)* Count refreshes by result, the loser of a race included
+- *(chart)* A People row on the dashboard
+- *(chart)* Alert on failing token and visibility refreshes
+- *(chart)* Ship the dashboard to grafana-operator
+- *(seal)* Log in to OpenBao with the pod's ServiceAccount token
+- *(seal)* Renew the OpenBao token and retry once after a 403
+- *(config)* Log in to OpenBao through a kubernetes block in transit
+- *(observability)* Count OpenBao logins by outcome
+- *(chart)* Give the api role its own ServiceAccount
+- *(chart)* Project a ServiceAccount token for OpenBao into api
+- *(chart)* A list of peers for each way into the release
+- *(store)* A thread carries its kind, and an issue has no pull row
+- *(read)* Read an issue with one GraphQL query
+- *(sync)* Read an issue or a pull request by the thread's kind
+- *(ingest)* Apply issues events and comments on issues
+- *(ingest)* A deleted or transferred issue leaves the store
+- *(backfill)* An issue pass with a cursor of its own
+- *(repair)* Find issues as well as pull requests
+- *(api)* GetThread and listEntries, the thread page's reads
+- *(ui)* The thread page, at /t/:owner/:repo/:number
+- *(config)* An optional search block
+- *(search)* The Meilisearch client, from docz
+- *(search)* The threads document
+- *(search)* The entries document
+- *(search)* A digest on every document
+- *(search)* Dirs, the directories above each changed file
+- *(search)* The settings of the threads and entries indexes
+- *(search)* One version for the settings and the documents
+- *(chart)* Search.mode, and a bundled Meilisearch
+- *(chart)* Size the bundled Meilisearch by its pod
+- *(chart)* The bundled Meilisearch's policy and scrape
+- *(worker)* Create the search indexes at start
+- *(store)* Index outbox rows, written with the events that cause them
+- *(index)* A thread is the unit of index work
+- *(store)* Search_index, the pair searches answer from
+- *(observability)* Lore_outbox_depth by kind, and the index metrics
+- *(index)* IndexBatch, the one writer of the search index
+- *(index)* ReindexAll, and the replaced pair deleted an hour on
+- *(worker)* Rebuild the search index by itself when it needs one
+- *(admin)* Lore admin reindex and verify-index, and the nightly check
+- *(chart)* A search index row on the dashboard, and its alerts
+- *(service)* Read a search query: prefixes, phrases and refs
+- *(search)* GET /search, inside the person's repositories
+- *(ui)* The search page
+- *(status)* GetStatus and getSyncStatus
+- *(ui)* The status page
+
+### Bug Fixes
+
+- *(api)* Keep the route pattern on the request line
+- *(ui)* Keep a search's query out of the BFF's error log
+- *(ingest)* Strip line breaks from every client value in delivery logs
+- *(ingest)* Strip line breaks from errors in delivery logs
+
+### Refactor
+
+- *(observability)* One set of log and span field names
+- *(status)* Keep Temporal's status out of dispatch
+
 ### Documentation
 
 - *(impl)* Plan search with Meilisearch and the operability issues
+- *(adr)* Record Meilisearch as a derived index of threads and entries
+- *(design)* Amend DESIGN-0001 search to match ADR-0009
+- *(investigation)* Record the search index spikes
+- *(impl)* Note ADR-0009 acceptance is left to a person
+- *(runbook)* Follow one delivery or one request through logs and traces
+- *(impl)* Record how Phase 2's criteria were met
+- Phase 3's metrics in DESIGN-0001, the package doc and IMPL-0002
+- *(runbook)* Log in to OpenBao as the api role
+- Issues as built, and the Phase 4 and 5 criteria
+- The thread page as built, and the Phase 6 criteria
+- Search as built, and the Phase 7 criteria
+- Phase 8, the index kept in step with the store
+- Phase 9, search inside the person's repositories
+- Phase 10, the search page
+- Phase 11, the status page
+- Phase 12, what a rollout needs
+
+### Testing
+
+- *(e2e)* Hold spans to the secret check, and both to no private name
+- *(e2e)* One webhook delivery is one trace
+- *(observability)* Hold every lore series to an allowlist of labels
+- *(seal)* One fake OpenBao for login and transit together
+- *(k3d)* Seal with a real OpenBao the api role logs in to
+- *(store)* No issue reaches the inbox, the listing or the review screen
+- *(fakegithub)* Issues events and comments on issues as GitHub sends them
+- *(e2e)* An issue's life from opened to deleted, and a rebuild
+- *(search)* The client against a real Meilisearch
+- *(index)* The index the changes build equals one built from empty
+- *(index)* The index follows the store, against Meilisearch
+- *(e2e)* Search follows GitHub, and a rebuild at INV-0001's scale
+
+### Miscellaneous Tasks
+
+- *(dev)* Meilisearch in the local stack, at the tests' pin
 
 ## [0.3.0] - 2026-12-15
 

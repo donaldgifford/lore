@@ -27,6 +27,7 @@ func TestDecodeMutationRoundTrip(t *testing.T) {
 		&ThreadSynced{Thread: thread, Labels: labels, Files: []File{{Path: "a.go", Additions: 1}}},
 		&ThreadHinted{Thread: thread, CommentsCount: &count, Labels: &labels, Activity: []Activity{{Kind: "opened"}}},
 		&EntryUpserted{Entry: Entry{Kind: EntryReview, ID: 900, RepoID: 101, Number: 7, CreatedAt: at, UpdatedAt: at}},
+		&ThreadRemoved{RepoID: 101, Number: 7, Reason: "deleted"},
 		&EntryDeleted{EntryKind: EntryComment, ID: 901, RepoID: 101, Number: 7},
 		&LabelUpserted{RepoID: 101, Label: Label{Name: "defect"}, PreviousName: "bug"},
 		&LabelDeleted{RepoID: 101, Name: "bug"},

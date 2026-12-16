@@ -2,14 +2,15 @@ import type { Hono } from "hono";
 import type { StatusCode } from "hono/utils/http-status";
 
 import type { Config } from "./config";
-import type { Logger } from "./log";
+import { Field, type Logger } from "./log";
 import type { SealedCookie, Session } from "./session";
+import { clientSpan, endClientSpan, traceContextOf } from "./tracing";
 import { apiBase, sessionPath, type UpstreamFetch } from "./upstream";
 
 // publicApiPaths are the operations api/openapi.yaml declares with
 // `security: []` that a browser may call, proxied with or without a
 // session. proxy.test.ts holds this list to the spec.
-export const publicApiPaths = new Set([`${apiBase}/meta`]);
+export const publicApiPaths = new Set([`${apiBase}/meta`, `${apiBase}/status`]);
 
 // Hop-by-hop headers never cross the proxy (RFC 9110 § 7.6.1). Nor do
 // Cookie (the session is the BFF's), Host and Authorization, which is
@@ -107,14 +108,19 @@ export function mountProxy(app: Hono, deps: ProxyDeps): void {
       headers.set("authorization", `Bearer ${s.sid}`);
     }
 
+    // The API is told the BFF's own span as the parent, never a
+    // traceparent from the browser as it stands.
+    const span = clientSpan(traceContextOf(c.req.raw), method, "/api/*", headers);
     let upstream: Response;
     try {
       const body = safeMethods.has(method) ? undefined : await c.req.arrayBuffer();
       upstream = await deps.fetch(target, { method, headers, redirect: "manual", ...(body ? { body } : {}) });
     } catch (err) {
-      deps.log("error", "api upstream unreachable", { request_id: requestId, error: String(err) });
+      endClientSpan(span, undefined);
+      deps.log("error", "api upstream unreachable", { [Field.requestId]: requestId, [Field.error]: withoutTarget(String(err), target) });
       return problem(502, "Bad Gateway", "the API is unreachable");
     }
+    endClientSpan(span, upstream.status);
 
     // The API no longer knows the session (signed out elsewhere, revoked
     // on GitHub, expired): the cookie is of no more use.
@@ -130,4 +136,14 @@ export function mountProxy(app: Hono, deps: ProxyDeps): void {
     c.status(upstream.status as StatusCode);
     return c.newResponse(method === "HEAD" ? null : upstream.body);
   });
+}
+
+// withoutTarget is an error's text with the URL it was about taken out:
+// the path can name a repository, and the query holds what was searched
+// for (IMPL-0002 Phase 10).
+export function withoutTarget(text: string, target: URL): string {
+  let out = text.replaceAll(target.href, "<api>");
+  if (target.search) out = out.replaceAll(target.search, "");
+  if (target.pathname !== "/") out = out.replaceAll(target.pathname, "<path>");
+  return out;
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/donaldgifford/lore/internal/auth"
 	"github.com/donaldgifford/lore/internal/github/act"
 	"github.com/donaldgifford/lore/internal/github/user"
+	"github.com/donaldgifford/lore/internal/observability"
 	"github.com/donaldgifford/lore/internal/platform/github"
 	"github.com/donaldgifford/lore/internal/store"
 )
@@ -106,7 +107,23 @@ type ActionOptions struct {
 	// Sleep waits, or returns the context's error. Tests replace it.
 	Sleep  func(ctx context.Context, d time.Duration) error
 	Logger *slog.Logger
+	// Metrics counts actions and pauses; nothing is counted when nil.
+	Metrics ActionMetrics
 }
+
+// ActionMetrics is what acting records. *observability.Metrics
+// implements it.
+type ActionMetrics interface {
+	// Action counts an attempt by its audit action and outcome.
+	Action(action, outcome string)
+	// SecondaryPause counts a wait for GitHub's secondary rate limit.
+	SecondaryPause()
+}
+
+type nopActionMetrics struct{}
+
+func (nopActionMetrics) Action(string, string) {}
+func (nopActionMetrics) SecondaryPause()       {}
 
 func (o *ActionOptions) defaults() {
 	if o.MaxPause == 0 {
@@ -117,6 +134,9 @@ func (o *ActionOptions) defaults() {
 	}
 	if o.Logger == nil {
 		o.Logger = slog.Default()
+	}
+	if o.Metrics == nil {
+		o.Metrics = nopActionMetrics{}
 	}
 }
 
@@ -213,6 +233,8 @@ type attempt struct {
 	person *auth.Person
 	pull   *Pull
 	row    int64
+	// action is the audit row's action, the metric's label.
+	action string
 }
 
 // begin resolves who is acting and on what, and writes the audit row
@@ -239,7 +261,7 @@ func (r *Review) begin(ctx context.Context, p auth.Principal, ref PullRef, in *s
 	if err != nil {
 		return nil, err
 	}
-	a := &attempt{person: person, pull: pull, row: row}
+	a := &attempt{person: person, pull: pull, row: row, action: in.Action}
 	if findErr != nil {
 		return nil, r.end(ctx, a, nil, findErr)
 	}
@@ -261,12 +283,13 @@ func (r *Review) record(ctx context.Context, a *attempt, detail map[string]any, 
 	if err != nil {
 		res.Outcome, res.GitHubStatus, res.Error = outcomeOf(err)
 	}
+	r.act.Metrics.Action(a.action, res.Outcome)
 	// The person may have gone, and the row still wants its end.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), auditTimeout)
 	defer cancel()
 	if cerr := r.act.Audit.Complete(ctx, a.row, res, r.now()); cerr != nil {
 		r.act.Logger.ErrorContext(ctx, "audit row not completed",
-			slog.Int64("audit_id", a.row), slog.String("outcome", res.Outcome), slog.Any("error", cerr))
+			slog.Int64("audit_id", a.row), slog.String(observability.FieldOutcome, res.Outcome), slog.Any(observability.FieldError, cerr))
 	}
 }
 
@@ -340,6 +363,7 @@ func (r *Review) write(ctx context.Context, p *auth.Person, fn func(context.Cont
 		if !ok || !limited.Secondary || pauses == maxPauses || limited.RetryAfter <= 0 || limited.RetryAfter > r.act.MaxPause {
 			return pauses, err
 		}
+		r.act.Metrics.SecondaryPause()
 		if err := r.act.Sleep(ctx, limited.RetryAfter); err != nil {
 			return pauses, err
 		}
@@ -394,8 +418,16 @@ func (r *Review) after(ctx context.Context, a *attempt) {
 		Owner: a.pull.Owner, Repo: a.pull.Repo, Number: a.pull.Number,
 	}
 	if err := r.act.Hinter.Acted(ctx, ref); err != nil {
-		r.act.Logger.WarnContext(ctx, "thread not hinted after an action",
-			slog.Int64("repo_id", ref.RepoID), slog.Int("number", ref.Number), slog.Any("error", err))
+		r.act.Logger.WarnContext(
+			ctx,
+			"thread not hinted after an action",
+			slog.Int64(
+				observability.FieldRepoID,
+				ref.RepoID,
+			),
+			slog.Int(observability.FieldNumber, ref.Number),
+			slog.Any(observability.FieldError, err),
+		)
 	}
 }
 
@@ -448,7 +480,7 @@ func (r *Review) SubmitReview(ctx context.Context, p auth.Principal, ref PullRef
 	// which the person can see and clear; it does not undo the review.
 	key := store.ReviewKey{UserID: a.person.ID, RepoID: a.pull.RepoID, Number: a.pull.Number, HeadSHA: in.HeadSHA}
 	if err := r.state.SaveDraft(context.WithoutCancel(ctx), key, new(store.Draft), r.now()); err != nil {
-		r.act.Logger.WarnContext(ctx, "draft not removed after its review was sent", slog.Any("error", err))
+		r.act.Logger.WarnContext(ctx, "draft not removed after its review was sent", slog.Any(observability.FieldError, err))
 	}
 	r.after(ctx, a)
 	return &Sent{ID: out.ID, URL: out.URL, State: out.State, At: out.SubmittedAt}, nil

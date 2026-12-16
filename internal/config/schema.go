@@ -18,6 +18,16 @@ type fileSchema struct {
 	SignIn     *signInBlock     `hcl:"signin,block"`
 	Tokens     *tokensBlock     `hcl:"tokens,block"`
 	Actions    *actionsBlock    `hcl:"actions,block"`
+	Search     *searchBlock     `hcl:"search,block"`
+}
+
+type searchBlock struct {
+	URL                string    `hcl:"url"`
+	URLRange           hcl.Range `hcl:"url,attr_value_range"`
+	SearchKeyFile      *string   `hcl:"search_key_file,optional"`
+	SearchKeyFileRange hcl.Range `hcl:"search_key_file,attr_value_range"`
+	IndexKeyFile       *string   `hcl:"index_key_file,optional"`
+	IndexKeyFileRange  hcl.Range `hcl:"index_key_file,attr_value_range"`
 }
 
 type actionsBlock struct {
@@ -101,15 +111,26 @@ type tokensBlock struct {
 }
 
 type transitBlock struct {
-	Address        string    `hcl:"address"`
-	AddressRange   hcl.Range `hcl:"address,attr_value_range"`
-	Mount          *string   `hcl:"mount,optional"`
-	Key            string    `hcl:"key"`
-	KeyRange       hcl.Range `hcl:"key,attr_value_range"`
-	TokenFile      string    `hcl:"token_file"`
-	TokenFileRange hcl.Range `hcl:"token_file,attr_value_range"`
-	CAFile         *string   `hcl:"ca_file,optional"`
-	CAFileRange    hcl.Range `hcl:"ca_file,attr_value_range"`
+	Address        string           `hcl:"address"`
+	AddressRange   hcl.Range        `hcl:"address,attr_value_range"`
+	Mount          *string          `hcl:"mount,optional"`
+	Key            string           `hcl:"key"`
+	KeyRange       hcl.Range        `hcl:"key,attr_value_range"`
+	TokenFile      *string          `hcl:"token_file,optional"`
+	TokenFileRange hcl.Range        `hcl:"token_file,attr_value_range"`
+	Kubernetes     *kubernetesBlock `hcl:"kubernetes,block"`
+	CAFile         *string          `hcl:"ca_file,optional"`
+	CAFileRange    hcl.Range        `hcl:"ca_file,attr_value_range"`
+	DefRange       hcl.Range        `hcl:",def_range"`
+}
+
+type kubernetesBlock struct {
+	Mount        *string   `hcl:"mount,optional"`
+	MountRange   hcl.Range `hcl:"mount,attr_value_range"`
+	Role         string    `hcl:"role"`
+	RoleRange    hcl.Range `hcl:"role,attr_value_range"`
+	JWTFile      *string   `hcl:"jwt_file,optional"`
+	JWTFileRange hcl.Range `hcl:"jwt_file,attr_value_range"`
 }
 
 type adminsBlock struct {

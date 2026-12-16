@@ -136,6 +136,10 @@ dashboard select on.
 | configMap.existingConfigMap | string | `""` | Use an existing ConfigMap for envFrom instead of rendering one |
 | dashboards.annotations | object | `{}` | Annotations, for a sidecar that reads the folder from one |
 | dashboards.enabled | bool | `false` | Create a ConfigMap holding lore's Grafana dashboard, for a Grafana whose sidecar loads dashboards by label |
+| dashboards.grafanaOperator.allowCrossNamespaceImport | bool | `false` | Let a Grafana in another namespace take the dashboard |
+| dashboards.grafanaOperator.enabled | bool | `false` | Render a GrafanaDashboard (grafana.integreatly.org/v1beta1) |
+| dashboards.grafanaOperator.folder | string | `""` | Grafana folder to put the dashboard in. Empty: the operator's default |
+| dashboards.grafanaOperator.instanceSelector | object | `{}` | Label selector of the Grafana instances that take the dashboard, e.g. `{matchLabels: {dashboards: grafana}}`. Required when enabled |
 | dashboards.labels | object | `{"grafana_dashboard":"1"}` | Labels the sidecar selects on |
 | extraEnv | list | `[]` | Additional environment variables for the api, ingest and worker containers (must not collide with the chart-managed env vars: the render fails) |
 | extraObjects | list | `[]` | Extra manifests rendered with the release, each a template string or an object: an ExternalSecret for the Secrets named above, say |
@@ -180,20 +184,27 @@ dashboard select on.
 | lore.tokens.transit.caSecret.key | string | `"ca.crt"` | Its key |
 | lore.tokens.transit.caSecret.name | string | `""` | A Secret holding the CA bundle OpenBao's certificate is checked against |
 | lore.tokens.transit.key | string | `""` | The transit key |
+| lore.tokens.transit.kubernetes.audience | string | `"openbao"` | The audience of the projected token: the one the OpenBao role is bound to |
+| lore.tokens.transit.kubernetes.enabled | bool | `false` | Log in through OpenBao's Kubernetes auth method |
+| lore.tokens.transit.kubernetes.expirationSeconds | int | `3600` | How long a projected token lives; the kubelet replaces it before then |
+| lore.tokens.transit.kubernetes.mount | string | `""` | The auth method's mount (default `kubernetes`) |
+| lore.tokens.transit.kubernetes.role | string | `""` | The OpenBao role to log in as. Required when enabled |
 | lore.tokens.transit.mount | string | `""` | The transit mount (default `transit`) |
 | lore.tokens.transit.tokenFile | string | `""` | Where the api role reads its OpenBao token, when `tokenSecret` is not used: a file something else puts there (see `api.extraVolumes`) |
 | lore.tokens.transit.tokenSecret.key | string | `"token"` | Its key |
 | lore.tokens.transit.tokenSecret.name | string | `""` | A Secret holding the OpenBao token, mounted into the api role |
 | lore.visibility | object | `{}` | The visibility block: `maxAge` |
 | nameOverride | string | `""` | Override the chart name |
-| networkPolicy.enabled | bool | `false` | Create NetworkPolicies that hold the release to its two ways in: the UI and the webhook endpoint. The api role then takes requests from the UI's pods only, and the worker none. Needs a CNI that enforces NetworkPolicy. |
+| networkPolicy.enabled | bool | `false` | Create NetworkPolicies that hold the release to its two ways in: the UI and the webhook endpoint. The api role then takes requests from the UI's pods only, and the worker none. A bundled Meilisearch takes requests from the api role, the worker and `metricsFrom` only. Needs a CNI that enforces NetworkPolicy. |
+| networkPolicy.ingest | object | `{}` | The webhook endpoint's own peers: set `ingressFrom` here to replace the shared list for ingest alone (GitHub's hook ranges, say) |
 | networkPolicy.ingressFrom | list | `[]` | Peers that may reach the UI and the webhook endpoint (the ingress controller's pods, as NetworkPolicy `from` entries). Empty allows any source. |
 | networkPolicy.metricsFrom | list | `[]` | Peers that may scrape the metrics ports (Prometheus). Empty allows any source. |
+| networkPolicy.ui | object | `{}` | The UI's own peers: set `ingressFrom` here to replace the shared list for the UI alone (an empty list allows any source) |
 | nodeSelector | object | `{}` | Node selector |
 | podAnnotations | object | `{}` | Pod annotations |
 | podLabels | object | `{}` | Pod labels |
 | podSecurityContext | object | `{"fsGroup":65532,"runAsNonRoot":true,"seccompProfile":{"type":"RuntimeDefault"}}` | Pod security context. The group lets the nonroot user read the mounted secret files. |
-| prometheusRule.alerts | object | `{}` | Per-alert overrides, each accepting `enabled`, `for`, `severity` and `threshold`: `replicasUnavailable`, `containerRestarting`, `webhookUnverified`, `webhookFailed`, `webhookDelay` (seconds), `syncLag` (seconds), `outboxBacklog` (rows) and `budgetLow` (the fraction of the rate limit left). |
+| prometheusRule.alerts | object | `{}` | Per-alert overrides, each accepting `enabled`, `for`, `severity` and `threshold`: `replicasUnavailable`, `containerRestarting`, `webhookUnverified`, `webhookFailed`, `webhookDelay` (seconds), `syncLag` (seconds), `outboxBacklog` (rows), `budgetLow` (the fraction of the rate limit left), `tokenRefreshFailed` and `visibilityRefreshFailed` (failures a second), `indexLag` (seconds), `indexFailed` (failed IndexBatch writes a second) and `indexUnexpected` (differences the index check found unqueued, a day). |
 | prometheusRule.enabled | bool | `false` | Create a PrometheusRule: two generic alerts (DeploymentReplicasUnavailable, ContainerRestarting) and lore's own, on the metrics its roles serve |
 | prometheusRule.labels | object | `{}` | Additional labels (e.g., to match Prometheus operator `ruleSelector`). |
 | readinessProbe.httpGet.path | string | `"/readyz"` |  |
@@ -201,15 +212,31 @@ dashboard select on.
 | readinessProbe.initialDelaySeconds | int | `5` |  |
 | readinessProbe.periodSeconds | int | `10` |  |
 | revisionHistoryLimit | int | `3` | Number of old ReplicaSets each Deployment keeps for rollback |
+| search.bundled.image.pullPolicy | string | `"IfNotPresent"` | Pull policy |
+| search.bundled.image.repository | string | `"getmeili/meilisearch"` | The bundled Meilisearch's image |
+| search.bundled.image.tag | string | `"v1.60.1"` | Its tag. The volume is named after its minor version, so a new minor starts on an empty index, which lore rebuilds. renovate: datasource=docker depName=getmeili/meilisearch |
+| search.bundled.maxIndexingMemory | string | `"512 MiB"` | MEILI_MAX_INDEXING_MEMORY. Meilisearch otherwise takes two thirds of the node's memory, not of its own limit, and is killed for it. Keep it well under `resources.limits.memory`. |
+| search.bundled.maxIndexingThreads | int | `2` | MEILI_MAX_INDEXING_THREADS. Meilisearch otherwise takes half the node's cores, not its own CPU share. |
+| search.bundled.persistence.size | string | `"10Gi"` | Size of the index's volume claim |
+| search.bundled.persistence.storageClassName | string | `""` | Its StorageClass; empty takes the cluster's default |
+| search.bundled.resources | object | `{"limits":{"memory":"1Gi"},"requests":{"cpu":"100m","memory":"512Mi"}}` | Resources of the bundled Meilisearch |
+| search.existingSecret | string | `""` | The Secret with the keys below. Required unless disabled. |
+| search.keys.index | string | `master` when bundled, else `index-key` | Key of the key the worker writes the index with |
+| search.keys.master | string | `"master-key"` | Key of the bundled Meilisearch's master key |
+| search.keys.search | string | `master` when bundled, else `search-key` | Key of the key the api role searches with |
+| search.mode | string | `"disabled"` | Where search runs: `disabled` (no search), `bundled` (the chart runs one Meilisearch) or `external` (`url` names one). The index is derived from the store, so the chart can own it. |
+| search.url | string | `""` | Meilisearch's base URL, for `external`. Bundled mode sets its own. |
 | secrets.create | bool | `true` | Create the Secret resource (false = use existingSecret) |
 | secrets.existingSecret | string | `""` | Name of an existing Secret for envFrom (when create=false) |
 | secrets.stringData | object | `{}` | Key/value pairs projected into the chart-managed Secret and injected via envFrom. Not for lore's own secrets, which are files. Same collision guard as configMap.data. |
 | securityContext | object | `{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]},"readOnlyRootFilesystem":true,"runAsNonRoot":true,"runAsUser":65532}` | Container security context (65532 = distroless nonroot uid) |
 | serviceAccount.annotations | object | `{}` | Annotations for the ServiceAccount |
+| serviceAccount.api.annotations | object | `{}` | Annotations for it |
+| serviceAccount.api.name | string | `""` | Override its name (default `<fullname>-api`; without `create`, the shared one) |
 | serviceAccount.automount | bool | `false` | Mount its token into the pods. lore does not talk to Kubernetes. |
-| serviceAccount.create | bool | `true` | Create a ServiceAccount, shared by every pod of the release |
-| serviceAccount.name | string | `""` | Override the ServiceAccount name |
-| serviceMonitor.enabled | bool | `false` | Create a Prometheus ServiceMonitor over the three roles |
+| serviceAccount.create | bool | `true` | Create the ServiceAccounts: one for the api role, and one the other pods share |
+| serviceAccount.name | string | `""` | Override the shared ServiceAccount's name |
+| serviceMonitor.enabled | bool | `false` | Create a Prometheus ServiceMonitor over the three roles, and one over a bundled Meilisearch that scrapes with its master key |
 | serviceMonitor.interval | string | `"30s"` | Scrape interval |
 | serviceMonitor.labels | object | `{}` | Additional labels for ServiceMonitor |
 | store.existingSecret | string | `""` | The Secret with one Postgres DSN per database role. Required. |
@@ -235,6 +262,9 @@ dashboard select on.
 | temporal.tls.existingSecret | string | `""` | A Secret with `tls.crt`, `tls.key` and `ca.crt` for mutual TLS |
 | temporal.tls.serverName | string | `""` | The name the frontend's certificate is checked against |
 | tolerations | list | `[]` | Tolerations |
+| tracing.endpoint | string | `""` | OTLP/HTTP endpoint of a collector, e.g. http://otel-collector.monitoring:4318 (published as OTEL_EXPORTER_OTLP_ENDPOINT). Empty turns tracing off |
+| tracing.sampler | string | `"parentbased_always_on"` | Sampler (published as OTEL_TRACES_SAMPLER): parentbased_always_on, always_on, always_off, traceidratio, parentbased_traceidratio or parentbased_always_off |
+| tracing.samplerArg | string | `""` | Sampler argument (published as OTEL_TRACES_SAMPLER_ARG): the ratio for the ratio samplers. Empty leaves it unset |
 | ui.command | list | `[]` | Replaces the UI container's entrypoint. For stand-in images in chart tests. |
 | ui.enabled | bool | `true` | Run the UI: the BFF and the SPA it serves |
 | ui.existingSecret | string | `""` | The Secret holding the cookie-sealing keys. Required. |

@@ -2,6 +2,7 @@ package seal
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -79,6 +80,14 @@ func TestNewLocalKey(t *testing.T) {
 // sealed through it opens only with the same associated data.
 func fakeTransit(t *testing.T, wantToken string) *httptest.Server {
 	t.Helper()
+	srv := httptest.NewServer(transitMux(t, func(token string) bool { return token == wantToken }))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// transitMux serves the transit operations to the tokens allow takes.
+func transitMux(t *testing.T, allow func(token string) bool) *http.ServeMux {
+	t.Helper()
 	l, err := NewLocal(testKey())
 	if err != nil {
 		t.Fatal(err)
@@ -86,7 +95,7 @@ func fakeTransit(t *testing.T, wantToken string) *httptest.Server {
 	mux := http.NewServeMux()
 	handle := func(op string, fn func(in *transitRequest) (map[string]string, bool)) {
 		mux.HandleFunc("POST /v1/transit/"+op+"/lore-tokens", func(w http.ResponseWriter, r *http.Request) {
-			if r.Header.Get(tokenHeader) != wantToken {
+			if !allow(r.Header.Get(tokenHeader)) {
 				w.WriteHeader(http.StatusForbidden)
 				_ = json.NewEncoder(w).Encode(map[string]any{"errors": []string{"permission denied"}})
 				return
@@ -127,9 +136,7 @@ func fakeTransit(t *testing.T, wantToken string) *httptest.Server {
 		}
 		return map[string]string{"plaintext": b64.EncodeToString(plain)}, true
 	})
-	srv := httptest.NewServer(mux)
-	t.Cleanup(srv.Close)
-	return srv
+	return mux
 }
 
 func TestTransit(t *testing.T) {
@@ -137,7 +144,7 @@ func TestTransit(t *testing.T) {
 	token := "s.token"
 	tr, err := NewTransit(&TransitOptions{
 		Address: srv.URL + "/", Mount: "transit", Key: "lore-tokens",
-		Token: func() (string, error) { return token, nil },
+		Token: TokenFunc(func() (string, error) { return token, nil }),
 	})
 	if err != nil {
 		t.Fatalf("NewTransit() error = %v", err)
@@ -173,7 +180,7 @@ func TestTransit(t *testing.T) {
 }
 
 func TestNewTransitRefuses(t *testing.T) {
-	token := func() (string, error) { return "t", nil }
+	token := TokenFunc(func() (string, error) { return "t", nil })
 	for name, opts := range map[string]*TransitOptions{
 		"no address": {Mount: "transit", Key: "k", Token: token},
 		"no key":     {Address: "https://bao:8200", Mount: "transit", Token: token},
@@ -183,5 +190,55 @@ func TestNewTransitRefuses(t *testing.T) {
 		if _, err := NewTransit(opts); err == nil {
 			t.Errorf("NewTransit(%s) = nil error, want one", name)
 		}
+	}
+}
+
+// rotating is a TokenSource whose Renew moves to the next token.
+type rotating struct {
+	tokens  []string
+	at      int
+	renews  int
+	failing bool
+}
+
+func (r *rotating) Token(context.Context) (string, error) { return r.tokens[r.at], nil }
+
+func (r *rotating) Renew(context.Context) error {
+	r.renews++
+	if r.failing {
+		return errors.New("openbao login: connection refused")
+	}
+	r.at = min(r.at+1, len(r.tokens)-1)
+	return nil
+}
+
+func TestTransitRenewsOnceAfterA403(t *testing.T) {
+	srv := fakeTransit(t, "s.token")
+	tests := []struct {
+		name    string
+		src     *rotating
+		renews  int
+		wantErr bool
+	}{
+		{name: "a good token", src: &rotating{tokens: []string{"s.token"}}},
+		{name: "a 403, then success", src: &rotating{tokens: []string{"s.revoked", "s.token"}}, renews: 1},
+		{name: "two 403s", src: &rotating{tokens: []string{"s.revoked", "s.other", "s.token"}}, renews: 1, wantErr: true},
+		{name: "renewing fails", src: &rotating{tokens: []string{"s.revoked"}, failing: true}, renews: 1, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			tr, err := NewTransit(&TransitOptions{Address: srv.URL, Mount: "transit", Key: "lore-tokens", Token: tt.src})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = tr.Seal(t.Context(), []byte("ghu_secret"), []byte("user:7:access"))
+			if (err != nil) != tt.wantErr || tt.src.renews != tt.renews {
+				t.Errorf("Seal() = %v after %d renewals, want an error: %t after %d", err, tt.src.renews, tt.wantErr, tt.renews)
+			}
+			var status *StatusError
+			if tt.name == "two 403s" && (!errors.As(err, &status) || status.Status != http.StatusForbidden) {
+				t.Errorf("Seal() error = %v, want the second 403 as it is", err)
+			}
+		})
 	}
 }

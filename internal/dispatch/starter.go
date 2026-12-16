@@ -27,9 +27,9 @@ type Starter struct {
 
 // SyncThread hints a thread's SyncThread, starting it if it is not
 // running. Any number of hints while it runs still make one workflow.
-func (s *Starter) SyncThread(ctx context.Context, ref store.ThreadRef, hint workflows.Hint) error {
+func (s *Starter) SyncThread(ctx context.Context, ref store.ThreadRef, hint *workflows.Hint) error {
 	id := workflows.SyncThreadID(ref.RepoID, ref.Number)
-	_, err := s.Client.SignalWithStartWorkflow(ctx, id, workflows.HintSignal, &hint,
+	_, err := s.Client.SignalWithStartWorkflow(ctx, id, workflows.HintSignal, hint,
 		client.StartWorkflowOptions{
 			TaskQueue: s.TaskQueue,
 			Priority:  workflows.TaskPriority(hint.Class, ref.InstallationID),
@@ -48,7 +48,7 @@ func (s *Starter) SyncThread(ctx context.Context, ref store.ThreadRef, hint work
 // the thread at once and record what it finds as the action's
 // (ADR-0005).
 func (s *Starter) Acted(ctx context.Context, ref store.ThreadRef) error {
-	return s.SyncThread(ctx, ref, workflows.Hint{Class: workflows.ClassLive, At: time.Now(), Acted: true})
+	return s.SyncThread(ctx, ref, &workflows.Hint{Class: workflows.ClassLive, At: time.Now(), Acted: true})
 }
 
 // Reconcile nudges an installation's ScopeWorkflow, starting it if it is
@@ -65,6 +65,51 @@ func (s *Starter) Reconcile(ctx context.Context, installationID int64) error {
 		return fmt.Errorf("signal %s: %w", id, err)
 	}
 	return nil
+}
+
+// IndexBatch starts the one IndexBatch. One already running is left to
+// it: it takes every row waiting before it ends.
+func (s *Starter) IndexBatch(ctx context.Context) error {
+	_, err := s.Client.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
+		ID:                       workflows.IndexBatchID,
+		TaskQueue:                s.TaskQueue,
+		WorkflowIDConflictPolicy: enumspb.WORKFLOW_ID_CONFLICT_POLICY_USE_EXISTING,
+	}, workflows.IndexBatchName)
+	if err != nil {
+		return fmt.Errorf("start %s: %w", workflows.IndexBatchID, err)
+	}
+	return nil
+}
+
+// Reindex starts the one ReindexAll. One already running is left to it.
+func (s *Starter) Reindex(ctx context.Context) error {
+	_, err := s.Client.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
+		ID:                       workflows.ReindexAllID,
+		TaskQueue:                s.TaskQueue,
+		WorkflowIDConflictPolicy: enumspb.WORKFLOW_ID_CONFLICT_POLICY_USE_EXISTING,
+	}, workflows.ReindexAllName, &workflows.ReindexInput{})
+	if err != nil {
+		return fmt.Errorf("start %s: %w", workflows.ReindexAllID, err)
+	}
+	return nil
+}
+
+// VerifyIndex runs a check of the search index now and waits for what it
+// found.
+func (s *Starter) VerifyIndex(ctx context.Context) (workflows.VerifyIndexResult, error) {
+	var res workflows.VerifyIndexResult
+	run, err := s.Client.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
+		ID:                       workflows.VerifyIndexScheduleID + "/now",
+		TaskQueue:                s.TaskQueue,
+		WorkflowIDConflictPolicy: enumspb.WORKFLOW_ID_CONFLICT_POLICY_USE_EXISTING,
+	}, workflows.VerifyIndexName)
+	if err != nil {
+		return res, fmt.Errorf("start the check of the search index: %w", err)
+	}
+	if err := run.Get(ctx, &res); err != nil {
+		return res, fmt.Errorf("check the search index: %w", err)
+	}
+	return res, nil
 }
 
 // Backfill starts a repository's BackfillRepo. One already running is

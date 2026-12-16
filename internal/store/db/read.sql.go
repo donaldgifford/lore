@@ -11,7 +11,7 @@ import (
 )
 
 const getThread = `-- name: GetThread :one
-SELECT t.repo_id, t.number, t.kind, t.node_id, t.title, t.body, t.state, t.author_id, t.author_login, t.locked, t.comments_count, t.created_at, t.updated_at, t.closed_at, t.observed_at, p.repo_id, p.number, p.draft, p.merged_at, p.merged_by_login, p.base_ref, p.base_sha, p.head_ref, p.head_sha, p.head_changed_at, p.additions, p.deletions, p.changed_files, p.mergeable, p.review_decision, p.checks_state, p.files_head_sha, p.snapshot_digest
+SELECT t.repo_id, t.number, t.kind, t.node_id, t.title, t.body, t.state, t.author_id, t.author_login, t.locked, t.comments_count, t.created_at, t.updated_at, t.closed_at, t.observed_at, t.state_reason, p.repo_id, p.number, p.draft, p.merged_at, p.merged_by_login, p.base_ref, p.base_sha, p.head_ref, p.head_sha, p.head_changed_at, p.additions, p.deletions, p.changed_files, p.mergeable, p.review_decision, p.checks_state, p.files_head_sha, p.snapshot_digest
 FROM threads t
 JOIN pulls p USING (repo_id, number)
 WHERE t.repo_id = $1
@@ -49,6 +49,7 @@ func (q *Queries) GetThread(ctx context.Context, arg GetThreadParams) (GetThread
 		&i.Thread.UpdatedAt,
 		&i.Thread.ClosedAt,
 		&i.Thread.ObservedAt,
+		&i.Thread.StateReason,
 		&i.Pull.RepoID,
 		&i.Pull.Number,
 		&i.Pull.Draft,
@@ -131,7 +132,7 @@ func (q *Queries) ListEntries(ctx context.Context, arg ListEntriesParams) ([]Ent
 }
 
 const listThreads = `-- name: ListThreads :many
-SELECT t.repo_id, t.number, t.kind, t.node_id, t.title, t.body, t.state, t.author_id, t.author_login, t.locked, t.comments_count, t.created_at, t.updated_at, t.closed_at, t.observed_at, p.repo_id, p.number, p.draft, p.merged_at, p.merged_by_login, p.base_ref, p.base_sha, p.head_ref, p.head_sha, p.head_changed_at, p.additions, p.deletions, p.changed_files, p.mergeable, p.review_decision, p.checks_state, p.files_head_sha, p.snapshot_digest
+SELECT t.repo_id, t.number, t.kind, t.node_id, t.title, t.body, t.state, t.author_id, t.author_login, t.locked, t.comments_count, t.created_at, t.updated_at, t.closed_at, t.observed_at, t.state_reason, p.repo_id, p.number, p.draft, p.merged_at, p.merged_by_login, p.base_ref, p.base_sha, p.head_ref, p.head_sha, p.head_changed_at, p.additions, p.deletions, p.changed_files, p.mergeable, p.review_decision, p.checks_state, p.files_head_sha, p.snapshot_digest
 FROM threads t
 JOIN pulls p USING (repo_id, number)
 WHERE t.repo_id = ANY ($1::bigint[])
@@ -174,6 +175,7 @@ func (q *Queries) ListThreads(ctx context.Context, arg ListThreadsParams) ([]Lis
 			&i.Thread.UpdatedAt,
 			&i.Thread.ClosedAt,
 			&i.Thread.ObservedAt,
+			&i.Thread.StateReason,
 			&i.Pull.RepoID,
 			&i.Pull.Number,
 			&i.Pull.Draft,

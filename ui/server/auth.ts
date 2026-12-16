@@ -3,7 +3,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Hono } from "hono";
 
 import type { Config } from "./config";
-import type { Logger } from "./log";
+import { Field, type Logger } from "./log";
 import { safeReturnPath } from "./redirect";
 import { SealedCookie, type Session } from "./session";
 import { sessionPath, type UpstreamFetch } from "./upstream";
@@ -133,16 +133,16 @@ export function mountAuth(app: Hono, { config, session, log, fetch: upstream }: 
     try {
       result = await exchangeOnce(`${tx.state}\n${code}`, () => exchange(code, tx, c.req.header("user-agent") ?? ""));
     } catch (err) {
-      log("error", "sign-in: the API is unreachable", { error: String(err) });
+      log("error", "sign-in: the API is unreachable", { [Field.error]: String(err) });
       return c.redirect(refused("unavailable"), 302);
     }
     if (!result.ok) {
-      log("warn", "sign-in refused", { status: result.status });
+      log("warn", "sign-in refused", { [Field.status]: result.status });
       const reason = result.status === 403 ? "not-allowed" : result.status === 400 ? "failed" : "unavailable";
       return c.redirect(refused(reason), 302);
     }
     session.write(c, result.session, result.expiresAt);
-    log("info", "signed in", { login: result.login, user_id: result.session.uid });
+    log("info", "signed in", { [Field.userId]: result.session.uid });
     return c.redirect(tx.returnTo, 302);
   });
 
@@ -163,7 +163,7 @@ export function mountAuth(app: Hono, { config, session, log, fetch: upstream }: 
         });
       } catch (err) {
         // The cookie is gone either way; the API's row expires on its own.
-        log("warn", "sign-out: the API is unreachable", { error: String(err) });
+        log("warn", "sign-out: the API is unreachable", { [Field.error]: String(err) });
       }
     }
     return c.redirect(signedOutPath, 303);

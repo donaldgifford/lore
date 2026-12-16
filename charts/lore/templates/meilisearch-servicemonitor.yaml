@@ -1,0 +1,28 @@
+{{- if and (include "lore.search.bundled" .) .Values.serviceMonitor.enabled -}}
+# Scrapes the bundled Meilisearch's /metrics. It is a ServiceMonitor of
+# its own because Meilisearch answers /metrics only to its master key,
+# which the roles' scrape must not send.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "lore.search.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "lore.role.labels" (list . "meilisearch") | nindent 4 }}
+    {{- with .Values.serviceMonitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "lore.role.selectorLabels" (list . "meilisearch") | nindent 6 }}
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: {{ .Values.serviceMonitor.interval }}
+      authorization:
+        type: Bearer
+        credentials:
+          name: {{ .Values.search.existingSecret }}
+          key: {{ .Values.search.keys.master }}
+{{- end }}

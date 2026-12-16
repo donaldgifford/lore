@@ -35,10 +35,14 @@ spec:
           protocol: TCP
     {{- end }}
     {{- else if ne $role "worker" }}
+    {{- /* Each way in has its own list when one is set, an empty one
+    included; otherwise it shares ingressFrom. */}}
+    {{- $own := get $np $role | default dict }}
+    {{- $from := ternary $own.ingressFrom $np.ingressFrom (hasKey $own "ingressFrom") }}
     - ports:
         - port: http
           protocol: TCP
-      {{- with $np.ingressFrom }}
+      {{- with $from }}
       from:
         {{- toYaml . | nindent 8 }}
       {{- end }}

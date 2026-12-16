@@ -35,6 +35,9 @@ const (
 )
 
 var (
+	cluster   = envOr("LORE_K3D_CLUSTER", "lore")
+	namespace = envOr("LORE_K3D_NAMESPACE", "lore")
+
 	uiURL   = fmt.Sprintf("http://localhost:%d", uiPort)
 	fakeURL = fmt.Sprintf("http://localhost:%d", fakePort)
 	github  = &fixture.Client{URL: fakeURL}
@@ -56,7 +59,6 @@ func TestMain(m *testing.M) {
 func run(m *testing.M) int {
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
-	cluster, namespace := envOr("LORE_K3D_CLUSTER", "lore"), envOr("LORE_K3D_NAMESPACE", "lore")
 	forwards := map[string]string{
 		"service/lore-ui":    fmt.Sprintf("%d:80", uiPort),
 		"service/fakegithub": fmt.Sprintf("%d:8080", fakePort),
@@ -380,6 +382,24 @@ func TestRelease(t *testing.T) {
 		}
 	})
 
+	t.Run("the api role logs in to OpenBao again when its token is revoked", func(t *testing.T) {
+		// Every token the Kubernetes auth method handed out, the api
+		// role's included, stops working; the approval below still has
+		// to go through first time.
+		if out, err := kubectl(t.Context(), "exec", "deployment/openbao", "--",
+			"env", "BAO_ADDR=http://127.0.0.1:8200", "BAO_TOKEN=root",
+			"bao", "token", "revoke", "-mode=path", "auth/kubernetes/login"); err != nil {
+			t.Fatalf("revoke the api role's OpenBao token: %v: %s", err, out)
+		}
+		out, err := kubectl(t.Context(), "get", "secrets", "--output=jsonpath={.items[*].data}")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(strings.ToLower(out), "openbao") {
+			t.Errorf("a Secret holds an OpenBao token: the api role should log in instead")
+		}
+	})
+
 	t.Run("an approval is bob's on GitHub and leaves his inbox", func(t *testing.T) {
 		sent := bob.do(http.MethodPost, apiBase+"/repos/acme/api/pulls/1/reviews", map[string]any{
 			"head_sha": fixture.Head(1), "event": fakegithub.EventApprove, "body": "Looks right.", "comments": []any{},
@@ -405,6 +425,13 @@ func TestRelease(t *testing.T) {
 			t.Fatalf("GET /me after signing out = %d, want 401", a.status)
 		}
 	})
+}
+
+// kubectl runs kubectl against the suite's cluster and namespace.
+func kubectl(ctx context.Context, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "kubectl", append([]string{"--context", "k3d-" + cluster, "--namespace", namespace}, args...)...)
+	out, err := cmd.CombinedOutput()
+	return string(out), err
 }
 
 // approvedBy checks that the one review GitHub took is login's approval

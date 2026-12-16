@@ -40,6 +40,11 @@ const (
 	MaxReviewFooter     = 200
 	DefaultSessionTTL   = 7 * 24 * time.Hour
 	DefaultTransitMount = "transit"
+	// DefaultKubernetesMount is the Kubernetes auth method's mount path.
+	DefaultKubernetesMount = "kubernetes"
+	// DefaultJWTFile is the projected ServiceAccount token the chart
+	// mounts into the api pods.
+	DefaultJWTFile = "/var/run/secrets/openbao/serviceaccount/token"
 )
 
 // Bounds on durations, so a typo cannot turn a debounce into a busy loop
@@ -72,7 +77,26 @@ type Config struct {
 	Tokens Tokens
 	// Actions is what lore may do on GitHub as the person asking.
 	Actions Actions
+	// Search is where Meilisearch is. Without a search block lore runs
+	// without search.
+	Search Search
 }
+
+// Search is the search block: the Meilisearch the index lives in, and
+// the key each role reads (IMPL-0002 question 9).
+type Search struct {
+	// URL is Meilisearch's base URL, empty when search is off.
+	URL string
+	// SearchKeyFile holds the key the api role searches with, and
+	// IndexKeyFile the one the worker writes the index with. Either may
+	// be empty for a Meilisearch with no master key, which is for local
+	// development only.
+	SearchKeyFile string
+	IndexKeyFile  string
+}
+
+// Enabled reports whether the file has a search block.
+func (s *Search) Enabled() bool { return s.URL != "" }
 
 // Actions is the actions block.
 type Actions struct {
@@ -183,11 +207,26 @@ type Transit struct {
 	Mount string
 	Key   string
 	// TokenFile holds the OpenBao token. It is read on every call, so a
-	// token an agent renews in place is picked up.
+	// token an agent renews in place is picked up. Exactly one of
+	// TokenFile and Kubernetes is set.
 	TokenFile string
+	// Kubernetes logs in to OpenBao as the pod's ServiceAccount.
+	Kubernetes *KubernetesAuth
 	// CAFile, when set, is the PEM bundle OpenBao's certificate is
 	// checked against instead of the system's.
 	CAFile string
+}
+
+// KubernetesAuth is how the api role logs in to OpenBao's Kubernetes auth
+// method.
+type KubernetesAuth struct {
+	// Mount is the auth method's mount path, and Role the OpenBao role
+	// to log in as.
+	Mount string
+	Role  string
+	// JWTFile holds the projected ServiceAccount token, read at every
+	// login.
+	JWTFile string
 }
 
 // MinRetention is the shortest retention a retention block accepts.

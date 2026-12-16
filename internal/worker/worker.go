@@ -1,6 +1,8 @@
 // Package worker runs the worker role: a Temporal worker with every
 // workflow and activity registered, and the schedules that drive repair
-// and maintenance. cmd/lore builds its Options from lore.hcl and the
+// and maintenance, and with a search block the nightly check of the
+// index. WatchIndex, run beside it, starts a rebuild of the index when
+// it needs one. cmd/lore builds its Options from lore.hcl and the
 // environment; the end-to-end suite builds them against a dev server and
 // a fake GitHub.
 //
@@ -27,6 +29,10 @@ import (
 // MaintenanceEvery is how often the maintenance schedule runs.
 const MaintenanceEvery = time.Hour
 
+// VerifyIndexEvery is how often the search index is checked against the
+// store, with a search block.
+const VerifyIndexEvery = 24 * time.Hour
+
 // Options are everything the worker role runs with.
 type Options struct {
 	Config *config.Config
@@ -37,6 +43,8 @@ type Options struct {
 	Store *store.Writer
 	// GitHub overrides the clients built from Config (tests).
 	GitHub *activities.Clients
+	// Search writes the search index; nil without a search block.
+	Search activities.SearchIndex
 	// Metrics may be nil.
 	Metrics activities.Metrics
 	Logger  *slog.Logger
@@ -80,6 +88,7 @@ func (w *Worker) Run(ctx context.Context) error {
 		Starter: &dispatch.Starter{
 			Client: o.Temporal, TaskQueue: o.Worker.TaskQueue, Debounce: o.Config.Sync.Debounce,
 		},
+		Search:  o.Search,
 		Metrics: o.Metrics,
 		Logger:  w.log,
 		Now:     o.Now,
@@ -122,6 +131,18 @@ func EnsureSchedules(ctx context.Context, c client.Client, cfg *config.Config, t
 			Args:      []any{&workflows.RepairInput{App: app.Name}},
 			TaskQueue: taskQueue,
 			Priority:  workflows.TaskPriority(workflows.ClassRepair, 0),
+		})
+		if err != nil {
+			return err
+		}
+	}
+	if cfg.Search.Enabled() {
+		err := temporal.EnsureSchedule(ctx, c, &temporal.Schedule{
+			ID:        workflows.VerifyIndexScheduleID,
+			Every:     VerifyIndexEvery,
+			Workflow:  workflows.VerifyIndexName,
+			TaskQueue: taskQueue,
+			Priority:  workflows.TaskPriority(workflows.ClassBackfill, 0),
 		})
 		if err != nil {
 			return err

@@ -95,7 +95,15 @@ tokens {
     address    = {{ include "lore.hclValue" $t.transit.address }}
 {{- include "lore.hclAttrs" (list $t.transit (list "mount:mount") 4) }}
     key        = {{ include "lore.hclValue" $t.transit.key }}
+{{- if $t.transit.kubernetes.enabled }}
+    kubernetes {
+{{- include "lore.hclAttrs" (list $t.transit.kubernetes (list "mount:mount") 6) }}
+      role     = {{ include "lore.hclValue" $t.transit.kubernetes.role }}
+      jwt_file = {{ include "lore.hclValue" (printf "%s/token" (include "lore.openbaoJWTDir" $)) }}
+    }
+{{- else }}
     token_file = {{ include "lore.hclValue" (ternary (printf "%s/openbao/token" $dir) $t.transit.tokenFile (ne $t.transit.tokenSecret.name "")) }}
+{{- end }}
 {{- if $t.transit.caSecret.name }}
     ca_file    = {{ include "lore.hclValue" (printf "%s/openbao-ca/ca.crt" $dir) }}
 {{- end }}
@@ -109,4 +117,12 @@ actions {
   review_footer = {{ include "lore.hclValue" $c.actions.reviewFooter }}
 {{- end }}
 }
+{{- if include "lore.search.enabled" . }}
+
+search {
+  url             = {{ include "lore.hclValue" (include "lore.search.url" .) }}
+  search_key_file = {{ include "lore.hclValue" (printf "%s/search/search-key" $dir) }}
+  index_key_file  = {{ include "lore.hclValue" (printf "%s/search/index-key" $dir) }}
+}
+{{- end }}
 {{ end }}

@@ -47,6 +47,8 @@ func run(m *testing.M) int {
 type env struct {
 	db     *storetest.Database
 	writer *store.Writer
+	// pool is the writer's, for a Writer with other options.
+	pool   *pgxpool.Pool
 	reader *store.Reader
 	// api is the pool the api role reads and writes through.
 	api *pgxpool.Pool
@@ -84,6 +86,7 @@ func newEnv(t *testing.T) *env {
 	return &env{
 		db:     database,
 		writer: store.NewWriter(writer),
+		pool:   writer,
 		reader: store.NewReader(api),
 		api:    api,
 		super:  super,

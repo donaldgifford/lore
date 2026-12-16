@@ -102,6 +102,26 @@ UPDATE repos SET purged_at = @observed_at::timestamptz WHERE id = @id;
 -- name: DeleteRepoThreads :exec
 DELETE FROM threads WHERE repo_id = @repo_id;
 
+-- name: InsertRemovedThread :exec
+INSERT INTO removed_threads (repo_id, number, removed_at)
+VALUES (@repo_id, @number, @removed_at)
+ON CONFLICT (repo_id, number) DO NOTHING;
+
+-- name: IsThreadRemoved :one
+SELECT EXISTS (SELECT 1 FROM removed_threads WHERE repo_id = @repo_id AND number = @number);
+
+-- name: DeleteRepoRemovedThreads :exec
+DELETE FROM removed_threads WHERE repo_id = @repo_id;
+
+-- name: DeleteAllRemovedThreads :exec
+DELETE FROM removed_threads;
+
+-- name: DeleteThread :execrows
+DELETE FROM threads WHERE repo_id = @repo_id AND number = @number;
+
+-- name: DeleteThreadEntries :exec
+DELETE FROM entries WHERE repo_id = @repo_id AND number = @number;
+
 -- name: DeleteRepoEntries :exec
 DELETE FROM entries WHERE repo_id = @repo_id;
 
@@ -121,11 +141,11 @@ SELECT comments_count FROM threads WHERE repo_id = @repo_id AND number = @number
 
 -- name: UpsertThread :exec
 INSERT INTO threads (
-    repo_id, number, kind, node_id, title, body, state, author_id,
+    repo_id, number, kind, node_id, title, body, state, state_reason, author_id,
     author_login, locked, comments_count, created_at, updated_at, closed_at,
     observed_at
 ) VALUES (
-    @repo_id, @number, 'pull', @node_id, @title, @body, @state, @author_id,
+    @repo_id, @number, @kind, @node_id, @title, @body, @state, @state_reason, @author_id,
     @author_login, @locked, @comments_count, @created_at, @updated_at, @closed_at,
     @observed_at
 )
@@ -134,6 +154,7 @@ ON CONFLICT (repo_id, number) DO UPDATE SET
     title          = excluded.title,
     body           = excluded.body,
     state          = excluded.state,
+    state_reason   = excluded.state_reason,
     author_id      = excluded.author_id,
     author_login   = excluded.author_login,
     locked         = excluded.locked,

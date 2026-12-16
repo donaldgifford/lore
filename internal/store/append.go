@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/donaldgifford/lore/internal/observability"
 	"github.com/donaldgifford/lore/internal/store/db"
 )
 
@@ -21,6 +22,7 @@ import (
 type Writer struct {
 	pool         *pgxpool.Pool
 	metadataOnly bool
+	index        bool
 }
 
 // WriterOption changes how a Writer records.
@@ -33,6 +35,15 @@ type WriterOption func(*Writer)
 // log, so nothing can bring them back.
 func WithMetadataOnly() WriterOption {
 	return func(w *Writer) { w.metadataOnly = true }
+}
+
+// WithIndex makes the Writer queue an OutboxIndex row, in the event's
+// own transaction, for every applied event that changes what a search
+// document is built from. Without a search block nothing would ever take
+// those rows, so a role sets it only with one; turning search on starts
+// with a full build, so nothing is missed.
+func WithIndex() WriterOption {
+	return func(w *Writer) { w.index = true }
 }
 
 // NewWriter returns a Writer on pool.
@@ -130,7 +141,7 @@ func (w *Writer) append(ctx context.Context, d *Delivery, events []Event) (res D
 
 	res.Outcomes = make([]Outcome, len(events))
 	for i := range events {
-		res.Outcomes[i], err = appendOne(ctx, q, &events[i], guid)
+		res.Outcomes[i], err = appendOne(ctx, q, &events[i], guid, w.index)
 		if err != nil {
 			return DeliveryResult{}, err
 		}
@@ -169,7 +180,7 @@ func recordDelivery(ctx context.Context, q *db.Queries, d *Delivery, events int)
 		return false, err
 	}
 	for i := range d.Outbox {
-		if err := insertOutbox(ctx, q, &d.Outbox[i]); err != nil {
+		if err := insertOutbox(ctx, q, &d.Outbox[i], d.GUID); err != nil {
 			return false, fmt.Errorf("outbox for delivery %s: %w", d.GUID, err)
 		}
 	}
@@ -205,8 +216,9 @@ func insertDelivery(ctx context.Context, q *db.Queries, d *Delivery, events int)
 	return rows == 1, nil
 }
 
-// appendOne records one event and applies it.
-func appendOne(ctx context.Context, q *db.Queries, e *Event, guid string) (Outcome, error) {
+// appendOne records one event and applies it, and with index queues the
+// search work it causes.
+func appendOne(ctx context.Context, q *db.Queries, e *Event, guid string, index bool) (Outcome, error) {
 	payload, digest, err := encode(e.Mutation)
 	if err != nil {
 		return "", fmt.Errorf("encode %s: %w", e.Key, err)
@@ -248,10 +260,19 @@ func appendOne(ctx context.Context, q *db.Queries, e *Event, guid string) (Outco
 	if err != nil {
 		return "", fmt.Errorf("read scope for %s: %w", e.Key, err)
 	}
+	// Read before applying: a deleted label is gone from its threads
+	// after.
+	reindex, err := indexRefs(ctx, q, e.Mutation, index)
+	if err != nil {
+		return "", fmt.Errorf("read what %s changes in the index: %w", e.Key, err)
+	}
 	a := applier{q: q, id: id, e: e, digest: digest}
 	applied, err := a.apply(ctx)
 	if err != nil {
 		return "", fmt.Errorf("apply %s %s: %w", e.Mutation.Kind(), e.Key, err)
+	}
+	if !applied {
+		reindex = nil
 	}
 
 	outcome := OutcomeApplied
@@ -265,12 +286,23 @@ func appendOne(ctx context.Context, q *db.Queries, e *Event, guid string) (Outco
 		return "", fmt.Errorf("after %s %s: %w", e.Mutation.Kind(), e.Key, err)
 	}
 
-	for i := range e.Outbox {
-		if err := insertOutbox(ctx, q, &e.Outbox[i]); err != nil {
-			return "", fmt.Errorf("outbox for %s: %w", e.Key, err)
-		}
+	if err := queue(ctx, q, e.Outbox, reindex, guid); err != nil {
+		return "", fmt.Errorf("outbox for %s: %w", e.Key, err)
 	}
 	return outcome, nil
+}
+
+// queue inserts an event's outbox items and the index rows it causes.
+func queue(ctx context.Context, q *db.Queries, items []OutboxItem, reindex []IndexRef, guid string) error {
+	for _, ref := range reindex {
+		items = append(items, IndexItem(ref))
+	}
+	for i := range items {
+		if err := insertOutbox(ctx, q, &items[i], guid); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // entersScope reports whether m brings into scope a repository that is
@@ -358,16 +390,41 @@ func forget(ctx context.Context, q *db.Queries, repoID, purgeEventID int64) erro
 	return nil
 }
 
-func insertOutbox(ctx context.Context, q *db.Queries, item *OutboxItem) error {
-	payload, err := json.Marshal(item.Payload)
+// insertOutbox queues item. deliveryID, when not empty, is the delivery
+// that asked for it, and travels in the payload as "delivery_id" so the
+// work it causes can be found by it in the logs. The trace in ctx is
+// stored beside it, for the dispatcher to continue. Rows that collapse
+// keep the first delivery's id and trace.
+func insertOutbox(ctx context.Context, q *db.Queries, item *OutboxItem, deliveryID string) error {
+	payload, err := outboxPayload(item.Payload, deliveryID)
 	if err != nil {
 		return fmt.Errorf("encode %s: %w", item.Kind, err)
 	}
 	return q.InsertOutbox(ctx, db.InsertOutboxParams{
-		Kind:      string(item.Kind),
-		DedupeKey: item.DedupeKey,
-		Payload:   payload,
+		Kind:        string(item.Kind),
+		DedupeKey:   item.DedupeKey,
+		Payload:     payload,
+		Traceparent: nullText(observability.Traceparent(ctx)),
 	})
+}
+
+// outboxPayload encodes payload, a JSON object, with deliveryID added
+// under DeliveryIDField.
+func outboxPayload(payload any, deliveryID string) ([]byte, error) {
+	b, err := json.Marshal(payload)
+	if err != nil || deliveryID == "" {
+		return b, err
+	}
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(b, &obj); err != nil {
+		return nil, fmt.Errorf("payload is not an object: %w", err)
+	}
+	id, err := json.Marshal(deliveryID)
+	if err != nil {
+		return nil, err
+	}
+	obj[DeliveryIDField] = id
+	return json.Marshal(obj)
 }
 
 // Advisory lock spaces: the first key of every lock lore takes, so they

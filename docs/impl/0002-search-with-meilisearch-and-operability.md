@@ -210,34 +210,34 @@ and can move.
 ### Phase 1: Decisions and spikes
 
 Settle the questions and measure the things the index design rests on,
-against real Meilisearch. Spikes are throwaway; their results go into a
-new INV document.
+against real Meilisearch. Spikes are throwaway; their results are in
+[INV-0002](../investigation/0002-search-index-spikes-filter-size-tokens-copying-and-trace-context.md).
 
 <!--docz:tasks:start-->
 #### Tasks
 
 - [x] Answer the [Open Questions](#open-questions), record each answer
       beside its question, and correct the phases below to match
-- [ ] Write the ADR for search: Meilisearch as a derived index, what the two
+- [x] Write the ADR for search ([ADR-0009](../adr/0009-meilisearch-as-a-derived-index-of-threads-and-entries.md)): Meilisearch as a derived index, what the two
       documents are, how it is kept current and how a rebuilt index goes
       live (questions [2](#2-one-index-or-two),
       [5](#5-what-writes-to-the-index) and
       [6](#6-how-does-a-rebuilt-index-go-live))
-- [ ] Amend DESIGN-0001 § Threads and search (the fields an entry copies from
+- [x] Amend DESIGN-0001 § Threads and search (the fields an entry copies from
       its thread, and the two result lists), the `search` row of the
       operation table, and the statement that Meilisearch is always external
-- [ ] Spike: filter size (DESIGN-0001 OQ4). Time a search with `repo_id IN
+- [x] Spike: filter size (DESIGN-0001 OQ4). Time a search with `repo_id IN
       [...]` of 200, 1,000, 5,000 and 20,000 ids, and record the size at
       which the fallback by owner would be needed
-- [ ] Spike: tokens. Search real titles and paths for `go-jose/v4`,
+- [x] Spike: tokens. Search real titles and paths for `go-jose/v4`,
       `v1.2.3`, `charts/lore/values.yaml`, `OIDC` and `internal/store`, and
       choose the separator, dictionary and typo settings from what is found
-- [ ] Spike: the cost of copying. Every change to a thread rewrites all its
+- [x] Spike: the cost of copying. Every change to a thread rewrites all its
       entries with its list of paths. Take the pull requests with the most
       comments and the most files in the store, and measure the size and
       time of indexing one. Set a limit on copied paths if it is needed,
       and record what it leaves out
-- [ ] Spike: confirm that a trace context survives an outbox row,
+- [x] Spike: confirm that a trace context survives an outbox row,
       `SignalWithStart` and a debounced `SyncThread` with
       `go.temporal.io/sdk/contrib/opentelemetry`, and that workflow replay
       stays deterministic
@@ -249,6 +249,7 @@ new INV document.
 
 - Every open question has a recorded answer
 - The search ADR is Accepted, and DESIGN-0001 no longer contradicts it
+  (deferred - human required: ADR-0009 is Proposed until accepted)
 - The INV document has a number for each spike, and any result that
   contradicts this plan has changed it
 
@@ -266,42 +267,43 @@ traces share field names, so they land together.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] Logs: write one `info` line for every delivery `ingest` answers, with
+- [x] Logs: write one `info` line for every delivery `ingest` answers, with
       delivery id, event, action, installation id, repository id, outcome
       and duration. Today a delivery that worked leaves no line
-- [ ] Logs: carry the delivery id through the outbox payload and the
+- [x] Logs: carry the delivery id through the outbox payload and the
       `SyncThread` hint into the worker's log lines. A sync that answers
       several hints logs the first id and how many there were
-- [ ] Logs: add the response size and the signed-in user's GitHub id to the
+- [x] Logs: add the response size and the signed-in user's GitHub id to the
       API's request line ([question
       14](#14-what-identifies-a-person-in-the-logs)). Keep logging the route
       pattern and not the path
-- [ ] Write the log and span field names down once, in
+- [x] Write the log and span field names down once, in
       `internal/observability/doc.go`, and use the constants in every role
       and in the BFF
-- [ ] Traces: add a tracer provider to `internal/observability`, exporting
+- [x] Traces: add a tracer provider to `internal/observability`, exporting
       OTLP over HTTP and configured only by the standard `OTEL_*` variables.
       With no endpoint set nothing is exported. The W3C propagator is always
       installed
-- [ ] Traces: log the first failed export, and count failures, so a wrong
+- [x] Traces: log the first failed export, and count failures, so a wrong
       endpoint does not look like success
-- [ ] Add a log handler that writes `trace_id` and `span_id` on every line
+- [x] Add a log handler that writes `trace_id` and `span_id` on every line
       logged inside a span
-- [ ] Instrument the API and `ingest` servers, Postgres, the GitHub clients,
+- [x] Instrument the API and `ingest` servers, Postgres, the GitHub clients,
       OpenBao and the Temporal client and worker
-- [ ] Add a nullable `traceparent` column to `outbox` so a trace spans
-      `ingest` and `worker`. A sync that answers several hints links to the
-      others' traces
-- [ ] BFF: continue an incoming `traceparent` or start one, and forward it
+- [x] Add a nullable `traceparent` column to `outbox` so a trace spans
+      `ingest` and `worker`, and carry it in `workflows.Hint`: the
+      Temporal interceptor carries only the first hint's trace (INV-0002).
+      A sync that answers several hints links to the others' traces
+- [x] BFF: continue an incoming `traceparent` or start one, and forward it
       to the API ([question 13](#13-how-far-does-tracing-reach))
-- [ ] Keep names out of spans: route templates instead of URLs on both the
+- [x] Keep names out of spans: route templates instead of URLs on both the
       server and the GitHub client, SQL without arguments, and no query
       strings or bodies. The stock HTTP instrumentation records full URLs,
       which for GitHub contain the repository
-- [ ] Extend the end-to-end secret check (`TestNoSecretInLogs`) to exported
+- [x] Extend the end-to-end secret check (`TestNoSecretInLogs`) to exported
       spans, and add a check that the seeded private repository's name is in
       neither logs nor spans
-- [ ] Chart: `tracing.endpoint`, `tracing.sampler` and `tracing.samplerArg`
+- [x] Chart: `tracing.endpoint`, `tracing.sampler` and `tracing.samplerArg`
       values that set the `OTEL_*` variables on the three roles and the UI,
       with helm-unittest cases
 
@@ -312,15 +314,19 @@ traces share field names, so they land together.
 
 - With a collector in the integration suite, one webhook delivery produces
   one trace from `ingest` through the outbox and Temporal to the projection
-  write
+  write (met: `TestDeliveryIsOneTrace`, with an in-process recorder)
 - One review submitted through the UI's BFF produces one trace covering the
-  BFF, the API, Postgres, OpenBao and GitHub
+  BFF, the API, Postgres, OpenBao and GitHub (each hop is tested on its
+  own; deferred - human required: read one whole trace back from the
+  homelab's backend, Phase 12)
 - Given a delivery id, searching the logs finds both the `ingest` line and
-  the sync it caused, with the same trace id
+  the sync it caused, with the same trace id (met: both lines carry
+  `delivery_id`, and `trace_id` from the shared trace)
 - No token and no private repository name appears in any log line or span at
-  debug level
+  debug level (met: `TestNoSecretInLogs`)
 - With no endpoint configured, the roles start, behave and log as before
-- Issues #10 and #12 can be closed
+  (met: a no-op provider, and the chart renders as before)
+- Issues #10 and #12 can be closed (deferred - human required)
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
@@ -336,25 +342,25 @@ let the chart ship its dashboard to grafana-operator.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] Visibility cache: count hits, background refreshes, blocking refreshes
+- [x] Visibility cache: count hits, background refreshes, blocking refreshes
       and failures, and time the refresh
-- [ ] Actions: count by action and outcome, using the outcomes `audit_log`
+- [x] Actions: count by action and outcome, using the outcomes `audit_log`
       already records, and count secondary rate limit pauses
-- [ ] Token refreshes: count by result, including the loser of a refresh
+- [x] Token refreshes: count by result, including the loser of a refresh
       race
-- [ ] Keep repository, account and login out of every label, and hold it
+- [x] Keep repository, account and login out of every label, and hold it
       with a test over the registry
-- [ ] Dashboard: add a row for people (visibility, actions, tokens) to
+- [x] Dashboard: add a row for people (visibility, actions, tokens) to
       `charts/lore/dashboards/lore.json`
-- [ ] Alerts: token refresh failures, and visibility refresh failures, each
+- [x] Alerts: token refresh failures, and visibility refresh failures, each
       with a runbook entry in RUNBOOK-0001
-- [ ] Chart: add `dashboards.grafanaOperator` (`enabled`,
+- [x] Chart: add `dashboards.grafanaOperator` (`enabled`,
       `instanceSelector`, `folder`, `allowCrossNamespaceImport`), off by
       default. It renders a `GrafanaDashboard` that points at the existing
       ConfigMap, so there is one copy of the JSON
-- [ ] Fail the render when the option is on with no instance selector, and
+- [x] Fail the render when the option is on with no instance selector, and
       when `dashboards.enabled` is off
-- [ ] helm-unittest cases, `values.schema.json` and the regenerated chart
+- [x] helm-unittest cases, `values.schema.json` and the regenerated chart
       README
 
 <!--docz:tasks:end-->
@@ -363,11 +369,15 @@ let the chart ship its dashboard to grafana-operator.
 #### Success Criteria
 
 - Every metric named in DESIGN-0001 § Observability is exported, or the
-  design says why it is not
+  design says why it is not (met: index lag waits for Phase 8, sweep items
+  for sweeps)
 - Each new panel and alert uses a metric that a test shows is exported
+  (met: `TestNoLabelNamesAPersonOrRepository` reads the dashboard and the
+  PrometheusRule)
 - `helm template` with the option on renders a `GrafanaDashboard` that needs
-  no hand-written resource beside it
-- Issue #11 can be closed
+  no hand-written resource beside it (met: it reads the ConfigMap by
+  `configMapRef`)
+- Issue #11 can be closed (deferred - human required)
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
@@ -384,26 +394,26 @@ ship on its own.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] `internal/seal`: log in at `auth/<mount>/login` with a ServiceAccount
+- [x] `internal/seal`: log in at `auth/<mount>/login` with a ServiceAccount
       token read from a file, cache the OpenBao token, and log in again when
       two thirds of its life has passed. One login at a time
-- [ ] On a 403, get the token again (log in, or re-read the file) and retry
+- [x] On a 403, get the token again (log in, or re-read the file) and retry
       once. A second 403 is reported as it is now
-- [ ] `lore.hcl`: a `kubernetes` block inside `tokens.transit` with `mount`,
+- [x] `lore.hcl`: a `kubernetes` block inside `tokens.transit` with `mount`,
       `role` and `jwt_file`, as an alternative to `token_file`. Naming both
       is a validation error
-- [ ] Count logins and their failures beside the token metrics of Phase 3
-- [ ] Chart: a separate ServiceAccount for `api`. The other roles keep the
+- [x] Count logins and their failures beside the token metrics of Phase 3
+- [x] Chart: a separate ServiceAccount for `api`. The other roles keep the
       shared one
-- [ ] Chart: a projected token volume with an audience and an expiry, on the
+- [x] Chart: a projected token volume with an audience and an expiry, on the
       `api` pods only, and values for the mount, role and audience
-- [ ] Chart: `networkPolicy.ui.ingressFrom` and
+- [x] Chart: `networkPolicy.ui.ingressFrom` and
       `networkPolicy.ingest.ingressFrom`, each defaulting to the shared
       `networkPolicy.ingressFrom`
-- [ ] Tests: a fake OpenBao covering login, renewal, an expired token, a 403
+- [x] Tests: a fake OpenBao covering login, renewal, an expired token, a 403
       followed by success, and two 403s; helm-unittest for the volume, the
       ServiceAccounts and both lists
-- [ ] Runbook: the OpenBao policy and role the login needs, and how to move
+- [x] Runbook: the OpenBao policy and role the login needs, and how to move
       from a mounted token without signing anyone out
 
 <!--docz:tasks:end-->
@@ -412,12 +422,19 @@ ship on its own.
 #### Success Criteria
 
 - The k3d suite passes with `api` logging in through Kubernetes auth to a
-  real OpenBao and no token Secret in the cluster
+  real OpenBao and no token Secret in the cluster (deferred - human
+  required: the suite and its OpenBao are written, but k3s cannot start on
+  the development host, whose rootless Docker has no cpuset cgroup
+  delegated: "failed to find cpuset cgroup (v2)")
 - A token revoked in OpenBao between two requests costs no failed request
+  (met in `TestTransitWithKubernetesLogin`, against a fake OpenBao; the
+  k3d subtest that revokes in a real one waits with the item above)
 - No pod but `api` has the projected token (asserted in helm-unittest)
+  (met: `openbao_login_test.yaml`)
 - A values file that worked with the previous chart renders the same
-  policies and the same token mount
-- Issue #13 can be closed
+  policies and the same token mount (met: rendered against the chart
+  before this phase; only the `api` ServiceAccount is new)
+- Issue #13 can be closed (deferred - human required)
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
@@ -435,25 +452,25 @@ has a `kind`. INV-0001 counted 348 issues, beside 3,552 pull requests.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] Let `ThreadSynced` carry a thread's kind. Recorded events without one
+- [x] Let `ThreadSynced` carry a thread's kind. Recorded events without one
       are pull requests, so the log replays as before
-- [ ] A GraphQL issue query in `internal/github/read`: title, body, state
+- [x] A GraphQL issue query in `internal/github/read`: title, body, state
       and the reason it was closed, author, labels, assignees and timestamps
-- [ ] `SyncThread` reads the issue or the pull request by the thread's kind.
+- [x] `SyncThread` reads the issue or the pull request by the thread's kind.
       The two share one numbering, so the workflow id does not change
-- [ ] `ingest`: apply `issues` events and comments on issues, instead of
+- [x] `ingest`: apply `issues` events and comments on issues, instead of
       noting them, and ask for a sync where the payload is not enough
-- [ ] A deleted issue leaves the store. A transferred one leaves its old
+- [x] A deleted issue leaves the store. A transferred one leaves its old
       repository, and arrives in the new one if that is in scope
-- [ ] Backfill: an issue pass with a cursor of its own, so that repositories
+- [x] Backfill: an issue pass with a cursor of its own, so that repositories
       already backfilled get their issues without reading their pull
       requests again
-- [ ] Repair: find issues as well as pull requests updated since the last
+- [x] Repair: find issues as well as pull requests updated since the last
       run, inside the same windows and the same rate budget
-- [ ] Store: check every query that assumes a pull request. The inbox, the
+- [x] Store: check every query that assumes a pull request. The inbox, the
       review operations and the review queue must never show an issue
-- [ ] `test/fakegithub`: issues in GraphQL, search, webhooks and comments
-- [ ] Tests: install and backfill, open, edit, comment, close, reopen,
+- [x] `test/fakegithub`: issues in GraphQL, search, webhooks and comments
+- [x] Tests: install and backfill, open, edit, comment, close, reopen,
       delete and transfer, an outage repaired, and a rebuild that gives the
       same rows
 
@@ -463,15 +480,23 @@ has a `kind`. INV-0001 counted 348 issues, beside 3,552 pull requests.
 #### Success Criteria
 
 - After the deployment upgrades, every in-scope repository's issue count
-  matches `gh search issues` with no manual step
+  matches `gh search issues` with no manual step (deferred - human
+  required: the homelab deployment; the issue pass starts on its own for
+  every repository, `TestInstallAndBackfill`)
 - An issue opened, commented on and closed on GitHub has the right state in
-  the store within the debounce interval plus a few seconds
+  the store within the debounce interval plus a few seconds (met against
+  the fake: `TestIssueLifecycle` applies each webhook with no read of
+  GitHub; on real GitHub, deferred - human required)
 - The inbox's rows and counts are identical before and after the issues
-  arrive
+  arrive (met: every inbox query joins `pulls`; `TestNoIssueInPullViews`)
 - The issue backfill leaves the budget live sync needs, and
-  `lore_sync_lag_seconds` does not rise during it
+  `lore_sync_lag_seconds` does not rise during it (met by construction: it
+  runs as `ClassBackfill` under the same lease as the pull request pass;
+  the lag in the homelab is deferred - human required)
 - `lore admin rebuild` gives the same projections for a log recorded before
-  this phase
+  this phase (met: an event without a kind replays as a pull request,
+  `TestIssueIsAThreadWithoutAPull`; `TestIssueLifecycle` rebuilds and
+  compares)
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
@@ -488,26 +513,26 @@ read only, and replying stays on GitHub.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] `getThread` in `api/openapi.yaml`: the header of an issue or a pull
+- [x] `getThread` in `api/openapi.yaml`: the header of an issue or a pull
       request, with state, author, labels, assignees and the body
-- [ ] `listEntries`: comments, reviews and review comments with state
+- [x] `listEntries`: comments, reviews and review comments with state
       changes between them, oldest first and paged. Review comments are
       grouped under their review, with the diff hunk they were made on
-- [ ] A page can start at a given entry, so that a link to one comment in a
+- [x] A page can start at a given entry, so that a link to one comment in a
       long thread opens there
-- [ ] State changes before lore was installed are not in the store, because
+- [x] State changes before lore was installed are not in the store, because
       they come from webhooks. Show opened, closed and merged from the
       thread itself, and the rest only where it is known
-- [ ] A thread outside the person's repositories answers exactly as one that
+- [x] A thread outside the person's repositories answers exactly as one that
       does not exist. Add both operations to the visibility harness
-- [ ] UI: the page, with bodies through the existing markdown component,
+- [x] UI: the page, with bodies through the existing markdown component,
       `#comment-…` links, a link to GitHub, and "Review" on an open pull
       request
-- [ ] The review screen links to the conversation, and an entry on a line
+- [x] The review screen links to the conversation, and an entry on a line
       links back to that line
-- [ ] With `sync.comment_bodies = false`, say that bodies are not stored and
+- [x] With `sync.comment_bodies = false`, say that bodies are not stored and
       link to GitHub
-- [ ] Tests: the order of mixed entries, paging from the middle, a deleted
+- [x] Tests: the order of mixed entries, paging from the middle, a deleted
       comment, an issue, and the page's states
 
 <!--docz:tasks:end-->
@@ -516,12 +541,16 @@ read only, and replying stays on GitHub.
 #### Success Criteria
 
 - Any thread in the store opens with every comment and review GitHub shows,
-  in the same order
+  in the same order (met against the store and the fake:
+  `TestConversationOrder`, `TestThreadPageReads`; against a real thread in
+  the homelab, deferred - human required)
 - A link to a comment opens with that comment in view, also in a thread of
-  more than 100 entries
-- The visibility harness passes with both operations
-- `just ui-check` passes, and the page was looked at in a browser in light
-  and dark
+  more than 100 entries (met: `TestConversationPaging`, and the UI test of
+  a 150-entry thread opened at its 120th)
+- The visibility harness passes with both operations (met:
+  `TestNothingLeaks` probes `GetThread` and `ListEntries`)
+- `just ui-check` passes (met), and the page was looked at in a browser in
+  light and dark (deferred - human required)
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
@@ -537,49 +566,52 @@ for it. Nothing is indexed yet.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] Local stack: Meilisearch in `dev/compose.yaml` at a pinned version
+- [x] Local stack: Meilisearch in `dev/compose.yaml` at a pinned version
       with a Renovate annotation, and the same pin used by the tests and the
       chart
-- [ ] Config: an optional `search` block in `lore.hcl` with `url`,
+- [x] Config: an optional `search` block in `lore.hcl` with `url`,
       `search_key_file` and `index_key_file`. `api` reads the first key and
       `worker` the second ([question 9](#9-which-keys-do-the-roles-hold))
-- [ ] `internal/search`: the client, copied from docz `internal/search` with
+- [x] `internal/search`: the client, copied from docz `internal/search` with
       the source named in the package doc, over `meilisearch-go`
-- [ ] The `threads` document, one per pull request or issue: `repo_id`,
+- [x] The `threads` document, one per pull request or issue: `repo_id`,
       `number`, title, body, paths, labels, kind, state, draft, author and
       whether it is a bot, assignees, review decision, checks, and created,
       updated and closed times. Its id is `<repo_id>-<number>`
-- [ ] The `entries` document, one per comment, review or review comment that
+- [x] The `entries` document, one per comment, review or review comment that
       has a body: its own kind, author, body and time, and **a copy of its
       thread's** title, kind, state, labels, author, assignees, paths,
       review decision and checks. The copy is what lets `is:open label:bug
       timeout` find a comment ([question 2](#2-one-index-or-two)). Its id is
-      `<kind>-<id>`, and the entry's GitHub id is unique within its kind
-- [ ] Every document carries a digest of its own content, for the check in
+      `<kind>-<id>`, and the entry's GitHub id is unique within its kind.
+      The copy holds the first 300 paths and all their directories
+      (INV-0002)
+- [x] Every document carries a digest of its own content, for the check in
       Phase 8
-- [ ] In both indexes, the directories above each changed file as a
+- [x] In both indexes, the directories above each changed file as a
       filterable list, so that `path:` is an exact filter ([question
       10](#10-how-does-path-match))
-- [ ] The settings for both: `threads` searches title, labels, paths and
+- [x] The settings for both: `threads` searches title, labels, paths and
       body in that order, and `entries` searches the body. Both have `sort`
-      as the first ranking rule, the token and typo settings from Phase 1,
+      as the first ranking rule, the default tokenizer with typos off on
+      `paths` and `dirs` (INV-0002),
       and `maxValuesPerFacet` above the number of repositories a person can
       see (the default of 100 is less than the homelab has)
-- [ ] Give the settings and the two documents one version number in the
+- [x] Give the settings and the two documents one version number in the
       code, for Phase 8
-- [ ] Chart: `search.mode` of `disabled` (the default), `bundled` or
+- [x] Chart: `search.mode` of `disabled` (the default), `bundled` or
       `external` ([question 7](#7-how-is-meilisearch-deployed)). Bundled is
       one Deployment that is recreated and not rolled, a Service, and a
       volume claim named after Meilisearch's minor version ([question
       8](#8-what-happens-to-the-index-on-upgrade-or-loss)), keyed from an
       existing Secret
-- [ ] Chart, bundled: set `MEILI_MAX_INDEXING_MEMORY` and
+- [x] Chart, bundled: set `MEILI_MAX_INDEXING_MEMORY` and
       `MEILI_MAX_INDEXING_THREADS` from values, because Meilisearch
       otherwise sizes itself by the node and not by its limit. Analytics
       off, colours off, and the same security context as lore's pods
-- [ ] Chart, bundled: a NetworkPolicy that admits `api`, `worker` and
+- [x] Chart, bundled: a NetworkPolicy that admits `api`, `worker` and
       `metricsFrom` only, and a ServiceMonitor of its own that sends the key
-- [ ] Tests: filter building and escaping, settings and document building as
+- [x] Tests: filter building and escaping, settings and document building as
       table tests; the client against a real Meilisearch in the integration
       suite
 
@@ -589,13 +621,24 @@ for it. Nothing is indexed yet.
 #### Success Criteria
 
 - `just dev-up` starts Meilisearch, and `lore worker` creates both indexes
-  with their settings. A second start changes nothing
+  with their settings. A second start changes nothing (met: `just dev-up`
+  brings it up healthy; `TestEnsureIsIdempotent` shows both indexes made
+  and a second start changing neither settings nor documents. Since Phase
+  8 the worker makes them through a rebuild: `worker.WatchIndex` starts
+  one when there is no live pair)
 - `lore config validate` accepts a file with no `search` block and names
-  every problem in a broken one
-- The k3d suite runs with the bundled mode on
+  every problem in a broken one (met: `TestParseSearch`,
+  `TestParseReportsEveryProblem`)
+- The k3d suite runs with the bundled mode on (`test/k3d/values.yaml`
+  turns it on; running the suite is deferred - human required, as in
+  Phase 4: this host's rootless Docker has no cpuset cgroup for k3s)
 - With `search.mode=disabled` the chart renders exactly what it rendered
-  before
+  before (met: byte-identical renders of `minimal.yaml` and
+  `ci-values.yaml` against the commit before the chart change)
 - Killing Meilisearch leaves every role ready and the inbox answering
+  (met by construction: no role has a readiness check on Meilisearch, and
+  the worker's `WatchIndex` only logs while Meilisearch is unreachable,
+  `TestRebuildReason`)
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
@@ -613,57 +656,57 @@ than none.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] Outbox: a new kind `index`, keyed by thread. The store writes it in
+- [x] Outbox: a new kind `index`, keyed by thread. The store writes it in
       the event's transaction whenever an applied event changes what a
       document is built from, in one place and not at each caller
-- [ ] Write no `index` rows while there is no `search` block, because nothing
+- [x] Write no `index` rows while there is no `search` block, because nothing
       would ever take them. Turning search on starts with a full build, so
       nothing is missed
-- [ ] Cover what changes many threads at once: a label renamed or deleted,
+- [x] Cover what changes many threads at once: a label renamed or deleted,
       and a repository purged, which deletes its documents by `repo_id`
-- [ ] The unit of work is a thread. Indexing one reads the thread and all
+- [x] The unit of work is a thread. Indexing one reads the thread and all
       its entries in one database snapshot and writes the thread's document
       and every entry's, so that closing a pull request also updates the
       copies on its comments. Deleted entries leave a row behind in the
       store, and their documents are deleted from it
-- [ ] `ingest`'s dispatcher does not hand `index` rows over one by one.
+- [x] `ingest`'s dispatcher does not hand `index` rows over one by one.
       While any are waiting it starts the `IndexBatch` workflow, under one
       fixed workflow id, doing nothing if it is already running
-- [ ] `IndexBatch` ([question 5](#5-what-writes-to-the-index)): an activity
+- [x] `IndexBatch` ([question 5](#5-what-writes-to-the-index)): an activity
       claims a batch of rows, writes both indexes, waits for both of
       Meilisearch's tasks and only then completes the rows. The workflow
       repeats it until none are waiting, and then ends. Batches are limited
       by size in bytes as well as by count
-- [ ] One workflow id means one writer, so an older document cannot
+- [x] One workflow id means one writer, so an older document cannot
       overwrite a newer one. An activity stops its requests before its
       timeout, so that a retry never overlaps it
-- [ ] Make `lore_outbox_depth` a gauge per kind, and keep
+- [x] Make `lore_outbox_depth` a gauge per kind, and keep
       `LoreOutboxBacklog` on the kinds that only need handing over.
       Otherwise a backfill would raise an alert that blames Temporal
-- [ ] A `search_index` table naming the live pair of indexes, their version
+- [x] A `search_index` table naming the live pair of indexes, their version
       and when they were built. `api` may read it and `worker` may write it
       ([question 6](#6-how-does-a-rebuilt-index-go-live))
-- [ ] A `ReindexAll` workflow: build a new pair from Postgres in pages,
+- [x] A `ReindexAll` workflow: build a new pair from Postgres in pages,
       resumable, then in one Postgres transaction make the pair live and
       queue every thread and repository with an event recorded since the
       build began
-- [ ] Delete the replaced pair an hour later, from the maintenance workflow
-- [ ] Start a rebuild by itself when there is no live pair, when the live
+- [x] Delete the replaced pair an hour later, from the maintenance workflow
+- [x] Start a rebuild by itself when there is no live pair, when the live
       one has an older version than the code, or when Meilisearch no longer
       has it (an empty volume). The old pair keeps answering meanwhile
-- [ ] `lore admin reindex`, and have `lore admin rebuild` start one when it
+- [x] `lore admin reindex`, and have `lore admin rebuild` start one when it
       finishes
-- [ ] `lore admin verify-index`, also run nightly: compare the id and digest
+- [x] `lore admin verify-index`, also run nightly: compare the id and digest
       of every document with Postgres, report what is missing, extra or
       different, and queue those threads. Anything found that was not
       already waiting is a bug, so it is counted and has an alert
-- [ ] Metrics: index lag from event to searchable, documents written,
+- [x] Metrics: index lag from event to searchable, documents written,
       failures, the last rebuild and what the last check found. Add a
       dashboard row, and alerts for lag and for a failing `IndexBatch`
-- [ ] Equality test: apply a generated sequence of events, with duplicates
+- [x] Equality test: apply a generated sequence of events, with duplicates
       and out of order, and hold the index to one built from empty. This is
       the store's rebuild test, one layer further
-- [ ] Integration tests: a title edit, a new, an edited and a deleted
+- [x] Integration tests: a title edit, a new, an edited and a deleted
       comment, a close and a label change reaching every entry's copy, a
       label rename, a purge, writes during a rebuild, and a rebuild
       interrupted halfway
@@ -675,20 +718,31 @@ than none.
 
 - After the fake's backfill, `threads` holds one document for each pull
   request and issue, `entries` holds one for each comment and review with a
-  body, and `verify-index` finds no difference
-- The equality test passes over at least 1,000 generated sequences
+  body, and `verify-index` finds no difference (met:
+  `TestSearchFollowsGitHub` in `test/e2e`)
+- The equality test passes over at least 1,000 generated sequences (met:
+  `TestIndexMatchesARebuild`, 1,000 sequences)
 - Closing a pull request moves its comments from `is:open` to `is:closed`
-  results
+  results (met at the index: `TestSearchFollowsGitHub` closes a pull
+  request and every entry's copy moves from `state = open` to `state =
+  closed`; the `is:` syntax is Phase 9's)
 - A comment made on GitHub is searchable within the debounce interval plus
-  five seconds
+  five seconds (met: `TestSearchFollowsGitHub`)
 - Changes made while a rebuild runs are in the new pair, and searches answer
-  throughout
+  throughout (met: `TestIndexFollowsTheStore`, "writes during a rebuild";
+  the old pair stays live until `GoLive`'s one transaction)
 - Stopping Meilisearch, and then Temporal, for ten minutes during a burst of
   deliveries loses nothing: `verify-index` finds no difference soon after
-  each returns
-- Emptying Meilisearch's volume repairs itself with no manual step
+  each returns (deferred - human required: an outage drill on a
+  deployment. By construction nothing is lost: index rows are completed
+  only after Meilisearch finishes, `IndexBatch` retries without limit,
+  and outbox rows outlive Temporal being away)
+- Emptying Meilisearch's volume repairs itself with no manual step (met by
+  construction: `worker.WatchIndex` starts a rebuild when the live pair is
+  missing from Meilisearch, `TestRebuildReason`)
 - A rebuild of 4,000 generated threads with 20 entries each, at least the
-  backlog measured in INV-0001, finishes in under five minutes
+  backlog measured in INV-0001, finishes in under five minutes (met:
+  `TestRebuildAtScale` with `LORE_INDEX_SCALE` set, 6.9s locally)
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
@@ -703,47 +757,47 @@ One operation that turns what a person types into hits they may see.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] The query parser in `internal/service`: quoted phrases, `-` to negate,
+- [x] The query parser in `internal/service`: quoted phrases, `-` to negate,
       and the prefixes `org:`, `repo:`, `author:`, `commenter:`,
       `assignee:`, `label:`, `path:`, `is:` (`pr`, `issue`, `open`,
       `closed`, `merged`, `draft`, `bot`), `review:`, `checks:`, `before:`
       and `after:`, with `@me` for a login
-- [ ] Repeated `org:`, `repo:` and `author:` widen a search, and repeated
+- [x] Repeated `org:`, `repo:` and `author:` widen a search, and repeated
       `label:` and `path:` narrow it. `author:` is the thread's author and
       `commenter:` the entry's, so `commenter:` gives results only under
       Comments. Document this in the API and on the page
-- [ ] An unknown prefix is text, so that a pasted error message still
+- [x] An unknown prefix is text, so that a pasted error message still
       searches. A known prefix with a bad value is a 400 that says what was
       expected
-- [ ] `acme/api#418`, `#418` and a GitHub URL of an issue or a pull request
+- [x] `acme/api#418`, `#418` and a GitHub URL of an issue or a pull request
       are looked up in Postgres and come first
-- [ ] `search` in `api/openapi.yaml`: `q`, `in` (`threads` or `comments`),
+- [x] `search` in `api/openapi.yaml`: `q`, `in` (`threads` or `comments`),
       `sort` (relevance, updated or created) and `page_token`. It returns
       the hits of one kind, facet counts, how the query was read, and the
       totals of both kinds, from one multi-search request
-- [ ] A thread hit carries the fields of an inbox row, so that one component
+- [x] A thread hit carries the fields of an inbox row, so that one component
       draws both. A comment hit carries its thread's title, number and
       state, and its own author, time and id. Snippets are segments that are
       marked or not
-- [ ] Every call takes the person's `RepoSet`. No repositories means no
+- [x] Every call takes the person's `RepoSet`. No repositories means no
       results without asking Meilisearch
-- [ ] Re-read the hits from Postgres with the `RepoSet`, and drop the ones
+- [x] Re-read the hits from Postgres with the `RepoSet`, and drop the ones
       that are not there
-- [ ] Facets: issue or pull request, state, people or bots, author, label
+- [x] Facets: issue or pull request, state, people or bots, author, label
       and repository. Repository ids become names only for repositories in
       the `RepoSet`
-- [ ] Return `search_unavailable` (503) when Meilisearch does not answer in
+- [x] Return `search_unavailable` (503) when Meilisearch does not answer in
       two seconds, and `search_disabled` when there is no `search` block.
       `getMeta` says whether search is on
-- [ ] Cap the query at 512 bytes, and limit each person to a few searches at
+- [x] Cap the query at 512 bytes, and limit each person to a few searches at
       a time
-- [ ] Add `search` to the visibility harness against real Meilisearch, for
+- [x] Add `search` to the visibility harness against real Meilisearch, for
       both kinds: text that exists only in the private repository's threads
       and comments, its name in `repo:`, its labels and paths, both totals
       and every facet
-- [ ] Metrics and spans for search: duration, outcome and Meilisearch's own
+- [x] Metrics and spans for search: duration, outcome and Meilisearch's own
       time, without the query text
-- [ ] Tests: the parser as a table test with a fuzz target, and paging,
+- [x] Tests: the parser as a table test with a fuzz target, and paging,
       sorting and facets in the integration suite
 
 <!--docz:tasks:end-->
@@ -753,14 +807,20 @@ One operation that turns what a person types into hits they may see.
 
 - The visibility harness passes, and fails when the search filter is
   removed. A separate test feeds the service a hit from a hidden repository
-  and shows that the Postgres check drops it
+  and shows that the Postgres check drops it (met: `TestNothingLeaks`
+  searches both kinds for the canary's text, labels, paths, `repo:` and
+  number, and fails with the filter taken out; `TestSearchMatchesSQL`,
+  "the Postgres check drops a hit", and `TestSearchDropsWhatTheStoreDoesNotShow`)
 - `path:charts/lore is:merged -is:bot` returns exactly the pull requests,
   and under Comments exactly the comments, that the same question returns in
-  SQL on the fixture data
+  SQL on the fixture data (met: `TestSearchMatchesSQL`, both kinds, on
+  90 generated threads)
 - `repo:` with a hidden repository and with one that does not exist give
-  byte-identical answers
+  byte-identical answers (met: `TestNothingLeaks`; the answer echoes the
+  name asked for in `query`, and past that the bytes are the same)
 - A requested sort is a total order across pages, with no hit repeated or
-  missing
+  missing (met: `TestSearchMatchesSQL`, both kinds by updated and created,
+  pages of 7 and of 11 in the same order)
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
@@ -776,32 +836,32 @@ found.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] The design system's `SearchTrigger` in the top bar, opened by `⌘K`,
+- [x] The design system's `SearchTrigger` in the top bar, opened by `⌘K`,
       `Ctrl+K` or `/`, hidden when search is off ([question
       11](#11-how-is-search-opened))
-- [ ] `/search?q=…&in=…&sort=…`: the query box, two tabs, "Issues and pull
+- [x] `/search?q=…&in=…&sort=…`: the query box, two tabs, "Issues and pull
       requests" and "Comments", each with its total, hits with their
       snippets, and the facets beside them. The URL is the only state
-- [ ] Choosing a facet edits the query text, so the box always says what is
+- [x] Choosing a facet edits the query text, so the box always says what is
       being searched and a link reproduces it
-- [ ] The People / Bots control from the inbox, writing `is:bot` or
+- [x] The People / Bots control from the inbox, writing `is:bot` or
       `-is:bot` ([question 15](#15-do-bots-show-in-results-by-default))
-- [ ] Move the inbox's row into a component that both pages use, and give it
+- [x] Move the inbox's row into a component that both pages use, and give it
       an issue's form
-- [ ] Draw snippets from segments as text. Nothing from a hit is ever
+- [x] Draw snippets from segments as text. Nothing from a hit is ever
       rendered as HTML
-- [ ] A thread opens its thread page, and a comment opens the thread page at
+- [x] A thread opens its thread page, and a comment opens the thread page at
       that comment ([question 4](#4-where-does-a-search-result-open))
-- [ ] `j`, `k`, `Enter` and `x` work as in the inbox. "Review these" walks
+- [x] `j`, `k`, `Enter` and `x` work as in the inbox. "Review these" walks
       the selected open pull requests as a review queue, up to the queue's
       limit of 300, and going back returns to the search
-- [ ] States: before typing (the prefixes, with examples), no results, a
+- [x] States: before typing (the prefixes, with examples), no results, a
       query the API refused with its reason, search unavailable, and more
       than 1,000 results
-- [ ] Keep the previous results on screen while the next load, and cancel
+- [x] Keep the previous results on screen while the next load, and cancel
       requests that were overtaken
-- [ ] Keep the query out of the BFF's logs and spans
-- [ ] Tests: the keyboard, the tabs and their totals, facets editing the
+- [x] Keep the query out of the BFF's logs and spans
+- [x] Tests: the keyboard, the tabs and their totals, facets editing the
       query, the queue from a selection, each state, and a snippet that
       contains markup
 
@@ -811,12 +871,16 @@ found.
 #### Success Criteria
 
 - From any page, finding a thread by a word in one of its comments and
-  opening it at that comment takes no mouse
+  opening it at that comment takes no mouse (met: "from the inbox to a
+  comment, with no mouse" in `ui/web/src/views/search.test.tsx`: Ctrl+K,
+  the word, Enter, `]`, Enter)
 - Every search can be shared as a link that gives the same query, tab and
-  order
-- A comment containing `<img onerror>` shows as that text
+  order (met: "the link is the search")
+- A comment containing `<img onerror>` shows as that text (met: "a snippet
+  holding markup shows it as text")
 - `just ui-check` passes, and the page was looked at in a browser in light
-  and dark
+  and dark (`just ui-check` passes; the look in a browser, light and dark,
+  is deferred - human required)
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
@@ -831,30 +895,30 @@ A page that answers "is lore healthy and caught up?" without Grafana.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] `getStatus` in `api/openapi.yaml`, answered without a session as
+- [x] `getStatus` in `api/openapi.yaml`, answered without a session as
       `getMeta` is ([question 12](#12-who-may-read-the-status)): an overall
       state, and components from a closed list with `operational`,
       `degraded`, `down` or `unknown`
-- [ ] Components: API, Postgres, Temporal, workers, webhooks (time since the
+- [x] Components: API, Postgres, Temporal, workers, webhooks (time since the
       last delivery), sync (the oldest waiting work), repair (time and
       result of the last run), backfill, GitHub budget, OpenBao and search
       (index lag, last rebuild, and whether the last nightly check was
       clean)
-- [ ] Compute it every 30 seconds into memory, as boop does. The handler
+- [x] Compute it every 30 seconds into memory, as boop does. The handler
       never queries
-- [ ] A migration that lets `api` read what it needs: times and states of
+- [x] A migration that lets `api` read what it needs: times and states of
       `deliveries` and `outbox` by column, never their payloads
-- [ ] Read the GitHub budget from each installation's workflow with the
+- [x] Read the GitHub budget from each installation's workflow with the
       query it already answers
-- [ ] `getSyncStatus` for admins: each installation and repository with its
+- [x] `getSyncStatus` for admins: each installation and repository with its
       backfill, last repair and remaining budget
-- [ ] UI: `/status` from the design system's status parts, outside the
+- [x] UI: `/status` from the design system's status parts, outside the
       sign-in gate and linked from the account menu and the signed-out page,
       with the admin detail below it for admins
-- [ ] A test like boop's that the status holds no repository, account or
+- [x] A test like boop's that the status holds no repository, account or
       installation name, and no total. Add both operations to the visibility
       harness
-- [ ] Tests: each component going down on its own, and everything unknown
+- [x] Tests: each component going down on its own, and everything unknown
       before the first refresh
 
 <!--docz:tasks:end-->
@@ -863,11 +927,18 @@ A page that answers "is lore healthy and caught up?" without Grafana.
 #### Success Criteria
 
 - Stopping each dependency in turn in the local stack changes exactly its
-  component within a minute
-- The page answers while Postgres is down
+  component within a minute (deferred - human required: a drill on the
+  local stack. `TestEachComponentOnItsOwn` breaks each dependency alone in
+  the service and only its components change; the report refreshes every
+  30 seconds)
+- The page answers while Postgres is down (met by construction: the
+  handler reads only the last report, and the UI's `/status` is outside the
+  sign-in gate; `TestEachComponentOnItsOwn`, "postgres")
 - Someone who is not an admin gets 403 from `getSyncStatus`, and `getStatus`
-  does not say how many repositories lore holds
-- Issue #9 can be closed
+  does not say how many repositories lore holds (met:
+  `TestStatusNamesNothing` in `test/e2e`, which finds no name and no number
+  in it, and `TestGetSyncStatusIsForAdmins`)
+- Issue #9 can be closed (deferred - human required: closing the issue)
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
@@ -884,23 +955,29 @@ Turn it on for real, and prove the parts that only real data shows.
 
 - [ ] Write down the values and secrets this plan adds, as an issue for the
       homelab: the Meilisearch key, the search mode, the tracing endpoint,
-      the OpenBao role and the dashboard option
+      the OpenBao role and the dashboard option (deferred - human
+      required: filing the issue; the list is RUNBOOK-0001's Procedure 8)
 - [ ] Deploy with search off first and let the issue backfill finish, then
-      turn search on and watch the first rebuild
+      turn search on and watch the first rebuild (deferred - human
+      required)
 - [ ] Remove the deployment's workarounds that #11 and #13 replace: the
       minted token, the hand-written dashboard resource and the extra
-      network policy
+      network policy (deferred - human required)
 - [ ] Read one delivery's trace back from the tracing backend. A lack of
-      errors is not proof that spans arrive
+      errors is not proof that spans arrive (deferred - human required)
 - [ ] Measure the numbers the criteria name: index lag, rebuild time and
-      search time
-- [ ] Runbook: rebuild and verify the index, upgrade Meilisearch, rotate its
+      search time (deferred - human required: on the homelab's data; a
+      rebuild of INV-0001's backlog took 6.9s locally)
+- [x] Runbook: rebuild and verify the index, upgrade Meilisearch, rotate its
       key, and what to do when it runs out of memory
 - [ ] Sign in as a second GitHub account with partial access and search for
-      text in a repository it cannot see
-- [ ] Use it for a week, and write down the searches that failed
+      text in a repository it cannot see (deferred - human required: the
+      second account)
+- [ ] Use it for a week, and write down the searches that failed (deferred -
+      human required)
 - [ ] Update DESIGN-0001's "as built" section, the README, CLAUDE.md and
-      this document's status
+      this document's status (the first three are done; the status waits
+      for the rollout: deferred - human required)
 
 <!--docz:tasks:end-->
 
@@ -908,15 +985,20 @@ Turn it on for real, and prove the parts that only real data shows.
 #### Success Criteria
 
 - Search is on in the homelab with no workaround left from issues #9 to #13
-- The nightly check finds no difference on seven nights in a row
+  (deferred - human required)
+- The nightly check finds no difference on seven nights in a row (deferred -
+  human required)
 - Search answers in under 200 ms at the 95th percentile on the homelab's
-  data
+  data (deferred - human required)
 - A week of use has no search that should have found something and did not,
-  or each one has an issue
+  or each one has an issue (deferred - human required)
 - The second account finds no trace of a repository it cannot see, in hits,
-  totals or facets
+  totals or facets (deferred - human required on GitHub; in the harness,
+  met: `TestNothingLeaks`)
 - RFC-0001's criterion is met: searching by changed path returns matching
-  pull requests across repositories
+  pull requests across repositories (met against the fixture:
+  `TestSearchMatchesSQL`, `path:charts/lore` across acme/api and acme/web;
+  on the homelab, deferred - human required)
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
@@ -1192,26 +1274,28 @@ Changes Phase 10.
 
 End-to-end tests are preferred over mocks, as in IMPL-0001.
 
-- [ ] Table tests: the query parser (with a fuzz target), filter escaping,
+- [x] Table tests: the query parser (with a fuzz target), filter escaping,
       document building, settings
 - [ ] Integration tests on real Postgres and Meilisearch: each kind of
       change reaching the index, a rebuild with writes during it, an
-      outage, an emptied volume
-- [ ] Issues through every path a pull request takes: webhook, sync,
+      outage, an emptied volume (all but the outage, which is Phase 8's
+      drill: deferred - human required)
+- [x] Issues through every path a pull request takes: webhook, sync,
       backfill, repair and rebuild
-- [ ] The index held to one built from empty, over generated events
-- [ ] The visibility harness over `getThread`, `listEntries`, `search`,
+- [x] The index held to one built from empty, over generated events
+- [x] The visibility harness over `getThread`, `listEntries`, `search`,
       `getStatus` and `getSyncStatus`, including totals and facets
-- [ ] Search results held to the same question asked in SQL
+- [x] Search results held to the same question asked in SQL
 - [ ] Traces: one delivery and one review, each as one trace, and no
-      token or private name in any span or log line
+      token or private name in any span or log line (in process; reading
+      one back from a backend is deferred - human required)
 - [ ] OpenBao login and the 403 retry against a fake, and against a real
-      OpenBao in k3d
-- [ ] Chart: helm-unittest for every new value, with the defaults
+      OpenBao in k3d (the fake; k3d is deferred - human required)
+- [x] Chart: helm-unittest for every new value, with the defaults
       rendering what they rendered before
-- [ ] UI tests with Testing Library for the thread, search and status pages
+- [x] UI tests with Testing Library for the thread, search and status pages
 - [ ] By hand: the three pages in a browser, light and dark. Playwright is
-      still waiting on approval from IMPL-0001
+      still waiting on approval from IMPL-0001 (deferred - human required)
 
 <!--docz:testing:end-->
 

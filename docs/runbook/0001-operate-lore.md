@@ -38,15 +38,25 @@ created: 2026-12-13
     - [Steps](#steps-4)
     - [Verification](#verification-4)
     - [Rollback](#rollback-4)
+  - [Procedure 6: Log in to OpenBao as the api role](#procedure-6-log-in-to-openbao-as-the-api-role)
+    - [Steps](#steps-5)
+    - [Verification](#verification-5)
+    - [Rollback](#rollback-5)
 - [Troubleshooting](#troubleshooting)
   - [Scenario: a pull request is missing from the inbox, or stale](#scenario-a-pull-request-is-missing-from-the-inbox-or-stale)
-    - [Steps](#steps-5)
-  - [Scenario: webhooks are being refused](#scenario-webhooks-are-being-refused)
     - [Steps](#steps-6)
-  - [Scenario: work is piling up in the outbox](#scenario-work-is-piling-up-in-the-outbox)
+  - [Scenario: following one delivery or one request](#scenario-following-one-delivery-or-one-request)
     - [Steps](#steps-7)
-  - [Scenario: a release will not roll out](#scenario-a-release-will-not-roll-out)
+  - [Scenario: webhooks are being refused](#scenario-webhooks-are-being-refused)
     - [Steps](#steps-8)
+  - [Scenario: work is piling up in the outbox](#scenario-work-is-piling-up-in-the-outbox)
+    - [Steps](#steps-9)
+  - [Scenario: token refreshes are failing](#scenario-token-refreshes-are-failing)
+    - [Steps](#steps-10)
+  - [Scenario: visibility refreshes are failing](#scenario-visibility-refreshes-are-failing)
+    - [Steps](#steps-11)
+  - [Scenario: a release will not roll out](#scenario-a-release-will-not-roll-out)
+    - [Steps](#steps-12)
 - [Escalation](#escalation)
 - [References](#references)
 <!-- markdownlint-restore -->
@@ -94,6 +104,8 @@ namespace `lore` in the examples)
 - A release note says to rebuild the projections, or the inbox is wrong
   in a way the event log is not
 - Someone should no longer have access
+- Search is wrong or behind, or a release note says to rebuild the
+  search index
 - One of the chart's alerts fires (`prometheusRule.enabled`)
 
 <!--docz:when:end-->
@@ -327,7 +339,9 @@ event is applied will say to do it.
    kubectl -n lore exec deployment/lore-worker -- lore admin rebuild
    ```
 
-   **Expected:** `rebuilt the projections from <n> events`
+   **Expected:** `rebuilt the projections from <n> events`, and with
+   search on, that the search index rebuild started: the index was
+   built from the projections just replaced (procedure 7)
 
 <!--docz:steps:end-->
 
@@ -410,7 +424,300 @@ audit log.
 <!--docz:rollback:end-->
 <!--docz:procedure:end-->
 
+<!--docz:procedure:start-->
+### Procedure 6: Log in to OpenBao as the api role
+
+Let the api role log in through OpenBao's Kubernetes auth method as its
+own ServiceAccount, instead of reading a token from a Secret. Nobody is
+signed out: the transit key, and so every ciphertext, stays the same.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Give lore a policy that may seal and open with the key, and nothing
+   else:
+
+   ```sh
+   bao policy write lore-api - <<'HCL'
+   path "transit/encrypt/lore-tokens" { capabilities = ["update"] }
+   path "transit/decrypt/lore-tokens" { capabilities = ["update"] }
+   HCL
+   ```
+
+2. Enable the auth method once per cluster, if it is not already:
+
+   ```sh
+   bao auth enable kubernetes
+   bao write auth/kubernetes/config kubernetes_host=https://kubernetes.default.svc
+   ```
+
+3. Bind a role to the api role's ServiceAccount (`<release>-lore-api`,
+   or `serviceAccount.api.name`) and the audience the chart projects:
+
+   ```sh
+   bao write auth/kubernetes/role/lore-api \
+     bound_service_account_names=lore-api \
+     bound_service_account_namespaces=lore \
+     audience=openbao \
+     token_policies=lore-api token_ttl=1h token_max_ttl=4h
+   ```
+
+4. Upgrade the release with the login on and the token Secret off, in
+   one change:
+
+   ```yaml
+   lore:
+     tokens:
+       transit:
+         tokenSecret:
+           name: ""
+         kubernetes:
+           enabled: true
+           role: lore-api
+           audience: openbao
+   ```
+
+   The new api pods log in; the old ones keep their token until they
+   stop. `lore config validate` and the chart refuse a release that
+   sets both.
+
+5. Once the rollout is done, revoke the old token and delete its
+   Secret.
+
+<!--docz:steps:end-->
+
+<!--docz:verification:start-->
+#### Verification
+
+- The api pods are ready: `/readyz` seals and opens a value at start
+- `lore_openbao_logins_total{outcome="ok"}` rises on the dashboard's
+  **Token refreshes and OpenBao logins** panel, and `failed` does not
+- Signing in, and a page that reads GitHub as you, still work
+- `kubectl -n lore get secret` no longer lists an OpenBao token
+
+<!--docz:verification:end-->
+
+<!--docz:rollback:start-->
+#### Rollback
+
+1. Recreate the token Secret, and upgrade with `kubernetes.enabled:
+   false` and `tokenSecret.name` set again. Nobody is signed out either
+   way.
+
+<!--docz:rollback:end-->
+<!--docz:procedure:end-->
+
+<!--docz:procedure:start-->
+### Procedure 7: Rebuild or check the search index
+
+The search index is derived from the store and can be rebuilt from it
+at any time. A rebuild fills a new pair of indexes while the old pair
+answers, and switches in one step; changes made meanwhile reach the new
+pair. The worker starts one by itself when there is no index, when a
+release changes its shape, or when Meilisearch has lost it (an emptied
+volume, or a Meilisearch minor version on a new one), so this is rarely
+needed by hand.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Check the index against the store. The worker does this nightly;
+   this runs it now, waits, and queues whatever differs:
+
+   ```sh
+   kubectl -n lore exec deployment/lore-worker -- lore admin verify-index
+   ```
+
+   **Expected:** `missing 0, extra 0, different 0; 0 with no work
+   queued`. Differences with work queued are changes on their way and
+   need nothing; the threads are written again within minutes either
+   way.
+
+2. Rebuild it, if search is still wrong or a release note says to:
+
+   ```sh
+   kubectl -n lore exec deployment/lore-worker -- lore admin reindex
+   ```
+
+   **Expected:** `started the search index rebuild (workflow reindex)`.
+   Running it again while one runs leaves that one to finish.
+
+<!--docz:steps:end-->
+
+<!--docz:verification:start-->
+#### Verification
+
+- The dashboard's **Since the last rebuild** panel restarts from zero
+  when the new pair goes live, and **Index lag** settles under a minute
+- `lore admin verify-index` finds nothing
+- The pair replaced is deleted from Meilisearch an hour or two later, by
+  the hourly maintenance
+
+<!--docz:verification:end-->
+
+<!--docz:rollback:start-->
+#### Rollback
+
+1. For the hour before maintenance deletes it, the replaced pair can be
+   made live again in Postgres, as the `lore_writer` role: in one
+   transaction, set the current row of `search_index` to `retired`,
+   then the replaced one's to `live` (only one row may be live). Changes since it was replaced are queued again by
+   the next rebuild, or by `lore admin verify-index`.
+
+<!--docz:rollback:end-->
+<!--docz:procedure:end-->
+
+<!--docz:procedure:start-->
+### Procedure 8: Turn on search, tracing and the dashboard
+
+IMPL-0002 adds these to a deployment, each off until it is set. Search
+first runs with `search.mode=disabled` until the issue backfill is done
+(the status page's **Backfill** is operational), so the first rebuild
+reads everything once.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Search. Set `search.mode` to `bundled` (the chart runs Meilisearch)
+   or `external` with `search.url`, and `search.existingSecret` to a
+   Secret holding:
+   - bundled: `master-key` (`search.keys.master`), at least 16 bytes;
+     both roles use it unless `search.keys.search` and
+     `search.keys.index` name other keys
+   - external: `search-key`, a key allowed `search` on `threads_*` and
+     `entries_*`, for the api role; and `index-key`, allowed to create,
+     write, delete and swap indexes and read tasks, for the worker
+
+   **Expected:** within a minute of the worker starting, the dashboard's
+   **Since the last rebuild** panel starts counting, and the status
+   page's **Search** turns operational when the first pair goes live.
+2. Tracing. Set `tracing.endpoint` to a collector's OTLP/HTTP address
+   (`http://otel-collector.monitoring:4318`); `tracing.sampler` and
+   `tracing.samplerArg` choose how many traces are kept.
+
+   **Expected:** one delivery is one trace from ingest to the worker's
+   activities. Read one back from the tracing backend: no errors is not
+   proof that spans arrive.
+3. OpenBao. Give the `api` role's ServiceAccount a Kubernetes auth role
+   in OpenBao with the transit key's policy, and set the `kubernetes`
+   block of `lore.tokens.transit` in place of a token file (Procedure 6).
+4. Dashboard. With grafana-operator in the cluster, set
+   `dashboards.enabled`, `dashboards.grafanaOperator.enabled` and its
+   `instanceSelector` (and `folder`) in place of a hand-written
+   GrafanaDashboard.
+
+<!--docz:steps:end-->
+
+<!--docz:verification:start-->
+#### Verification
+
+- `/status` lists Search, OpenBao and the rest as operational
+- `lore admin verify-index` finds nothing once the first rebuild is done
+
+<!--docz:verification:end-->
+
+<!--docz:rollback:start-->
+#### Rollback
+
+1. `search.mode=disabled` takes search away and leaves the store as it
+   was: the UI hides it and index rows stop. `tracing.endpoint=""`
+   stops exporting. Neither loses data.
+
+<!--docz:rollback:end-->
+<!--docz:procedure:end-->
+
+<!--docz:procedure:start-->
+### Procedure 9: Upgrade Meilisearch
+
+lore keeps nothing in Meilisearch it cannot rebuild, so an upgrade never
+migrates an index: a new minor version starts empty and the worker
+rebuilds it.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Bundled: change `search.bundled.image.tag` (Renovate proposes it) and
+   upgrade the release. A patch keeps the volume. A new minor version
+   gets a new volume, named after the minor
+   (`lore-meilisearch-v1-61`), and starts empty.
+
+   **Expected:** for a minor, the status page's **Search** is down ("no
+   index is built yet") for the length of a rebuild, minutes at the
+   homelab's size, and searches answer `search_unavailable` meanwhile.
+2. External: upgrade it the way its owner does. If it comes back
+   without lore's indexes the worker rebuilds them by itself within a
+   minute.
+3. Once search answers, delete the old minor's volume claim by hand
+   (`kubectl -n lore get pvc` lists it beside the new one).
+
+<!--docz:steps:end-->
+
+<!--docz:verification:start-->
+#### Verification
+
+- `lore admin verify-index` finds nothing
+- The dashboard's **Since the last rebuild** restarted at the upgrade
+
+<!--docz:verification:end-->
+
+<!--docz:rollback:start-->
+#### Rollback
+
+1. Set the tag back. The old minor's volume is still there until step 3
+   deleted it, and its pair is rebuilt or taken up again as before.
+
+<!--docz:rollback:end-->
+<!--docz:procedure:end-->
+
+<!--docz:procedure:start-->
+### Procedure 10: Rotate Meilisearch's keys
+
+The api role reads its search key, and the worker its index key, at
+start: a new key takes a restart.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Bundled: write a new `master-key` into the Secret, then restart
+   Meilisearch, the api role and the worker:
+
+   ```sh
+   kubectl -n lore rollout restart deployment/lore-meilisearch deployment/lore-api deployment/lore-worker
+   ```
+
+2. External: create new keys in Meilisearch with the same actions and
+   indexes as the old ones (Procedure 8), write them into the Secret,
+   restart the api role and the worker, and delete the old keys in
+   Meilisearch once both are running.
+
+<!--docz:steps:end-->
+
+<!--docz:verification:start-->
+#### Verification
+
+- A search answers, and the dashboard's **Index documents and failures**
+  shows no `failed batch` after the restart
+
+<!--docz:verification:end-->
+
+<!--docz:rollback:start-->
+#### Rollback
+
+1. Write the old key back and restart the same deployments. Nothing
+   waits on a key: index rows queued meanwhile are written once one
+   works.
+
+<!--docz:rollback:end-->
+<!--docz:procedure:end-->
+
 ## Troubleshooting
+
+Start at `/status` on the UI (or `GET /api/v1/status`): it needs no
+session, answers while Postgres or OpenBao is down, and says which part of
+lore is degraded or down, refreshed every 30 seconds. An admin signed in
+sees each installation's repair and budget and each repository's backfill
+below it (`GET /api/v1/status/sync`). Each scenario below starts from one
+of its components.
 
 <!--docz:scenario:start-->
 ### Scenario: a pull request is missing from the inbox, or stale
@@ -433,6 +740,38 @@ or the installation is short of rate limit.
    It finds what GitHub changed that lore is behind on.
 4. Resolve: if the repository is still wrong after a repair, resync it
    (procedure 3).
+
+<!--docz:steps:end-->
+<!--docz:scenario:end-->
+
+<!--docz:scenario:start-->
+### Scenario: following one delivery or one request
+
+**Alert:** none: someone asks why a change did not show, or a page was slow
+
+**Likely cause:** anything; the delivery id, the request id and the trace
+tie its log lines together.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Diagnose: GitHub's **Advanced** page gives the delivery id
+   (`X-GitHub-Delivery`). Search the logs for `delivery_id` with that
+   value: `lore-ingest` logs one `delivery` line for every delivery it
+   answers, with its outcome, and `lore-worker` one `sync` line for the
+   sync it caused (`deliveries` says how many deliveries that sync
+   answered).
+2. Diagnose: a request from the UI answers with `X-Request-Id`; the
+   API's `request` line has it, with `route`, `status`, `bytes`,
+   `duration_ms` and the person's GitHub `user_id`.
+3. Diagnose: with `tracing.endpoint` set, every one of those lines
+   carries `trace_id`. The trace runs from the BFF or `ingest` through
+   the outbox and Temporal to the sync's GraphQL read and its write to
+   Postgres. Spans are named by route templates and sqlc query names:
+   repository names, logins and query text are never in them.
+4. Resolve: if spans never arrive, `lore-*` logs `trace export failed`
+   once and counts the rest in `lore_trace_export_failures_total`; check
+   the endpoint and that the collector accepts OTLP over HTTP.
 
 <!--docz:steps:end-->
 <!--docz:scenario:end-->
@@ -476,6 +815,128 @@ still recorded, and nothing is lost.
    unready while Temporal does not answer.
 2. Resolve: restore Temporal, or correct `temporal.address` and its TLS
    or OIDC values. The outbox drains by itself.
+
+<!--docz:steps:end-->
+<!--docz:scenario:end-->
+
+<!--docz:scenario:start-->
+### Scenario: token refreshes are failing
+
+**Alert:** `LoreTokenRefreshFailures`
+
+**Likely cause:** `lore-api` cannot reach GitHub's OAuth endpoint, or
+OpenBao, which seals the new pair. Refresh tokens are not spent by a
+failure: nobody is signed out.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Diagnose: the dashboard's **Token refreshes** panel. `failed` alone
+   is GitHub or OpenBao; `spent` rising is people whose authorisation
+   is gone, which signs them out and is not a fault.
+2. Diagnose: `lore-api`'s logs for `refresh tokens of user`, and its
+   `/readyz`. A transit error names OpenBao; a timeout or a 5xx names
+   GitHub (githubstatus.com).
+3. Resolve: OpenBao sealed or its token expired: unseal it, or renew the
+   token `lore-api` reads (procedure 2 has the file). GitHub down: wait;
+   refreshes are tried again on the next request.
+
+<!--docz:steps:end-->
+<!--docz:scenario:end-->
+
+<!--docz:scenario:start-->
+### Scenario: visibility refreshes are failing
+
+**Alert:** `LoreVisibilityRefreshFailures`
+
+**Likely cause:** reading people's installations and repositories from
+GitHub is failing: GitHub is down or rate limiting the person's token,
+or token refreshes are failing first.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Diagnose: the dashboard's **Visibility refreshes** panel. `blocking
+   failed` is people whose requests fail now; `background failed` is
+   people still served from a listing that is getting old.
+2. Diagnose: if `LoreTokenRefreshFailures` is firing too, resolve that
+   first.
+3. Diagnose: `lore-api`'s logs for `background visibility refresh
+   failed` and `list repositories of user`, by `user_id`.
+4. Resolve: nothing to do for a GitHub outage: the next request tries
+   again. A person who keeps failing alone can sign out and in again.
+
+<!--docz:steps:end-->
+<!--docz:scenario:end-->
+
+<!--docz:scenario:start-->
+### Scenario: search is behind
+
+**Alert:** `LoreSearchIndexLagHigh` or `LoreSearchIndexWritesFailing`
+
+**Likely cause:** Meilisearch is down, out of disk, or refusing the
+index key, or a rebuild queued a great deal at once. Search answers,
+from older data, and nothing is lost: the changes wait in the outbox.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Diagnose: the dashboard's **Index documents and failures** panel.
+   `failed batch` rising is Meilisearch refusing writes; `written`
+   high with no failures is a backlog draining.
+2. Diagnose: `kubectl -n lore logs deployment/lore-worker --since=15m`
+   for `write the index`, and Meilisearch's own logs and its volume
+   (`kubectl -n lore get pvc`).
+3. Resolve: restore Meilisearch, grow its volume, or correct the index
+   key in the Secret the chart names (`search.keys.index`). The rows
+   are written once it answers. A backlog drains by itself.
+
+<!--docz:steps:end-->
+<!--docz:scenario:end-->
+
+<!--docz:scenario:start-->
+### Scenario: Meilisearch runs out of memory
+
+**Alert:** none of lore's; the pod restarts with `OOMKilled`, and the
+status page's **Search** goes down or degraded
+
+**Likely cause:** indexing took more than the container's limit. Left
+alone, Meilisearch sizes its indexing memory and threads by the node,
+not its own limits; the chart sets both, and a rebuild is when they
+matter most.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Diagnose: `kubectl -n lore describe pod -l app.kubernetes.io/component=meilisearch`
+   shows `OOMKilled` as the last state.
+2. Resolve: lower `search.bundled.maxIndexingMemory` to well under
+   `search.bundled.resources.limits.memory` (a half is safe), or raise
+   the limit, and lower `maxIndexingThreads` on a small node. Upgrade
+   the release. The rebuild or the writes that were running start again
+   by themselves; nothing is lost.
+
+<!--docz:steps:end-->
+<!--docz:scenario:end-->
+
+<!--docz:scenario:start-->
+### Scenario: the search index differs from the store
+
+**Alert:** `LoreSearchIndexUnexpectedDifferences`
+
+**Likely cause:** a bug: something that changes a thread did not queue
+its index work. The check has already queued the threads it found, so
+search is right again within minutes.
+
+<!--docz:steps:start-->
+#### Steps
+
+1. Diagnose: the worker's logs for `search index differs from the store
+   with no work queued`, and the dashboard's **Index check** panel for
+   which kind of difference it was.
+2. Resolve: nothing to do for search itself. Open an issue with what
+   the log line counted and the threads concerned: the mutation that
+   changed them needs to queue index work.
 
 <!--docz:steps:end-->
 <!--docz:scenario:end-->

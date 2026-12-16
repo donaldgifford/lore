@@ -37,7 +37,47 @@ tags:
     description: A pull request as the review screen shows it, and what the caller leaves on it before submitting.
   - name: actions
     description: What the caller does on GitHub through lore, each with their own token.
+  - name: threads
+    description: Any issue or pull request and its conversation, read only.
+  - name: search
+    description: Issues, pull requests and comments that match what the caller typed.
+  - name: status
+    description: Whether lore is healthy and caught up.
 paths:
+  /status:
+    get:
+      operationId: getStatus
+      summary: Whether lore is healthy and caught up.
+      description: >-
+        Answers without a session, from a report computed every 30 seconds,
+        so it answers while Postgres or OpenBao is what broke. It names and
+        counts no repository, account or installation.
+      tags: [status]
+      security: []
+      responses:
+        "200":
+          description: The last report.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Status"
+        default:
+          $ref: "#/components/responses/Error"
+  /status/sync:
+    get:
+      operationId: getSyncStatus
+      summary: Each installation and repository with its backfill, repair and budget.
+      description: For admins only; anyone else is refused as `forbidden`.
+      tags: [status]
+      responses:
+        "200":
+          description: The installations.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncStatus"
+        default:
+          $ref: "#/components/responses/Error"
   /meta:
     get:
       operationId: getMeta
@@ -374,6 +414,142 @@ paths:
                 $ref: "#/components/schemas/Sent"
         default:
           $ref: "#/components/responses/Error"
+  /repos/{owner}/{repo}/threads/{number}:
+    get:
+      operationId: getThread
+      summary: The header of an issue or a pull request, as the thread page shows it.
+      description: >-
+        Any thread lore holds. One outside the caller's repositories
+        answers exactly as one that does not exist.
+      tags: [threads]
+      parameters:
+        - $ref: "#/components/parameters/OwnerPath"
+        - $ref: "#/components/parameters/RepoPath"
+        - $ref: "#/components/parameters/ThreadNumber"
+      responses:
+        "200":
+          description: The thread.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Thread"
+        default:
+          $ref: "#/components/responses/Error"
+  /repos/{owner}/{repo}/threads/{number}/entries:
+    get:
+      operationId: listEntries
+      summary: A thread's conversation, oldest first.
+      description: >-
+        Comments, reviews with their line comments grouped under them, and
+        the state changes between them. A page starts after
+        page_token, or at the entry named by at, and says how to read the
+        pages on either side.
+      tags: [threads]
+      parameters:
+        - $ref: "#/components/parameters/OwnerPath"
+        - $ref: "#/components/parameters/RepoPath"
+        - $ref: "#/components/parameters/ThreadNumber"
+        - $ref: "#/components/parameters/PageToken"
+        - $ref: "#/components/parameters/Limit"
+        - name: at
+          in: query
+          description: >-
+            Start the page at this entry (an Entry id such as comment-123).
+            An id the thread does not have starts at the beginning.
+          schema:
+            type: string
+            maxLength: 64
+      responses:
+        "200":
+          description: One page of the conversation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EntryPage"
+        default:
+          $ref: "#/components/responses/Error"
+  /search:
+    get:
+      operationId: search
+      summary: Search issues, pull requests and comments.
+      description: |
+        One page of one list, threads (issues and pull requests) or
+        comments (comments, reviews and review comments), with the
+        facets of that list, the totals of both, and how the query was
+        read. Only what the caller can see on GitHub is searched, and
+        every hit is read again from the store before it is returned.
+
+        Words are text; double quotes make a phrase. These prefixes
+        filter, and a leading `-` negates any of them:
+
+        - `org:acme`, `repo:acme/api` or `repo:api`. Repeated, they
+          widen: `repo:api repo:web` is either.
+        - `author:login` is who opened the thread, and `commenter:login`
+          who wrote the comment, so `commenter:` finds only comments.
+          Repeated, both widen. `@me` is the caller.
+        - `assignee:login`, `label:name` and `path:dir/or/file`. Repeated,
+          they narrow: `label:bug label:api` is both.
+        - `is:pr`, `is:issue`, `is:open`, `is:closed`, `is:merged`,
+          `is:draft` and `is:bot` (opened by a bot).
+        - `review:approved`, `changes_requested`, `required` or `none`,
+          and `checks:passing`, `failing`, `pending` or `none`.
+        - `before:YYYY-MM-DD` and `after:YYYY-MM-DD`, on when the thread
+          or comment was made.
+
+        Any other `word:` is text, so a pasted error message still
+        searches; a known prefix with a value it cannot take is a 400
+        saying what it takes. `acme/api#418`, `#418` and a GitHub URL of
+        an issue or a pull request name a thread outright: it comes first.
+
+        A repository the caller cannot see and one that does not exist
+        give the same answer. Without a `search` block in lore.hcl this is
+        `search_disabled` (getMeta says whether search is on); when the
+        index does not answer within two seconds it is
+        `search_unavailable`.
+      tags: [search]
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: What the caller typed, at most 512 bytes.
+          schema:
+            type: string
+            maxLength: 512
+        - name: in
+          in: query
+          description: Which list to page through.
+          schema:
+            type: string
+            enum: [threads, comments]
+            default: threads
+        - name: sort
+          in: query
+          description: >-
+            The order. updated and created are newest first, and a total
+            order across pages; comments have no updated time, so both
+            order comments by when they were made.
+          schema:
+            type: string
+            enum: [relevance, updated, created]
+            default: relevance
+        - $ref: "#/components/parameters/PageToken"
+        - name: limit
+          in: query
+          description: The most hits to answer with.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        "200":
+          description: One page of hits.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResult"
+        default:
+          $ref: "#/components/responses/Error"
 components:
   parameters:
     OwnerPath:
@@ -397,6 +573,14 @@ components:
       in: path
       required: true
       description: The pull request's number.
+      schema:
+        type: integer
+        minimum: 1
+    ThreadNumber:
+      name: number
+      in: path
+      required: true
+      description: The issue's or pull request's number.
       schema:
         type: integer
         minimum: 1
@@ -451,10 +635,13 @@ components:
             $ref: "#/components/schemas/Problem"
   schemas:
     Meta:
-      description: The running build.
+      description: The running build, and what it serves.
       type: object
-      required: [version, commit, built_at]
+      required: [version, commit, built_at, search]
       properties:
+        search:
+          type: boolean
+          description: Whether search is on (lore.hcl has a search block).
         version:
           type: string
           description: The release tag, or "dev".
@@ -641,6 +828,122 @@ components:
           type: string
           description: Why the pull request is in this view, for a person to read.
           examples: [requested from you 2d ago]
+    Status:
+      description: The status as last computed. Before the first refresh every component is unknown and checked_at is absent.
+      type: object
+      required: [state, components]
+      properties:
+        state:
+          $ref: "#/components/schemas/ComponentState"
+        checked_at:
+          type: string
+          format: date-time
+        components:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatusComponent"
+    ComponentState:
+      type: string
+      enum: [operational, degraded, down, unknown]
+    StatusComponent:
+      description: >-
+        One part of lore. Components lore runs without (OpenBao with a key
+        file, search with no search block) are left out.
+      type: object
+      required: [id, state, summary]
+      properties:
+        id:
+          type: string
+          enum: [api, postgres, temporal, workers, webhooks, sync, repair, backfill, github_budget, openbao, search]
+        state:
+          $ref: "#/components/schemas/ComponentState"
+        summary:
+          type: string
+          description: A few words on why.
+          examples: [work is waiting]
+        at:
+          type: string
+          format: date-time
+          description: >-
+            The time the state is about: the last delivery, the oldest work
+            waiting, the oldest last repair, the last backfill finished, a
+            worker's last poll or the index's last rebuild.
+    SyncStatus:
+      type: object
+      required: [installations]
+      properties:
+        installations:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncInstallation"
+    SyncInstallation:
+      type: object
+      required: [id, app, account, last_repair_error, repositories]
+      properties:
+        id:
+          type: integer
+          format: int64
+        app:
+          type: string
+        account:
+          type: string
+        repaired_through:
+          type: string
+          format: date-time
+        last_repair_at:
+          type: string
+          format: date-time
+        last_repair_error:
+          type: string
+          description: Empty when the last repair succeeded.
+        budget:
+          $ref: "#/components/schemas/Budget"
+        repositories:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncRepository"
+    Budget:
+      description: The installation's GitHub rate budget; absent when Temporal could not be asked.
+      type: object
+      required: [resources]
+      properties:
+        resources:
+          type: array
+          items:
+            $ref: "#/components/schemas/ResourceBudget"
+        retry_at:
+          type: string
+          format: date-time
+          description: A pause GitHub asked for.
+    ResourceBudget:
+      type: object
+      required: [name, limit, remaining, reset_at]
+      properties:
+        name:
+          type: string
+          enum: [core, graphql]
+        limit:
+          type: integer
+        remaining:
+          type: integer
+        reset_at:
+          type: string
+          format: date-time
+    SyncRepository:
+      type: object
+      required: [repository, backfill]
+      properties:
+        repository:
+          $ref: "#/components/schemas/RepositoryRef"
+        backfill:
+          type: string
+          enum: [pending, running, done]
+        backfill_started_at:
+          type: string
+          format: date-time
+        backfill_done_at:
+          type: string
+          format: date-time
     RepositoryRef:
       type: object
       required: [id, owner, name]
@@ -817,6 +1120,136 @@ components:
       description: The side of a diff. LEFT is the base and RIGHT the head.
       type: string
       enum: [LEFT, RIGHT]
+    Thread:
+      description: An issue or a pull request as the thread page's header shows it.
+      type: object
+      required:
+        - repository
+        - number
+        - kind
+        - title
+        - body
+        - bodies_stored
+        - author
+        - state
+        - labels
+        - assignees
+        - comments
+        - created_at
+        - last_activity_at
+        - url
+      properties:
+        repository:
+          $ref: "#/components/schemas/RepositoryRef"
+        number:
+          type: integer
+        kind:
+          type: string
+          enum: [pull, issue]
+        title:
+          type: string
+        body:
+          type: string
+          description: Empty when bodies are not stored (see bodies_stored).
+        bodies_stored:
+          type: boolean
+          description: >-
+            False when lore is configured to keep no bodies
+            (sync.comment_bodies = false): the conversation is on GitHub.
+        author:
+          $ref: "#/components/schemas/Actor"
+        state:
+          type: string
+          enum: [open, closed, merged]
+        state_reason:
+          type: string
+          description: Why an issue was closed or reopened (completed, not_planned, duplicate, reopened), when GitHub said.
+        draft:
+          type: boolean
+          description: A pull request that is a draft. Absent for an issue.
+        labels:
+          type: array
+          items:
+            $ref: "#/components/schemas/Label"
+        assignees:
+          type: array
+          items:
+            $ref: "#/components/schemas/Actor"
+        comments:
+          type: integer
+          description: How many comments GitHub counts on the conversation.
+        created_at:
+          type: string
+          format: date-time
+        last_activity_at:
+          type: string
+          format: date-time
+        closed_at:
+          type: string
+          format: date-time
+        merged_at:
+          type: string
+          format: date-time
+        url:
+          type: string
+          description: The thread on GitHub.
+    EntryPage:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Entry"
+        next_page_token:
+          type: string
+          description: Reads the entries after this page. Absent on the last.
+        previous_page_token:
+          type: string
+          description: Reads the entries before this page. Absent on the first.
+    Entry:
+      description: >-
+        One item of a conversation. A comment or a review has an author
+        and a body; a review carries its line comments. An event is a
+        state change: opened, closed, reopened, merged, a push, a label,
+        an assignment or a review request.
+      type: object
+      required: [id, kind, at]
+      properties:
+        id:
+          type: string
+          description: Stable within the thread, and the anchor a link to it uses.
+        kind:
+          type: string
+          enum: [comment, review, review_comment, event]
+        at:
+          type: string
+          format: date-time
+          description: When it happened.
+        author:
+          $ref: "#/components/schemas/Actor"
+        body:
+          type: string
+        review_state:
+          type: string
+          enum: [approved, changes_requested, commented, dismissed]
+        comments:
+          type: array
+          description: A review's line comments, oldest first.
+          items:
+            $ref: "#/components/schemas/ReviewComment"
+        review_comment:
+          $ref: "#/components/schemas/ReviewComment"
+        event:
+          type: string
+          description: >-
+            What happened, for an event: opened, closed, reopened, merged,
+            head_changed, labeled, unlabeled, assigned, unassigned,
+            review_requested, review_request_removed, ready_for_review or
+            converted_to_draft.
+        subject:
+          type: string
+          description: What an event was about, where it has one (the label, the person, the commit).
     ReviewCommentList:
       type: object
       required: [items]
@@ -1021,7 +1454,8 @@ components:
           description: |
             A stable machine-readable code. Open enum: bad_request,
             unauthenticated, forbidden, not_found, conflict, head_moved,
-            github_refused, rate_limited, unavailable, internal.
+            github_refused, rate_limited, unavailable, internal,
+            search_disabled, search_unavailable.
           examples: [not_found]
         detail:
           type: string
@@ -1034,3 +1468,236 @@ components:
         changes_url:
           type: string
           description: With head_moved, what changed since the commit the caller was shown, on GitHub.
+    SearchResult:
+      description: One page of one list, its facets, and the totals of both lists.
+      type: object
+      required: [query, in, threads_total, comments_total, facets]
+      properties:
+        query:
+          $ref: "#/components/schemas/SearchQuery"
+        in:
+          type: string
+          enum: [threads, comments]
+        threads:
+          type: array
+          description: The page, when in is threads.
+          items:
+            $ref: "#/components/schemas/ThreadHit"
+        comments:
+          type: array
+          description: The page, when in is comments.
+          items:
+            $ref: "#/components/schemas/CommentHit"
+        threads_total:
+          type: integer
+        comments_total:
+          type: integer
+        facets:
+          $ref: "#/components/schemas/SearchFacets"
+        next_page_token:
+          type: string
+          description: Present when there is more.
+    SearchQuery:
+      description: How the query was read.
+      type: object
+      required: [text, filters, refs]
+      properties:
+        text:
+          type: string
+          description: The words searched for, phrases quoted.
+        filters:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchFilter"
+        refs:
+          type: array
+          description: The threads named outright.
+          items:
+            $ref: "#/components/schemas/SearchRef"
+    SearchFilter:
+      type: object
+      required: [prefix, value, negated]
+      properties:
+        prefix:
+          type: string
+          examples: [label]
+        value:
+          type: string
+          description: The value as it was applied, @me as the caller's login.
+        negated:
+          type: boolean
+    SearchRef:
+      type: object
+      required: [number]
+      properties:
+        owner:
+          type: string
+        name:
+          type: string
+        number:
+          type: integer
+    Segment:
+      description: A piece of a snippet, marked when it matched.
+      type: object
+      required: [text, mark]
+      properties:
+        text:
+          type: string
+        mark:
+          type: boolean
+    ThreadHit:
+      description: >-
+        An issue or a pull request a search found, with an inbox row's
+        fields, so that one component draws both. A pull request's fields
+        are zero on an issue.
+      type: object
+      required:
+        - repository
+        - number
+        - kind
+        - title
+        - author
+        - state
+        - draft
+        - checks
+        - review_decision
+        - labels
+        - additions
+        - deletions
+        - changed_files
+        - head_sha
+        - created_at
+        - last_activity_at
+        - title_segments
+        - snippet
+        - named
+      properties:
+        repository:
+          $ref: "#/components/schemas/RepositoryRef"
+        number:
+          type: integer
+        kind:
+          type: string
+          enum: [pull, issue]
+        title:
+          type: string
+        author:
+          $ref: "#/components/schemas/Actor"
+        state:
+          type: string
+          enum: [open, closed, merged]
+        draft:
+          type: boolean
+        checks:
+          type: string
+          enum: [passing, failing, pending, none]
+        review_decision:
+          type: string
+          enum: [approved, changes_requested, review_required, none]
+        labels:
+          type: array
+          items:
+            $ref: "#/components/schemas/Label"
+        additions:
+          type: integer
+        deletions:
+          type: integer
+        changed_files:
+          type: integer
+        head_sha:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        last_activity_at:
+          type: string
+          format: date-time
+        title_segments:
+          type: array
+          description: The title, with what matched marked.
+          items:
+            $ref: "#/components/schemas/Segment"
+        snippet:
+          type: array
+          description: The part of the body that matched, marked; empty when none did.
+          items:
+            $ref: "#/components/schemas/Segment"
+        named:
+          type: boolean
+          description: True for a thread the query named outright.
+    CommentHit:
+      description: A comment, review or review comment a search found, with its thread's title, number and state.
+      type: object
+      required: [id, repository, number, thread_title, thread_state, thread_kind, author, created_at, snippet]
+      properties:
+        id:
+          type: string
+          description: The entry's id, as the thread page names it (comment-123).
+        repository:
+          $ref: "#/components/schemas/RepositoryRef"
+        number:
+          type: integer
+        thread_title:
+          type: string
+        thread_state:
+          type: string
+          enum: [open, closed, merged]
+        thread_kind:
+          type: string
+          enum: [pull, issue]
+        author:
+          $ref: "#/components/schemas/Actor"
+        created_at:
+          type: string
+          format: date-time
+        snippet:
+          type: array
+          items:
+            $ref: "#/components/schemas/Segment"
+    SearchFacets:
+      description: >-
+        Counts among all the hits of the list paged through. bot counts
+        what people opened (false) and what bots did (true).
+      type: object
+      required: [kind, state, bot, author, label, repository]
+      properties:
+        kind:
+          type: array
+          items:
+            $ref: "#/components/schemas/FacetCount"
+        state:
+          type: array
+          items:
+            $ref: "#/components/schemas/FacetCount"
+        bot:
+          type: array
+          items:
+            $ref: "#/components/schemas/FacetCount"
+        author:
+          type: array
+          items:
+            $ref: "#/components/schemas/FacetCount"
+        label:
+          type: array
+          items:
+            $ref: "#/components/schemas/FacetCount"
+        repository:
+          type: array
+          items:
+            $ref: "#/components/schemas/RepositoryFacet"
+    FacetCount:
+      type: object
+      required: [value, count]
+      properties:
+        value:
+          type: string
+        count:
+          type: integer
+    RepositoryFacet:
+      type: object
+      required: [repository, count]
+      properties:
+        repository:
+          $ref: "#/components/schemas/RepositoryRef"
+        count:
+          type: integer

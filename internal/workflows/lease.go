@@ -7,6 +7,8 @@ import (
 
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
+
+	"github.com/donaldgifford/lore/internal/observability"
 )
 
 // errSlowDown is what a leased step returns when GitHub asked the
@@ -83,7 +85,7 @@ func (l *leaser) report(ctx workflow.Context, leaseID string, u *Usage) {
 	err := workflow.SignalExternalWorkflow(ctx, InstallationWorkflowID(l.installationID), "", ReportSignal, &r).Get(ctx, nil)
 	if err != nil {
 		workflow.GetLogger(ctx).Warn("budget: report not delivered; the lease will expire",
-			"installation_id", l.installationID, "lease", leaseID, "error", err)
+			observability.FieldInstallationID, l.installationID, "lease", leaseID, observability.FieldError, err)
 	}
 }
 

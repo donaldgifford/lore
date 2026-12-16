@@ -166,10 +166,14 @@ func (s *Server) graphql(w http.ResponseWriter, r *http.Request) {
 		s.pullsLocked(w, tok, &vars)
 	case OpUpdatedThreads:
 		s.updatedThreadsLocked(w, tok, &vars)
+	case OpIssue:
+		s.issueLocked(w, tok, &vars)
+	case OpIssues:
+		s.issuesLocked(w, tok, &vars)
 	default:
 		writeJSON(w, http.StatusBadRequest, message(fmt.Sprintf(
-			"fakegithub: unknown GraphQL operation %q: the fake answers the named queries %s, %s, %s and %s",
-			name, OpThread, OpThreadFiles, OpPulls, OpUpdatedThreads)))
+			"fakegithub: unknown GraphQL operation %q: the fake answers the named queries %s, %s, %s, %s, %s and %s",
+			name, OpThread, OpThreadFiles, OpPulls, OpUpdatedThreads, OpIssue, OpIssues)))
 	}
 }
 
@@ -192,7 +196,7 @@ func (s *Server) repositoryLocked(w http.ResponseWriter, tok *Mint, vars *graphq
 	repo := s.repoByNameLocked(tok, vars.Owner, vars.Name)
 	if repo == nil {
 		s.writeDataLocked(w, tok, map[string]any{keyRepository: nil}, graphqlError{
-			Type:    "NOT_FOUND",
+			Type:    errNotFound,
 			Path:    []string{keyRepository},
 			Message: fmt.Sprintf("Could not resolve to a Repository with the name '%s/%s'.", vars.Owner, vars.Name),
 		})
@@ -273,11 +277,17 @@ func (s *Server) threadLocked(w http.ResponseWriter, tok *Mint, vars *graphqlVar
 	if repo == nil {
 		return
 	}
-	var node any
-	if pr, ok := s.pulls[pullKey{repoID: repo.ID, number: vars.Number}]; ok {
-		node = s.prNodeLocked(repo, pr)
+	pr, ok := s.pulls[pullKey{repoID: repo.ID, number: vars.Number}]
+	if !ok {
+		// GitHub answers a number that is no pull request with an error
+		// beside the repository it did resolve.
+		s.writeDataLocked(w, tok, map[string]any{keyRepository: map[string]any{keyPullRequest: nil}}, graphqlError{
+			Type: errNotFound, Path: []string{keyRepository, keyPullRequest},
+			Message: fmt.Sprintf("Could not resolve to a PullRequest with the number of %d.", vars.Number),
+		})
+		return
 	}
-	s.writeDataLocked(w, tok, map[string]any{keyRepository: map[string]any{keyPullRequest: node}})
+	s.writeDataLocked(w, tok, map[string]any{keyRepository: map[string]any{keyPullRequest: s.prNodeLocked(repo, pr)}})
 }
 
 // threadFilesLocked answers ThreadFiles: the page of a pull request's
@@ -319,21 +329,24 @@ func (s *Server) pullsLocked(w http.ResponseWriter, tok *Mint, vars *graphqlVars
 	}})
 }
 
-// searchHit is one pull request a search matched.
+// searchHit is one pull request or issue a search matched.
 type searchHit struct {
-	repo *Repo
-	pr   *PR
+	repo      *Repo
+	number    int
+	updatedAt time.Time
+	typename  string
 }
 
 // searchNode is one node of the UpdatedThreads search.
 type searchNode struct {
+	Typename   string  `json:"__typename"`
 	Number     int     `json:"number"`
 	UpdatedAt  string  `json:"updatedAt"`
 	Repository repoRef `json:"repository"`
 }
 
-// updatedThreadsLocked answers UpdatedThreads: the pull requests the
-// search query q matches, oldest update first. Like GitHub's search it
+// updatedThreadsLocked answers UpdatedThreads: the pull requests and
+// issues the search query q matches, oldest update first. Like GitHub's search it
 // counts every match in issueCount and pages only as far as the search
 // cap. s.mu is held.
 func (s *Server) updatedThreadsLocked(w http.ResponseWriter, tok *Mint, vars *graphqlVars) {
@@ -344,14 +357,20 @@ func (s *Server) updatedThreadsLocked(w http.ResponseWriter, tok *Mint, vars *gr
 		return
 	}
 	var hits []searchHit
-	for _, pr := range s.pulls {
-		repo := s.repoByIDLocked(pr.RepoID)
-		if repo != nil && tok.sees(repo) && query.matches(repo, pr) {
-			hits = append(hits, searchHit{repo: repo, pr: pr})
+	hit := func(repoID int64, h searchHit) {
+		h.repo = s.repoByIDLocked(repoID)
+		if h.repo != nil && tok.sees(h.repo) && query.matches(h.repo, h.typename, h.updatedAt) {
+			hits = append(hits, h)
 		}
 	}
+	for _, pr := range s.pulls {
+		hit(pr.RepoID, searchHit{number: pr.Number, updatedAt: pr.UpdatedAt, typename: typePullRequest})
+	}
+	for _, is := range s.issues {
+		hit(is.RepoID, searchHit{number: is.Number, updatedAt: is.UpdatedAt, typename: typeIssue})
+	}
 	slices.SortFunc(hits, func(a, b searchHit) int {
-		return cmp.Or(a.pr.UpdatedAt.Compare(b.pr.UpdatedAt), cmp.Compare(a.repo.ID, b.repo.ID), cmp.Compare(a.pr.Number, b.pr.Number))
+		return cmp.Or(a.updatedAt.Compare(b.updatedAt), cmp.Compare(a.repo.ID, b.repo.ID), cmp.Compare(a.number, b.number))
 	})
 	page, ok := s.windowLocked(w, tok, vars, vars.First, len(hits), s.searchCap)
 	if !ok {
@@ -359,7 +378,9 @@ func (s *Server) updatedThreadsLocked(w http.ResponseWriter, tok *Mint, vars *gr
 	}
 	nodes := make([]searchNode, 0, page.hi-page.lo)
 	for _, hit := range hits[page.lo:page.hi] {
-		nodes = append(nodes, searchNode{Number: hit.pr.Number, UpdatedAt: formatTime(hit.pr.UpdatedAt), Repository: newRepoRef(hit.repo)})
+		nodes = append(nodes, searchNode{
+			Typename: hit.typename, Number: hit.number, UpdatedAt: formatTime(hit.updatedAt), Repository: newRepoRef(hit.repo),
+		})
 	}
 	s.writeDataLocked(w, tok, map[string]any{"search": map[string]any{
 		"issueCount": len(hits), keyPageInfo: page.pageInfo(), keyNodes: nodes,
@@ -372,10 +393,19 @@ type searchQuery struct {
 	owners []string
 	// from and to bound updated, inclusive; zero is unbounded.
 	from, to time.Time
+	// is is the typename is:pr or is:issue asked for; empty is both.
+	is string
 }
 
+// The GraphQL typenames of the two kinds of thread a search finds.
+const (
+	typePullRequest = "PullRequest"
+	typeIssue       = "Issue"
+)
+
 // parseSearch reads the qualifiers of a search query: org:<login> and
-// user:<login> (the repository's owner), is:pr, sort:updated-asc and
+// user:<login> (the repository's owner), is:pr, is:issue,
+// sort:updated-asc and
 // updated:<from>..<to>, where either end may be *, or updated: with >=,
 // >, <= or < and one RFC 3339 time. Anything else is an error, so that a
 // query the fake would answer wrongly fails the test instead.
@@ -384,8 +414,12 @@ func parseSearch(q string) (*searchQuery, error) {
 	for _, term := range strings.Fields(q) {
 		name, value, _ := strings.Cut(term, ":")
 		switch {
-		case term == "is:pr" || term == "sort:updated-asc":
-			// The fake holds only pull requests and always sorts so.
+		case term == "sort:updated-asc":
+			// The fake always sorts so.
+		case term == "is:pr":
+			query.is = typePullRequest
+		case term == "is:issue":
+			query.is = typeIssue
 		case (name == "org" || name == "user") && value != "":
 			query.owners = append(query.owners, strings.ToLower(value))
 		case name == "updated" && value != "":
@@ -437,13 +471,16 @@ func parseSearchTime(value string) (time.Time, error) {
 	return t, nil
 }
 
-// matches reports whether a pull request is one the query finds. Search
+// matches reports whether a thread is one the query finds. Search
 // compares times to the second.
-func (q *searchQuery) matches(repo *Repo, pr *PR) bool {
+func (q *searchQuery) matches(repo *Repo, typename string, updatedAt time.Time) bool {
+	if q.is != "" && q.is != typename {
+		return false
+	}
 	if len(q.owners) > 0 && !slices.Contains(q.owners, strings.ToLower(repo.Owner)) {
 		return false
 	}
-	updated := pr.UpdatedAt.Truncate(time.Second)
+	updated := updatedAt.Truncate(time.Second)
 	if !q.from.IsZero() && updated.Before(q.from) {
 		return false
 	}

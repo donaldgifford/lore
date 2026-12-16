@@ -26,6 +26,7 @@ import (
 
 	"github.com/donaldgifford/lore/internal/config"
 	"github.com/donaldgifford/lore/internal/github/user"
+	"github.com/donaldgifford/lore/internal/observability"
 	"github.com/donaldgifford/lore/internal/platform/github"
 	"github.com/donaldgifford/lore/internal/store"
 	"github.com/donaldgifford/lore/internal/tokens"
@@ -80,6 +81,12 @@ type Person struct {
 }
 
 var _ Principal = (*Person)(nil)
+
+// NewAdmin is an admin who sees nothing through AllowedRepos, for a
+// caller that knows who is asking some other way than a session: a test.
+func NewAdmin(id int64, login string) *Person {
+	return &Person{ID: id, login: login, admin: true, allowed: func(context.Context) (store.RepoSet, error) { return store.RepoSet{}, nil }}
+}
 
 // Login implements Principal.
 func (p *Person) Login() string { return p.login }
@@ -257,7 +264,7 @@ func (s *Service) SignIn(ctx context.Context, in *SignIn) (*Session, error) {
 	}
 	if err := s.gate.Admit(ctx, me.Login, gh); err != nil {
 		if errors.Is(err, ErrNotAllowed) {
-			s.log.InfoContext(ctx, "sign-in refused", "login", me.Login, "user_id", me.ID)
+			s.log.InfoContext(ctx, "sign-in refused", observability.FieldUserID, me.ID)
 		}
 		return nil, err
 	}
@@ -280,7 +287,7 @@ func (s *Service) SignIn(ctx context.Context, in *SignIn) (*Session, error) {
 	if err := s.accounts.CreateSession(ctx, hashID(id), me.ID, now, expires, in.UserAgent); err != nil {
 		return nil, err
 	}
-	s.log.InfoContext(ctx, "signed in", "login", me.Login, "user_id", me.ID)
+	s.log.InfoContext(ctx, "signed in", observability.FieldUserID, me.ID)
 	return &Session{
 		ID: id, ExpiresAt: expires,
 		Person: s.person(&store.Session{UserID: me.ID, Login: me.Login, Name: me.Name, AvatarURL: me.AvatarURL}),

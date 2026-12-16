@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"time"
 
+	"go.opentelemetry.io/otel/trace"
 	"go.temporal.io/sdk/activity"
 
 	"github.com/donaldgifford/lore/internal/github/read"
+	"github.com/donaldgifford/lore/internal/observability"
 	"github.com/donaldgifford/lore/internal/store"
 	"github.com/donaldgifford/lore/internal/store/db"
 	"github.com/donaldgifford/lore/internal/workflows"
@@ -17,8 +19,10 @@ import (
 // GraphQL operation names, the operation label of the cost metric.
 const (
 	opThread         = "Thread"
+	opIssue          = "Issue"
 	opThreadFiles    = "ThreadFiles"
 	opPulls          = "Pulls"
+	opIssues         = "Issues"
 	opUpdatedThreads = "UpdatedThreads"
 )
 
@@ -31,7 +35,51 @@ const mergeableUnknown = "UNKNOWN"
 // store (ADR-0006): the whole of its state in one query, the rest of its
 // changed files when the first page was full, and, for a deep sync,
 // everything written on it.
-func (a *Activities) SyncThreadOnce(ctx context.Context, in *workflows.SyncThreadRequest) (*workflows.SyncThreadResult, error) {
+func (a *Activities) SyncThreadOnce(ctx context.Context, in *workflows.SyncThreadRequest) (res *workflows.SyncThreadResult, err error) {
+	start := a.now()
+	ctx, span := observability.Tracer().Start(ctx, "sync", trace.WithLinks(links(ctx, in.Links)...))
+	defer span.End()
+	defer func() { a.logSync(ctx, in, res, err, a.now().Sub(start)) }()
+	return a.syncThreadOnce(ctx, in)
+}
+
+// links turns the traces of the hints a sync answers into span links.
+func links(ctx context.Context, traceparents []string) []trace.Link {
+	out := make([]trace.Link, 0, len(traceparents))
+	for _, tp := range traceparents {
+		if l, ok := observability.Link(ctx, tp); ok {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// logSync writes the line each sync leaves, carrying the delivery that
+// caused it so the two can be found together.
+func (a *Activities) logSync(ctx context.Context, in *workflows.SyncThreadRequest, res *workflows.SyncThreadResult, err error, took time.Duration) {
+	attrs := []any{
+		observability.FieldRepoID, in.RepoID,
+		observability.FieldNumber, in.Number,
+		observability.FieldInstallationID, in.InstallationID,
+		"class", in.Class.String(),
+		observability.FieldDurationMS, took.Milliseconds(),
+	}
+	if in.DeliveryID != "" {
+		attrs = append(attrs, observability.FieldDeliveryID, observability.LogSafe(in.DeliveryID),
+			observability.FieldDeliveries, in.Deliveries)
+	}
+	if err != nil {
+		a.log.WarnContext(ctx, "sync", append(attrs, observability.FieldError, err)...)
+		return
+	}
+	outcome := res.Outcome
+	if res.Gone {
+		outcome = "gone"
+	}
+	a.log.InfoContext(ctx, "sync", append(attrs, observability.FieldOutcome, outcome)...)
+}
+
+func (a *Activities) syncThreadOnce(ctx context.Context, in *workflows.SyncThreadRequest) (*workflows.SyncThreadResult, error) {
 	res := new(workflows.SyncThreadResult)
 	repo, err := a.store.Repo(ctx, in.RepoID)
 	if errors.Is(err, store.ErrNotFound) || (err == nil && !syncable(&repo)) {
@@ -55,7 +103,7 @@ func (a *Activities) SyncThreadOnce(ctx context.Context, in *workflows.SyncThrea
 		inst: inst, repo: &repo, source: source, deep: in.Deep,
 		key: eventKey(ctx, source), usage: &res.Usage,
 	}
-	outcome, snap, err := a.syncThread(ctx, &job, in.Number)
+	outcome, snap, err := a.syncThread(ctx, &job, in)
 	res.Gone, err = a.settle(inst.ID, inst.client, &res.Usage, err)
 	if err != nil || res.Gone || !res.RetryAt.IsZero() {
 		return res, err
@@ -72,19 +120,47 @@ func (a *Activities) SyncThreadOnce(ctx context.Context, in *workflows.SyncThrea
 	return res, nil
 }
 
+// isIssue reports whether the thread a sync is for is an issue: its hints
+// say so, or the store holds it as one.
+func (a *Activities) isIssue(ctx context.Context, in *workflows.SyncThreadRequest) (bool, error) {
+	if in.Issue {
+		return true, nil
+	}
+	kind, _, err := a.store.ThreadKind(ctx, in.RepoID, in.Number)
+	return kind == store.ThreadIssue, err
+}
+
 // syncable reports whether a repository's threads are lore's to sync.
 func syncable(repo *db.Repo) bool {
 	return repo.InScope && repo.RemovedAt == nil
 }
 
-// syncThread reads a thread and records it. The snapshot is nil, with no
-// error, for a pull request that does not exist.
-func (a *Activities) syncThread(ctx context.Context, job *recording, number int) (store.Outcome, *read.Snapshot, error) {
-	job.observedAt = a.now()
-	snap, cost, err := job.inst.client.Thread(ctx, job.repo.OwnerLogin, job.repo.Name, number)
-	a.spent(job.usage, opThread, cost)
-	if err != nil || snap == nil {
+// syncThread reads a thread, as an issue or a pull request, and records
+// it. A number that is not a pull request is read again as an issue: a
+// hint may not know which it is. The snapshot is nil, with no error, for
+// a thread that does not exist.
+func (a *Activities) syncThread(ctx context.Context, job *recording, in *workflows.SyncThreadRequest) (store.Outcome, *read.Snapshot, error) {
+	issue, err := a.isIssue(ctx, in)
+	if err != nil {
 		return "", nil, err
+	}
+	job.observedAt = a.now()
+	c, owner, name, number := job.inst.client, job.repo.OwnerLogin, job.repo.Name, in.Number
+	var snap *read.Snapshot
+	var cost read.Cost
+	if !issue {
+		snap, cost, err = c.Thread(ctx, owner, name, number)
+		a.spent(job.usage, opThread, cost)
+		if err != nil {
+			return "", nil, err
+		}
+	}
+	if snap == nil {
+		snap, cost, err = c.Issue(ctx, owner, name, number)
+		a.spent(job.usage, opIssue, cost)
+		if err != nil || snap == nil {
+			return "", nil, err
+		}
 	}
 	outcome, err := a.record(ctx, job, snap)
 	return outcome, snap, err

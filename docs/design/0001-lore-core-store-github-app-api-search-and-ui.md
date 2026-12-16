@@ -422,7 +422,20 @@ body, state, draft flag, author, labels, assignees, review requests, latest
 review per reviewer, `reviewDecision`, `mergeable`, `statusCheckRollup`,
 head and base, and the first page of changed files. Further pages of files
 are fetched only when the first page is full. Issues use a
-smaller query. The result is applied the same way an event is.
+smaller query: title, body, state and the reason it was closed, author,
+labels, assignees and timestamps. The thread's kind says which to read; a
+hint from a webhook about an issue says so before the store knows the
+thread. The result is applied the same way an event is.
+
+An issue (IMPL-0002 Phase 5) is a thread with no `pulls` row. Its
+`issues` and `issue_comment` payloads are complete, so they are applied
+without a sync. A deleted issue is removed with what was written on it, and
+a tombstone keeps a late hint from bringing it back; a transferred one is
+removed from the repository it left and recorded in the one it moved to
+when that is in scope. The backfill reads a repository's issues after its
+pull requests, with a cursor of its own, and the repair's search finds
+both kinds in one query. The inbox and the review screen read only pull
+requests.
 
 What people wrote (comments, reviews, review comments) is listed over REST
 only for a thread whose counts say there is something the store does not
@@ -642,37 +655,116 @@ then comments, reviews and review comments in time order, with state
 changes (labelled, review requested, merged) as compact rows between them.
 A pull request's page links to its review screen.
 
-**Search** uses Meilisearch with two indexes.
+As built (IMPL-0002 Phase 6): `getThread` and `listEntries` serve it.
+Review comments sit under their review with the lines of the diff they were
+made on. State changes come from webhooks, so what happened before lore was
+installed is not in the store: the opening comes from the thread, and so
+does a close or merge, without an actor. A page of entries can start at one
+entry, so a `#comment-…` link opens there in a thread of any length. A line
+comment links into the review screen at its file and line.
+
+As built (IMPL-0002 Phase 11): `getStatus` answers without a session from
+a report the `api` role computes every 30 seconds into memory, so the
+status page answers while Postgres or OpenBao is what broke. Its
+components are a closed list (API, Postgres, Temporal, workers, webhooks,
+sync, repair, backfill, GitHub budget, OpenBao, search), each
+operational, degraded, down or unknown, and none names or counts a
+repository. `store.Health` reads it, by column, never a payload (migration
+0008); Temporal is asked for its health, the task queue's pollers, each
+installation's budget through its workflow's query, and the last nightly
+index check. `getSyncStatus` gives admins each installation and
+repository. The UI's `/status` sits outside the sign-in gate.
+
+As built (IMPL-0002 Phase 10): the search page is `/search?q=…&in=…&sort=…`,
+and its URL is its only state. The top bar's search trigger, `⌘K`, `Ctrl+K`
+and `/` open it, and none is there when `getMeta` says search is off. Facets
+and the People / Bots control edit the query's text, so the box says what is
+searched for. A thread hit is drawn with the inbox's row, a comment hit opens
+its thread page at that entry, and "Review these" walks the open pull
+requests found as a review queue whose way back is the search.
+
+**Search** uses Meilisearch with two indexes
+([ADR-0009](../adr/0009-meilisearch-as-a-derived-index-of-threads-and-entries.md)).
 
 | Index | One document per | Searchable | Filterable | Sortable |
 | ----- | ---------------- | ---------- | ---------- | -------- |
-| `threads` | Pull request or issue | `title`, `body`, `paths`, `labels` | `repo_id`, `owner`, `repo`, `kind`, `state`, `is_draft`, `author`, `labels`, `assignees`, `review_decision`, `checks`, `jira_keys` | `created_at`, `updated_at`, `closed_at` |
-| `entries` | Comment, review or review comment | `body` | `repo_id`, `thread_id`, `kind`, `author` | `created_at` |
+| `threads` | Pull request or issue, id `<repo_id>-<number>` | `title`, `labels`, `paths`, `body` | `repo_id`, `kind`, `state`, `is_draft`, `author`, `author_is_bot`, `labels`, `assignees`, `review_decision`, `checks`, `dirs`, `jira_keys` | `created_at`, `updated_at`, `closed_at` |
+| `entries` | Comment, review or review comment with a body, id `<kind>-<id>` | `body` | `repo_id`, `entry_kind`, `commenter`, and the copied thread fields | `created_at` |
 
-- `paths` is the list of files a pull request changes, which is what makes
-  "every pull request that touched `charts/**`" a search.
+- Each entry carries a copy of its thread's title, kind, state, labels,
+  author, assignees, paths, review decision and checks. The copy is what
+  lets `is:open label:bug timeout` find a comment, and it is why a change
+  to a thread rewrites all its entries.
+- Neither index holds a repository or owner name. `repo:` and `org:`
+  become repository ids before the query is sent, so a rename needs no
+  reindex.
+- `paths` is the list of files a pull request changes, and `dirs` the
+  directories above each, which make `path:charts/lore` an exact filter.
 - `jira_keys` is filled by DESIGN-0002 and empty until then.
+- Every document carries a digest of its own content, which the nightly
+  check compares with Postgres.
 - The query box accepts prefixes that map to filters: `org:`, `repo:`,
-  `author:`, `label:`, `path:`, `is:pr`, `is:issue`, `is:open`,
-  `is:merged`, `is:closed`, `is:draft`, `review:approved`,
-  `checks:failing`, `before:` and `after:`. A leading `-` negates a prefix
-  (`-label:wip`). Unprefixed words are the text query. The parser lives in the service layer so the UI, the API and MCP
-  share it.
+  `author:`, `commenter:`, `assignee:`, `label:`, `path:`, `is:pr`,
+  `is:issue`, `is:open`, `is:merged`, `is:closed`, `is:draft`, `is:bot`,
+  `review:approved`, `checks:failing`, `before:` and `after:`. A leading
+  `-` negates a prefix (`-label:wip`). Unprefixed words are the text
+  query. The parser lives in the service layer so the UI, the API and MCP
+  share it, and `search` returns how it read the query.
 - A search runs against `threads` and `entries` in one multi-search
-  request. Entry hits are grouped under their thread.
+  request. They are two result lists, shown as two tabs, "Issues and pull
+  requests" and "Comments", each with its own total, facets and pages.
 - Ranking puts `sort` first when a sort is requested, as docz-api
   DESIGN-0005 does, so a requested order is a total order.
+
+As built (IMPL-0002 Phase 7), `internal/search` holds the client, copied
+from docz, and builds both documents and both indexes' settings, under
+one `search.Version`. Times are Unix seconds. Every document carries the
+SHA-256 of its own JSON for the nightly check. An entry's copy holds the
+first 300 of its thread's paths and all of their directories (INV-0002).
+Both indexes keep the default tokenizer with typos off on `paths` and
+`dirs`, and count up to 1,000 values of a facet. The worker creates the
+indexes at start and keeps retrying while Meilisearch is down, and no
+role's readiness depends on it. The chart runs no Meilisearch, one of its
+own (`search.mode=bundled`, its volume named after the minor version so
+that an upgrade starts empty and is rebuilt), or none and points at
+another (`external`).
+
+As built (IMPL-0002 Phase 8), the worker no longer creates the indexes
+itself: `worker.WatchIndex` starts a rebuild when no pair is live, the
+live one is of an older `search.Version`, or Meilisearch has lost it.
+Postgres's `search_index` table names the live pair. A rebuild fills a
+new pair a page at a time and goes live in one transaction that queues
+what changed since it began; maintenance deletes the replaced pair an
+hour later. With a search block every applied event that changes what a
+thread's documents hold leaves an `index` row in the outbox (a label
+rename or deletion, one per labelled thread; a purge, one for the
+repository), and only `IndexBatch` writes them, so there is one writer.
+`lore admin reindex` and `verify-index` run the rebuild and the check by
+hand; the check also runs nightly.
+
+As built (IMPL-0002 Phase 9), `GET /search` takes `q`, `in` (`threads`
+or `comments`), `sort` (relevance, updated or created, each with the
+document id as its last key, so that pages are a total order),
+`page_token` and `limit`, and answers with the page of one kind, both
+totals, the facets of that kind and how the query was read. The
+service's parser is `service.ParseQuery`. The visibility filter is
+always `repo_id IN` the person's set, narrowed by `org:` and `repo:`;
+a repository outside the set gives `repo_id IN [-1]`, the same as one
+that does not exist. `getMeta` says whether search is on, so the UI can
+leave it out. `search_disabled` is 501 and `search_unavailable` 503.
 
 **The search key stays in the API.** Browsers and agents never talk to
 Meilisearch. The API holds the key and adds the visibility filter, which is
 the docz-api decision and the reason this endpoint is safe to put behind
-MCP later.
+MCP later. Every hit is read again from Postgres with the person's
+`RepoSet` before it is returned.
 
 **Index sync.** An `IndexBatch` workflow drains `outbox` rows of kind
-`index`, builds documents from Postgres (never from the event payload) and
-writes them in batches. Deletes and scope changes produce delete rows. A
-`ReindexAll` workflow rebuilds both indexes from Postgres into new index
-names and swaps them, for settings changes and for recovery.
+`index`, keyed by thread, builds every document of the thread from Postgres
+(never from the event payload) and writes them in batches. A `ReindexAll`
+workflow rebuilds both indexes from Postgres into a new pair, and a row in
+the `search_index` table makes it live, in the same transaction that queues
+the threads changed during the build.
 
 ### Diffs
 
@@ -843,7 +935,7 @@ Operations are grouped by tag. The names below are operation ids.
 | `meta` | `getMe`, `listOwners`, `listRepos`, `getConfig` |
 | `inbox` | `getInbox` (counts per view), `listView`, `listViewRepositories` (what a view can be narrowed to) |
 | `threads` | `listThreads`, `getThread`, `listEntries` |
-| `search` | `search`, `parseQuery` |
+| `search` | `search` (it also returns how it read the query) |
 | `review` | `getPull`, `getDiff`, `listReviewComments`, `getDraft`, `saveDraft`, `submitReview`, `setViewed` |
 | `actions` | `comment`, `setState`, `setLabels`, `requestReviewers`, `previewSweep`, `createSweep`, `getSweep`, `cancelSweep` |
 | `admin` | `listInstallations`, `getSyncStatus`, `resync`, `reindex` |
@@ -919,14 +1011,25 @@ OpenTelemetry traces and Prometheus metrics, set up as in boop's
 - outbox depth (`lore_outbox_depth`) and index lag;
 - installation budget remaining (`lore_budget_limit`,
   `lore_budget_remaining`, `lore_budget_open_leases`);
-- visibility cache hits, refreshes and refresh failures;
-- actions and sweep items by result, and secondary-limit pauses;
-- token refreshes and failures.
+- visibility cache lookups (`lore_visibility_lookups_total{result}`:
+  fresh, background or blocking), refreshes and their failures
+  (`lore_visibility_refreshes_total{mode,outcome}`) and refresh time
+  (`lore_visibility_refresh_seconds{mode}`);
+- actions by result (`lore_actions_total{action,outcome}`, the outcomes
+  `audit_log` records) and secondary-limit pauses
+  (`lore_secondary_rate_limit_pauses_total`);
+- token refreshes by result, failures included
+  (`lore_token_refreshes_total{result}`: refreshed, raced, spent or
+  failed), and the api role's logins to OpenBao
+  (`lore_openbao_logins_total{outcome}`).
 
-The last three are not exported by the first version: what it has for
-them is the `audit_log` row for every action and the api role's log.
-The chart's alerts and dashboard are over the metrics above them, which
-`ingest` and `worker` do export.
+No label names a repository, an owner, an account or a login: a test
+over the registry holds every series to a list of labels, and fails when
+the dashboard or an alert uses a metric nothing exports. Two are not
+exported yet: index lag comes with the indexer (IMPL-0002 Phase 8), and
+sweep items with sweeps, which are not built. The chart's dashboard and
+alerts cover the rest; the last three groups are the `api` role's, the
+others `ingest`'s and `worker`'s.
 
 ### As built by IMPL-0001
 
@@ -935,7 +1038,8 @@ differently. IMPL-0001 has the detail, phase by phase.
 
 - **Covered.** Ingestion, sign-in and tokens, visibility, the inbox,
   diffs, the review screen and review actions. Sweeps, the thread list
-  and page, search, issues and Meilisearch are not built.
+  and page, search, issues and Meilisearch are not built (issues are
+  since IMPL-0002 Phase 5).
 - **One binary, four roles.** `lore api`, `ingest`, `worker` and
   `migrate`, plus `lore config validate` and `lore admin`. The
   dispatcher that drains the outbox into Temporal runs inside `ingest`.
@@ -985,8 +1089,9 @@ Everything here is new.
   `visibility` and `admins` blocks, rendered from chart values into a
   ConfigMap as boop renders `boopd.hcl`. Secrets come from mounted files.
 - **Chart:** `charts/lore`, with the three roles as separate Deployments,
-  the UI, and the Temporal block from boop. Postgres, Meilisearch, Temporal
-  and OpenBao are external.
+  the UI, and the Temporal block from boop. Postgres, Temporal and OpenBao
+  are external. Meilisearch is `disabled`, `bundled` or `external`
+  (IMPL-0002 question 7): the index holds nothing that cannot be rebuilt.
 - **Images:** `ghcr.io/donaldgifford/lore` and
   `ghcr.io/donaldgifford/lore-ui`.
 <!--docz:api-changes:end-->
@@ -1101,7 +1206,7 @@ switch, and with both off lore is a read-only archive.
 | OQ1 | ConnectRPC, or OpenAPI as in boop, repo-guardian and docz-api? | **Decided: OpenAPI.** [ADR-0001](../adr/0001-openapi-31-for-the-lore-api.md) |
 | OQ2 | Use `donaldgifford/x`, or copy from boop? | **Decided: copy from boop.** `x` was not published when work started |
 | OQ3 | SAML SSO at work: does a user access token reach organisation resources without a fresh SSO session, and what does the person see when it does not? | Needs a test in a scratch organisation with SSO enforced |
-| OQ4 | How large can the Meilisearch `repo_id IN [...]` filter get before it hurts? A person at work may have thousands of repositories | Measure at 1k, 5k and 20k ids. Fallback: filter by `owner` for organisations where the person can see everything, and by `repo_id` only for the rest |
+| OQ4 | How large can the Meilisearch `repo_id IN [...]` filter get before it hurts? A person at work may have thousands of repositories | Answered by [INV-0002](../investigation/0002-search-index-spikes-filter-size-tokens-copying-and-trace-context.md): 53 ms at 20,000 ids over 200,000 documents, so the `repo_id` filter alone. The fallback by `owner` is not built |
 | OQ5 | Is a 10 minute visibility cache acceptable, given the invalidating events? | Yes for home. Revisit for work, where a shorter age or a check on thread open may be wanted |
 | OQ6 | Should lore merge pull requests? It needs Contents write on the App | Not in the first version. GitHub auto-merge and Renovate automerge cover the bot case once approved |
 | OQ7 | Transit encryption through OpenBao, or a key from a mounted Secret for the first version? | **Decided: OpenBao transit** in every deployment, with a mounted key for local development only |
@@ -1131,11 +1236,11 @@ Recorded:
    Temporal runs sync, backfill and repair.
 8. [ADR-0008](../adr/0008-diffs-fetched-on-demand-and-never-stored.md):
    diffs are fetched on demand and not stored.
+9. [ADR-0009](../adr/0009-meilisearch-as-a-derived-index-of-threads-and-entries.md):
+   Meilisearch is a derived index of threads and entries.
 
 Still to record, when the work that depends on them starts:
 
-- Meilisearch is derived from Postgres, and the search filter enforces
-  visibility.
 - Sweeps require an explicit confirmed list pinned to head commits.
 - One deployment per trust environment.
 

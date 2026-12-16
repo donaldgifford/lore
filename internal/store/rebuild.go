@@ -45,7 +45,7 @@ func (w *Writer) Rebuild(ctx context.Context) (res RebuildResult, err error) {
 	q := db.New(tx)
 	// Threads first: the tables that hang off them go with them.
 	for _, del := range []func(context.Context) error{
-		q.DeleteAllThreads, q.DeleteAllEntries, q.DeleteAllLabels, q.DeleteAllTeams,
+		q.DeleteAllThreads, q.DeleteAllRemovedThreads, q.DeleteAllEntries, q.DeleteAllLabels, q.DeleteAllTeams,
 		q.DeleteAllRepos, q.DeleteAllOwners, q.DeleteAllInstallations,
 	} {
 		if err := del(ctx); err != nil {

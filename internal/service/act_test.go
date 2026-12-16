@@ -180,19 +180,53 @@ func TestWriteWaitsOutAPause(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			actor := &pauser{limits: tt.limits}
 			var waited []time.Duration
+			m := new(actionCounts)
 			r := NewReview(&ReviewOptions{Actions: ActionOptions{
 				Actor: actor.as,
 				Sleep: func(_ context.Context, d time.Duration) error {
 					waited = append(waited, d)
 					return nil
 				},
+				Metrics: m,
 			}})
 			pauses, err := r.write(t.Context(), nil, nil)
 			if (err != nil) != tt.fails || actor.calls != tt.calls || pauses != len(tt.waited) || fmt.Sprint(waited) != fmt.Sprint(tt.waited) {
 				t.Errorf("write() = %d pauses, %v after %d calls waiting %v, want %d calls waiting %v, failing: %t",
 					pauses, err, actor.calls, waited, tt.calls, tt.waited, tt.fails)
 			}
+			if m.pauses != len(tt.waited) {
+				t.Errorf("pauses counted = %d, want %d", m.pauses, len(tt.waited))
+			}
 		})
+	}
+}
+
+type actionCounts struct {
+	actions []string
+	pauses  int
+}
+
+func (c *actionCounts) Action(action, outcome string) {
+	c.actions = append(c.actions, action+"/"+outcome)
+}
+func (c *actionCounts) SecondaryPause() { c.pauses++ }
+
+type okAudit struct{}
+
+func (okAudit) Begin(context.Context, *store.Intent, time.Time) (int64, error) { return 1, nil }
+func (okAudit) Complete(context.Context, int64, *store.AuditResult, time.Time) error {
+	return nil
+}
+
+func TestRecordCountsTheOutcome(t *testing.T) {
+	m := new(actionCounts)
+	r := NewReview(&ReviewOptions{Actions: ActionOptions{Audit: okAudit{}, Metrics: m}})
+	r.record(t.Context(), &attempt{action: ActionComment}, nil, nil)
+	r.record(t.Context(), &attempt{action: ActionComment}, nil, &RefusedError{Status: 403, Message: "no"})
+	r.record(t.Context(), &attempt{action: ActionComment}, nil, errors.New("boom"))
+	want := []string{ActionComment + "/" + store.AuditDone, ActionComment + "/" + store.AuditRefused, ActionComment + "/" + store.AuditFailed}
+	if fmt.Sprint(m.actions) != fmt.Sprint(want) {
+		t.Errorf("actions counted = %v, want %v", m.actions, want)
 	}
 }
 

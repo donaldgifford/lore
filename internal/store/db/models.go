@@ -123,16 +123,17 @@ type Label struct {
 }
 
 type Outbox struct {
-	ID        int64
-	Kind      string
-	DedupeKey string
-	Payload   json.RawMessage
-	CreatedAt time.Time
-	Attempts  int32
-	LastError string
-	NotBefore *time.Time
-	ClaimedAt *time.Time
-	DoneAt    *time.Time
+	ID          int64
+	Kind        string
+	DedupeKey   string
+	Payload     json.RawMessage
+	CreatedAt   time.Time
+	Attempts    int32
+	LastError   string
+	NotBefore   *time.Time
+	ClaimedAt   *time.Time
+	DoneAt      *time.Time
+	Traceparent *string
 }
 
 type Owner struct {
@@ -174,6 +175,12 @@ type PullFile struct {
 	Deletions    int32
 }
 
+type RemovedThread struct {
+	RepoID    int64
+	Number    int32
+	RemovedAt time.Time
+}
+
 type Repo struct {
 	ID             int64
 	OwnerID        int64
@@ -198,6 +205,10 @@ type RepoSync struct {
 	BackfillStartedAt *time.Time
 	BackfillDoneAt    *time.Time
 	UpdatedAt         time.Time
+	IssuesState       string
+	IssuesCursor      string
+	IssuesStartedAt   *time.Time
+	IssuesDoneAt      *time.Time
 }
 
 type ReviewDraft struct {
@@ -216,6 +227,16 @@ type ReviewRequest struct {
 	ReviewerKind string
 	ReviewerID   int64
 	ReviewerName string
+}
+
+type SearchIndex struct {
+	Suffix     string
+	Version    int32
+	State      string
+	SinceEvent int64
+	StartedAt  time.Time
+	BuiltAt    *time.Time
+	RetiredAt  *time.Time
 }
 
 type Session struct {
@@ -261,6 +282,7 @@ type Thread struct {
 	UpdatedAt     time.Time
 	ClosedAt      *time.Time
 	ObservedAt    time.Time
+	StateReason   string
 }
 
 type ThreadLabel struct {

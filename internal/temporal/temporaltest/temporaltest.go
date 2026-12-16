@@ -14,9 +14,12 @@ import (
 	"testing"
 
 	"go.temporal.io/sdk/client"
+	otelcontrib "go.temporal.io/sdk/contrib/opentelemetry"
+	"go.temporal.io/sdk/interceptor"
 	tlog "go.temporal.io/sdk/log"
 	"go.temporal.io/sdk/testsuite"
 
+	"github.com/donaldgifford/lore/internal/observability"
 	"github.com/donaldgifford/lore/internal/temporal"
 )
 
@@ -67,11 +70,20 @@ func Start(tb testing.TB, opts ...Option) *Server {
 	tb.Helper()
 
 	quiet := tlog.NewStructuredLogger(slog.New(slog.NewTextHandler(io.Discard, nil)))
+	// The same tracing interceptor temporal.Dial installs, so traces cross
+	// Temporal in tests as they do in the roles.
+	tracing, err := otelcontrib.NewTracingInterceptor(otelcontrib.TracerOptions{Tracer: observability.Tracer()})
+	if err != nil {
+		tb.Fatalf("temporaltest: tracing interceptor: %v", err)
+	}
 
 	o := testsuite.DevServerOptions{
 		CachedDownload: testsuite.CachedDownload{Version: CLIVersion},
-		ClientOptions:  &client.Options{Namespace: temporal.DefaultNamespace, Logger: quiet},
-		LogLevel:       "error",
+		ClientOptions: &client.Options{
+			Namespace: temporal.DefaultNamespace, Logger: quiet,
+			Interceptors: []interceptor.ClientInterceptor{tracing},
+		},
+		LogLevel: "error",
 	}
 	for _, opt := range opts {
 		opt(tb, &o)

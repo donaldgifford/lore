@@ -19,12 +19,14 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/time/rate"
 
+	"github.com/donaldgifford/lore/internal/activities"
 	loreapi "github.com/donaldgifford/lore/internal/api"
 	"github.com/donaldgifford/lore/internal/api/gen"
 	"github.com/donaldgifford/lore/internal/auth"
@@ -34,10 +36,13 @@ import (
 	"github.com/donaldgifford/lore/internal/ingest"
 	"github.com/donaldgifford/lore/internal/platform/github"
 	"github.com/donaldgifford/lore/internal/seal"
+	"github.com/donaldgifford/lore/internal/search"
+	"github.com/donaldgifford/lore/internal/search/searchtest"
 	"github.com/donaldgifford/lore/internal/service"
 	"github.com/donaldgifford/lore/internal/store"
 	"github.com/donaldgifford/lore/internal/tokens"
 	"github.com/donaldgifford/lore/internal/visibility"
+	"github.com/donaldgifford/lore/internal/workflows"
 	"github.com/donaldgifford/lore/test/fakegithub"
 )
 
@@ -129,6 +134,58 @@ type signInStack struct {
 	// acted is what the API did after its actions, in place of the
 	// worker and of time.
 	acted *afterActions
+	// indexer writes the search index as IndexBatch would, on a pair of
+	// the stack's own in the shared Meilisearch.
+	indexer *activities.Activities
+	// search is the stack's Meilisearch client.
+	search *search.Client
+	// health is the api role's view of how lore is doing.
+	health *store.Health
+	// status is the API's status, refreshed when a test says.
+	status *service.Status
+}
+
+// indexSuffixes numbers the stacks' pairs: stacks run in parallel on one
+// Meilisearch.
+var indexSuffixes atomic.Int64
+
+// index writes every index row waiting, as IndexBatch would. call runs
+// it first, so a search sees what the test has seeded.
+func (s *signInStack) index() {
+	s.t.Helper()
+	for {
+		res, err := s.indexer.WriteIndexBatch(s.t.Context())
+		if err != nil {
+			s.t.Fatalf("WriteIndexBatch() = %v", err)
+		}
+		if res.Claimed == 0 {
+			return
+		}
+	}
+}
+
+// startIndex builds the stack's first pair, as the worker's watch would.
+func (s *signInStack) startIndex(sc *search.Client) {
+	s.t.Helper()
+	ctx := s.t.Context()
+	s.indexer = activities.New(&activities.Options{Store: s.writer, Search: sc, Logger: slog.New(slog.DiscardHandler)})
+	suffix := fmt.Sprintf("e2e%d_%d", os.Getpid(), indexSuffixes.Add(1))
+	if err := s.indexer.BeginReindex(ctx, suffix); err != nil {
+		s.t.Fatalf("BeginReindex() = %v", err)
+	}
+	for in := (&workflows.ReindexInput{Suffix: suffix}); ; {
+		page, err := s.indexer.ReindexPage(ctx, in)
+		if err != nil {
+			s.t.Fatalf("ReindexPage() = %v", err)
+		}
+		if page.Done {
+			break
+		}
+		in.After = page.Next
+	}
+	if _, err := s.indexer.GoLiveIndex(ctx, suffix); err != nil {
+		s.t.Fatalf("GoLiveIndex() = %v", err)
+	}
 }
 
 // afterActions stands where the worker and the clock do for the API's
@@ -194,7 +251,10 @@ func startSignIn(t *testing.T) *signInStack {
 	writerPool := open(database.WriterDSN(), store.Open)
 	s.apiPool = open(database.APIDSN(), store.OpenAPI)
 	s.owner = open(database.OwnerDSN(), func(ctx context.Context, dsn string) (*pgxpool.Pool, error) { return pgxpool.New(ctx, dsn) })
-	s.writer = store.NewWriter(writerPool)
+	s.writer = store.NewWriter(writerPool, store.WithIndex())
+	sc := search.New(startMeili(t).URL, searchtest.MasterKey, nil)
+	s.search = sc
+	s.startIndex(sc)
 
 	s.gh = fakegithub.New(t)
 	s.gh.SetInstallations(installation)
@@ -239,17 +299,23 @@ func startSignIn(t *testing.T) *signInStack {
 	})
 	reader := store.NewReader(s.apiPool)
 	s.auth, s.reader, s.acted = svc, reader, new(afterActions)
+	s.health = store.NewHealth(s.apiPool)
+	s.status = service.NewStatus(&service.StatusOptions{Reader: s.health, SearchEnabled: true, Now: s.now, Logger: s.log})
 	srv := httptest.NewServer(loreapi.NewServer(&loreapi.Options{
 		Auth: svc, Inbox: service.NewInbox(reader, s.now),
 		Review: service.NewReview(&service.ReviewOptions{
 			Reader: reader, State: store.NewReviews(s.apiPool), Tokens: s.source, Now: s.now, Actions: s.actions(true),
 		}),
-		Logger: s.log,
+		Threads: service.NewThreads(&service.ThreadsOptions{Reader: reader, BodiesStored: true}),
+		Search:  service.NewSearch(&service.SearchOptions{Reader: reader, Index: s.health, Engine: sc, Timeout: 10 * time.Second}),
+		Status:  s.status,
+		Logger:  s.log,
 	}).Handler())
 	t.Cleanup(srv.Close)
 	s.url = srv.URL + loreapi.BasePath
 
 	s.seed(&api, &web)
+	s.status.Refresh(ctx)
 	return s
 }
 
@@ -292,6 +358,7 @@ type answer struct {
 
 func (s *signInStack) call(method, path, session string, body any) answer {
 	s.t.Helper()
+	s.index()
 	var reader io.Reader
 	if body != nil {
 		raw, err := json.Marshal(body)

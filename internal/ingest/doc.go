@@ -10,6 +10,11 @@
 // the transaction commits, so a delivery is never applied without its
 // sync being asked for, and never the other way round.
 //
+// Issues are threads too. An issues payload carries all the store keeps
+// of one, so it is applied with no sync. A deleted issue is removed, and
+// a transferred one is removed from the repository it left and recorded
+// in the one it moved to when that is in scope.
+//
 // ingest talks to the store and to Temporal. It never calls GitHub and
 // holds no App key: only the webhook secrets.
 //

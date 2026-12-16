@@ -16,4 +16,7 @@ func Register(r Registry) {
 	r.RegisterWorkflowWithOptions(RepairWorkflow, workflow.RegisterOptions{Name: RepairWorkflowName})
 	r.RegisterWorkflowWithOptions(RepairInstallation, workflow.RegisterOptions{Name: RepairInstallationName})
 	r.RegisterWorkflowWithOptions(MaintenanceWorkflow, workflow.RegisterOptions{Name: MaintenanceWorkflowName})
+	r.RegisterWorkflowWithOptions(IndexBatch, workflow.RegisterOptions{Name: IndexBatchName})
+	r.RegisterWorkflowWithOptions(ReindexAll, workflow.RegisterOptions{Name: ReindexAllName})
+	r.RegisterWorkflowWithOptions(VerifyIndex, workflow.RegisterOptions{Name: VerifyIndexName})
 }

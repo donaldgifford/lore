@@ -1,0 +1,87 @@
+---
+suite: tracing
+templates:
+  - templates/api.yaml
+  - templates/ingest.yaml
+  - templates/worker.yaml
+  - templates/ui.yaml
+values:
+  - values/minimal.yaml
+tests:
+  - it: sets no OTEL variable while the endpoint is empty
+    documentSelector:
+      path: kind
+      value: Deployment
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_EXPORTER_OTLP_ENDPOINT
+          any: true
+
+  - it: points every role and the UI at the endpoint, with the sampler
+    set:
+      tracing:
+        endpoint: http://otel-collector.monitoring:4318
+        sampler: parentbased_traceidratio
+        samplerArg: "0.25"
+    documentSelector:
+      path: kind
+      value: Deployment
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_EXPORTER_OTLP_ENDPOINT
+            value: http://otel-collector.monitoring:4318
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_TRACES_SAMPLER
+            value: parentbased_traceidratio
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_TRACES_SAMPLER_ARG
+            value: "0.25"
+
+  - it: leaves the sampler argument unset when it is empty
+    set:
+      tracing:
+        endpoint: http://otel-collector.monitoring:4318
+    documentSelector:
+      path: kind
+      value: Deployment
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_TRACES_SAMPLER
+            value: parentbased_always_on
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_TRACES_SAMPLER_ARG
+          any: true
+
+  - it: still accepts OTEL variables in extraEnv while tracing is off
+    set:
+      extraEnv:
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://elsewhere:4318
+    template: templates/api.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: OTEL_EXPORTER_OTLP_ENDPOINT
+            value: http://elsewhere:4318

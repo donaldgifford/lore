@@ -146,7 +146,7 @@ spec:
         {{- if $a.enabled }}
         - alert: LoreOutboxBacklog
           expr: >-
-            max(lore_outbox_depth{ {{- $ns }}}) > {{ $a.threshold }}
+            sum(max by (kind) (lore_outbox_depth{ {{- $ns }},kind!="index"})) > {{ $a.threshold }}
           for: {{ $a.for }}
           labels:
             severity: {{ $a.severity }}
@@ -155,7 +155,9 @@ spec:
             description: >-
               More than {{ $a.threshold }} outbox rows have waited for
               {{ $a.for }}. The ingest role cannot reach Temporal;
-              webhooks are still recorded, and nothing is lost.
+              webhooks are still recorded, and nothing is lost. Index
+              rows are left out: a backfill or a rebuild queues many,
+              and IndexBatch drains them.
         {{- end }}
         {{- $a = include "lore.alert" (list $alerts "budgetLow" (dict "for" "15m" "severity" "warning" "threshold" 0.1)) | fromJson }}
         {{- if $a.enabled }}
@@ -174,5 +176,87 @@ spec:
               than {{ mulf $a.threshold 100 }}% of its
               {{ "{{ $labels.resource }}" }} rate limit left. Backfill
               gives way first, and live sync slows when it is gone.
+        {{- end }}
+        {{- $a = include "lore.alert" (list $alerts "tokenRefreshFailed" (dict "for" "15m" "severity" "warning" "threshold" 0)) | fromJson }}
+        {{- if $a.enabled }}
+        - alert: LoreTokenRefreshFailures
+          expr: >-
+            sum(rate(lore_token_refreshes_total{ {{- $ns }},result="failed"}[15m])) > {{ $a.threshold }}
+          for: {{ $a.for }}
+          labels:
+            severity: {{ $a.severity }}
+          annotations:
+            summary: People's GitHub tokens cannot be refreshed
+            description: >-
+              Refreshing a person's GitHub token is failing: GitHub's
+              OAuth endpoint or OpenBao is not answering. People whose
+              token expires meanwhile cannot load the inbox or act. See
+              RUNBOOK-0001, "token refreshes are failing".
+        {{- end }}
+        {{- $a = include "lore.alert" (list $alerts "visibilityRefreshFailed" (dict "for" "15m" "severity" "warning" "threshold" 0)) | fromJson }}
+        {{- if $a.enabled }}
+        - alert: LoreVisibilityRefreshFailures
+          expr: >-
+            sum(rate(lore_visibility_refreshes_total{ {{- $ns }},outcome="failed"}[15m])) > {{ $a.threshold }}
+          for: {{ $a.for }}
+          labels:
+            severity: {{ $a.severity }}
+          annotations:
+            summary: People's repository listings cannot be read from GitHub
+            description: >-
+              Reading which repositories a person may see is failing.
+              Requests that need a fresh listing fail, and the others
+              use one that is getting old. See RUNBOOK-0001, "visibility
+              refreshes are failing".
+        {{- end }}
+        {{- $a = include "lore.alert" (list $alerts "indexLag" (dict "for" "15m" "severity" "warning" "threshold" 60)) | fromJson }}
+        {{- if $a.enabled }}
+        - alert: LoreSearchIndexLagHigh
+          expr: >-
+            histogram_quantile(0.95, sum by (le) (rate(lore_index_lag_seconds_bucket{ {{- $ns }}}[10m])))
+            > {{ $a.threshold }}
+          for: {{ $a.for }}
+          labels:
+            severity: {{ $a.severity }}
+          annotations:
+            summary: Changes take long to become searchable
+            description: >-
+              95% of changes reach the search index more than
+              {{ $a.threshold }}s after they are stored. Search answers,
+              but from older data. See RUNBOOK-0001, "search is behind".
+        {{- end }}
+        {{- $a = include "lore.alert" (list $alerts "indexFailed" (dict "for" "15m" "severity" "warning" "threshold" 0)) | fromJson }}
+        {{- if $a.enabled }}
+        - alert: LoreSearchIndexWritesFailing
+          expr: >-
+            sum(rate(lore_index_failures_total{ {{- $ns }},operation="batch"}[15m])) > {{ $a.threshold }}
+          for: {{ $a.for }}
+          labels:
+            severity: {{ $a.severity }}
+          annotations:
+            summary: IndexBatch cannot write the search index
+            description: >-
+              Writing changes to Meilisearch is failing: it is down,
+              full, or refusing the index key. Nothing is lost: the
+              changes wait in the outbox and are written once it answers.
+              See RUNBOOK-0001, "search is behind".
+        {{- end }}
+        {{- $a = include "lore.alert" (list $alerts "indexUnexpected" (dict "for" "0m" "severity" "warning" "threshold" 0)) | fromJson }}
+        {{- if $a.enabled }}
+        - alert: LoreSearchIndexUnexpectedDifferences
+          expr: >-
+            sum(increase(lore_index_unexpected_total{ {{- $ns }}}[1d])) > {{ $a.threshold }}
+          for: {{ $a.for }}
+          labels:
+            severity: {{ $a.severity }}
+          annotations:
+            summary: The search index differed from the store with nothing queued to fix it
+            description: >-
+              The check of the search index found documents missing,
+              extra or different whose threads had no index work waiting.
+              It has queued them, so search is right again within
+              minutes, but something that changes a thread did not queue
+              its index work: that is a bug. See RUNBOOK-0001, "the search
+              index differs from the store".
         {{- end }}
 {{- end }}

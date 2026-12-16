@@ -58,6 +58,31 @@
         }
       }
     },
+    "tracing": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "endpoint": {
+          "type": "string",
+          "description": "OTLP/HTTP endpoint; empty turns tracing off"
+        },
+        "sampler": {
+          "type": "string",
+          "enum": [
+            "parentbased_always_on",
+            "always_on",
+            "always_off",
+            "traceidratio",
+            "parentbased_traceidratio",
+            "parentbased_always_off"
+          ]
+        },
+        "samplerArg": {
+          "type": "string",
+          "pattern": "^$|^(0(\\.[0-9]+)?|1(\\.0+)?)$"
+        }
+      }
+    },
     "lore": {
       "type": "object",
       "properties": {
@@ -139,15 +164,15 @@
             },
             "debounce": {
               "type": "string",
-              "pattern": "^[0-9]+(ns|us|µs|ms|s|m|h)([0-9]+(ns|us|µs|ms|s|m|h))*$"
+              "pattern": "^[0-9]+(ns|us|\u00b5s|ms|s|m|h)([0-9]+(ns|us|\u00b5s|ms|s|m|h))*$"
             },
             "repairEvery": {
               "type": "string",
-              "pattern": "^[0-9]+(ns|us|µs|ms|s|m|h)([0-9]+(ns|us|µs|ms|s|m|h))*$"
+              "pattern": "^[0-9]+(ns|us|\u00b5s|ms|s|m|h)([0-9]+(ns|us|\u00b5s|ms|s|m|h))*$"
             },
             "gracePeriod": {
               "type": "string",
-              "pattern": "^[0-9]+(ns|us|µs|ms|s|m|h)([0-9]+(ns|us|µs|ms|s|m|h))*$"
+              "pattern": "^[0-9]+(ns|us|\u00b5s|ms|s|m|h)([0-9]+(ns|us|\u00b5s|ms|s|m|h))*$"
             }
           },
           "additionalProperties": false
@@ -157,7 +182,7 @@
           "properties": {
             "maxAge": {
               "type": "string",
-              "pattern": "^[0-9]+(ns|us|µs|ms|s|m|h)([0-9]+(ns|us|µs|ms|s|m|h))*$"
+              "pattern": "^[0-9]+(ns|us|\u00b5s|ms|s|m|h)([0-9]+(ns|us|\u00b5s|ms|s|m|h))*$"
             }
           },
           "additionalProperties": false
@@ -167,11 +192,11 @@
           "properties": {
             "deliveries": {
               "type": "string",
-              "pattern": "^[0-9]+(ns|us|µs|ms|s|m|h)([0-9]+(ns|us|µs|ms|s|m|h))*$"
+              "pattern": "^[0-9]+(ns|us|\u00b5s|ms|s|m|h)([0-9]+(ns|us|\u00b5s|ms|s|m|h))*$"
             },
             "eventPayloads": {
               "type": "string",
-              "pattern": "^[0-9]+(ns|us|µs|ms|s|m|h)([0-9]+(ns|us|µs|ms|s|m|h))*$"
+              "pattern": "^[0-9]+(ns|us|\u00b5s|ms|s|m|h)([0-9]+(ns|us|\u00b5s|ms|s|m|h))*$"
             }
           },
           "additionalProperties": false
@@ -207,7 +232,7 @@
             },
             "sessionTTL": {
               "type": "string",
-              "pattern": "^[0-9]+(ns|us|µs|ms|s|m|h)([0-9]+(ns|us|µs|ms|s|m|h))*$"
+              "pattern": "^[0-9]+(ns|us|\u00b5s|ms|s|m|h)([0-9]+(ns|us|\u00b5s|ms|s|m|h))*$"
             }
           },
           "additionalProperties": false
@@ -251,6 +276,29 @@
                     "key": {
                       "type": "string",
                       "minLength": 1
+                    }
+                  }
+                },
+                "kubernetes": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "mount": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string"
+                    },
+                    "audience": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "expirationSeconds": {
+                      "type": "integer",
+                      "minimum": 600
                     }
                   }
                 }
@@ -391,6 +439,94 @@
             },
             "audience": {
               "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "search": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "disabled",
+            "bundled",
+            "external"
+          ]
+        },
+        "url": {
+          "type": "string"
+        },
+        "existingSecret": {
+          "type": "string"
+        },
+        "keys": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "search": {
+              "type": "string"
+            },
+            "index": {
+              "type": "string"
+            },
+            "master": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "bundled": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "image": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "repository": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "tag": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "pullPolicy": {
+                  "type": "string",
+                  "enum": [
+                    "Always",
+                    "IfNotPresent",
+                    "Never"
+                  ]
+                }
+              }
+            },
+            "persistence": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "size": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "storageClassName": {
+                  "type": "string"
+                }
+              }
+            },
+            "maxIndexingMemory": {
+              "type": "string",
+              "minLength": 1
+            },
+            "maxIndexingThreads": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "resources": {
+              "type": "object"
             }
           }
         }
@@ -741,6 +877,21 @@
         },
         "name": {
           "type": "string"
+        },
+        "api": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "annotations": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          }
         }
       }
     },
@@ -787,6 +938,12 @@
             },
             "budgetLow": {
               "$ref": "#/$defs/alertOverride"
+            },
+            "tokenRefreshFailed": {
+              "$ref": "#/$defs/alertOverride"
+            },
+            "visibilityRefreshFailed": {
+              "$ref": "#/$defs/alertOverride"
             }
           }
         }
@@ -827,6 +984,30 @@
           "items": {
             "type": "object"
           }
+        },
+        "ui": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ingressFrom": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "ingest": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ingressFrom": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            }
+          }
         }
       }
     },
@@ -844,6 +1025,35 @@
         },
         "annotations": {
           "type": "object"
+        },
+        "grafanaOperator": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "instanceSelector": {
+              "type": "object",
+              "properties": {
+                "matchLabels": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "matchExpressions": {
+                  "type": "array"
+                }
+              }
+            },
+            "folder": {
+              "type": "string"
+            },
+            "allowCrossNamespaceImport": {
+              "type": "boolean"
+            }
+          }
         }
       }
     }

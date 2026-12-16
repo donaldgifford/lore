@@ -156,6 +156,10 @@ func (s *Server) repoEntriesLocked(w http.ResponseWriter, r *http.Request, tok *
 		return
 	}
 	pr, ok := s.pulls[pullKey{repoID: repo.ID, number: number}]
+	if is, isIssue := s.issues[pullKey{repoID: repo.ID, number: number}]; !ok && isIssue && parts[2]+"/"+parts[4] == "issues/comments" {
+		entries(s, w, r, is.Comments, commentJSON)
+		return
+	}
 	if !ok {
 		notFound(w)
 		return

@@ -93,6 +93,15 @@ func TestRepoEnteringScopeResetsBackfill(t *testing.T) {
 			t.Fatalf("SaveRepoSync(%d) = %v", id, err)
 		}
 	}
+	// The pull requests alone are not the whole backfill.
+	if got, err := e.writer.UnfinishedBackfills(ctx, installationID); err != nil || len(got) != 2 {
+		t.Fatalf("UnfinishedBackfills(issues pending) = %v, %v, want both", got, err)
+	}
+	for _, id := range []int64{publicRepoID, privateRepoID} {
+		if err := e.writer.SaveIssueSync(ctx, id, done); err != nil {
+			t.Fatalf("SaveIssueSync(%d) = %v", id, err)
+		}
+	}
 	if got, err := e.writer.UnfinishedBackfills(ctx, installationID); err != nil || len(got) != 0 {
 		t.Fatalf("UnfinishedBackfills() = %v, %v, want none", got, err)
 	}
@@ -110,6 +119,9 @@ func TestRepoEnteringScopeResetsBackfill(t *testing.T) {
 	}
 	if got, err := e.writer.RepoSync(ctx, privateRepoID); err != nil || got.State != store.BackfillPending {
 		t.Errorf("RepoSync(came back into scope) = %+v, %v, want pending", got, err)
+	}
+	if got, err := e.writer.IssueSync(ctx, privateRepoID); err != nil || got.State != store.BackfillPending {
+		t.Errorf("IssueSync(came back into scope) = %+v, %v, want pending", got, err)
 	}
 	if got, err := e.writer.UnfinishedBackfills(ctx, installationID); err != nil || !slices.Equal(got, []int64{privateRepoID}) {
 		t.Errorf("UnfinishedBackfills() = %v, %v, want [%d]", got, err, privateRepoID)

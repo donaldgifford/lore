@@ -8,7 +8,8 @@ import (
 )
 
 // NewLogger is lore's JSON logger at level (debug, info, warn or
-// error; info when empty), from LOG_LEVEL.
+// error; info when empty), from LOG_LEVEL. A line logged with a context
+// inside a span carries the span's trace_id and span_id.
 func NewLogger(w io.Writer, level string) (*slog.Logger, error) {
 	var l slog.Level
 	switch strings.ToLower(strings.TrimSpace(level)) {
@@ -23,5 +24,5 @@ func NewLogger(w io.Writer, level string) (*slog.Logger, error) {
 	default:
 		return nil, fmt.Errorf("observability: unknown log level %q", level)
 	}
-	return slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: l})), nil
+	return slog.New(traceHandler{slog.NewJSONHandler(w, &slog.HandlerOptions{Level: l})}), nil
 }

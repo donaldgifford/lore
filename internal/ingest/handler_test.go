@@ -6,7 +6,9 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -216,5 +218,62 @@ func TestHandlerDuplicate(t *testing.T) {
 	}
 	if len(st.deliveries) != 1 {
 		t.Errorf("deliveries recorded = %d, want 1", len(st.deliveries))
+	}
+}
+
+func TestHandlerLogsEveryDelivery(t *testing.T) {
+	opened := payload(action("opened"), pullJSON, repoJSON, installJSON, senderJSON)
+	tests := []struct {
+		name        string
+		req         request
+		wantOutcome string
+		wantRepo    bool
+	}{
+		{
+			name:        "an applied delivery",
+			req:         request{event: "pull_request", guid: "g-applied", target: "42", signature: sign(testSecret, opened), body: opened},
+			wantOutcome: OutcomeApplied, wantRepo: true,
+		},
+		{
+			name:        "an unverified delivery",
+			req:         request{event: "pull_request", guid: "g-unverified", target: "42", signature: sign("guess", opened), body: opened},
+			wantOutcome: OutcomeUnverified,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			h := NewHandler(&Options{
+				Config:  testCfg(t),
+				Secrets: Secrets{"home": config.NewSecret([]byte(testSecret))},
+				Store:   &fakeStore{},
+				Logger:  slog.New(slog.NewJSONHandler(&buf, nil)),
+			})
+			tt.req.send(t, h)
+
+			var line map[string]any
+			for l := range bytes.Lines(buf.Bytes()) {
+				var m map[string]any
+				if err := json.Unmarshal(l, &m); err != nil {
+					t.Fatalf("log line %q: %v", l, err)
+				}
+				if m["msg"] == "delivery" {
+					line = m
+				}
+			}
+			if line == nil {
+				t.Fatalf("no delivery line in %s", buf.String())
+			}
+			if line["level"] != "INFO" || line["delivery_id"] != tt.req.guid ||
+				line["event"] != "pull_request" || line["outcome"] != tt.wantOutcome {
+				t.Errorf("delivery line = %v", line)
+			}
+			if _, ok := line["duration_ms"]; !ok {
+				t.Errorf("delivery line has no duration: %v", line)
+			}
+			if gotRepo := line["repo_id"] != float64(0); gotRepo != tt.wantRepo {
+				t.Errorf("repo_id = %v, want set %t", line["repo_id"], tt.wantRepo)
+			}
+		})
 	}
 }

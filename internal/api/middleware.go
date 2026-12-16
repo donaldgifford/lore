@@ -50,11 +50,12 @@ func newRequestID() string {
 	return hex.EncodeToString(b[:])
 }
 
-// statusWriter records the status a handler wrote.
+// statusWriter records the status a handler wrote, and how many bytes.
 type statusWriter struct {
 	http.ResponseWriter
 
 	status int
+	bytes  int64
 }
 
 func (w *statusWriter) WriteHeader(status int) {
@@ -62,23 +63,57 @@ func (w *statusWriter) WriteHeader(status int) {
 	w.ResponseWriter.WriteHeader(status)
 }
 
+func (w *statusWriter) Write(b []byte) (int, error) {
+	n, err := w.ResponseWriter.Write(b)
+	w.bytes += int64(n)
+	return n, err
+}
+
+// requestLine collects what the access log reports that is only known
+// below it: who the request turned out to be.
+type requestLine struct {
+	userID int64
+}
+
+type requestLineKey struct{}
+
+// noteUser records the signed-in person's GitHub id for the request's
+// log line (IMPL-0002 question 14): a number, not a login.
+func noteUser(ctx context.Context, id int64) {
+	if l, ok := ctx.Value(requestLineKey{}).(*requestLine); ok {
+		l.userID = id
+	}
+}
+
 // Unwrap lets http.ResponseController reach the underlying writer.
 func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // withAccessLog logs one line per request: method, the route pattern (not
-// the path, which can carry names), status and duration.
+// the path, which can carry names), status, response size, duration, and
+// the signed-in person's GitHub id when there is one.
 func withAccessLog(log *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+		line := new(requestLine)
+		ctx := context.WithValue(r.Context(), requestLineKey{}, line)
+		// The mux sets Pattern on the request it is given, so read it
+		// from that one.
+		r = r.WithContext(ctx)
 		next.ServeHTTP(sw, r)
-		log.InfoContext(r.Context(), "request",
-			"method", r.Method,
-			"route", observability.LogSafe(r.Pattern),
-			"status", sw.status,
-			"duration_ms", time.Since(start).Milliseconds(),
-			"request_id", requestIDFrom(r.Context()),
-		)
+		observability.NameServerSpan(r, r.Pattern)
+		attrs := []any{
+			observability.FieldMethod, r.Method,
+			observability.FieldRoute, observability.LogSafe(r.Pattern),
+			observability.FieldStatus, sw.status,
+			observability.FieldBytes, sw.bytes,
+			observability.FieldDurationMS, time.Since(start).Milliseconds(),
+			observability.FieldRequestID, requestIDFrom(ctx),
+		}
+		if line.userID != 0 {
+			attrs = append(attrs, observability.FieldUserID, line.userID)
+		}
+		log.InfoContext(ctx, "request", attrs...)
 	})
 }
 
@@ -89,7 +124,7 @@ func withRecover(log *slog.Logger, next http.Handler) http.Handler {
 		ctx := r.Context()
 		defer func() {
 			if v := recover(); v != nil {
-				log.ErrorContext(ctx, "handler panic", "panic", v, "request_id", requestIDFrom(ctx))
+				log.ErrorContext(ctx, "handler panic", "panic", v, observability.FieldRequestID, requestIDFrom(ctx))
 				WriteProblem(w, r, http.StatusInternalServerError, CodeInternal, "")
 			}
 		}()

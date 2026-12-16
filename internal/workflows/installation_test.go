@@ -1,6 +1,7 @@
 package workflows
 
 import (
+	"reflect"
 	"testing"
 	"time"
 )
@@ -204,10 +205,17 @@ func TestMergeHints(t *testing.T) {
 	live := &Hint{Class: ClassLive, At: t0}
 
 	got := mergeHints(mergeHints(nil, repair), live)
-	if want := (Hint{Class: ClassLive, Deep: true, At: t0}); *got != want {
+	if want := (Hint{Class: ClassLive, Deep: true, At: t0}); !reflect.DeepEqual(*got, want) {
 		t.Errorf("mergeHints(repair, live) = %+v, want %+v", *got, want)
+	}
+	traced := mergeHints(mergeHints(mergeHints(nil, &Hint{Traceparent: "a"}), &Hint{}), &Hint{Traceparent: "b"})
+	if got := traced.links(); !reflect.DeepEqual(got, []string{"a", "b"}) {
+		t.Errorf("links of merged hints = %v, want [a b]: the first trace, then the others", got)
 	}
 	if got := mergeHints(nil, &Hint{}); got.Class != ClassLive {
 		t.Errorf("mergeHints(nil, a hint with no class) = %+v, want it live", *got)
+	}
+	if got := mergeHints(mergeHints(nil, &Hint{Issue: true}), &Hint{}); !got.Issue {
+		t.Error("mergeHints(an issue's hint, one that does not say) is not an issue: any hint that knows decides")
 	}
 }

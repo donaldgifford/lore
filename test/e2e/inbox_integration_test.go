@@ -135,6 +135,7 @@ func (s *signInStack) seedInbox(repo *fakegithub.Repo, who fakegithub.User, mark
 			},
 			Mergeable: "MERGEABLE", ReviewDecision: "REVIEW_REQUIRED", ChecksState: "SUCCESS",
 			Labels: []store.Label{{Name: marker + "-label", Color: "ff0000"}},
+			Files:  []store.File{{Path: marker + "/" + marker + ".go", Status: "modified", Additions: 1}},
 		}
 		change(m)
 		return m

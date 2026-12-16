@@ -55,6 +55,19 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{/*
 Create the name of the service account to use.
 */}}
+{{/*
+The api role's ServiceAccount: its own, so OpenBao can tell it from the
+other roles (lore.tokens.transit.kubernetes). Without serviceAccount.create
+it is serviceAccount.api.name, or the shared one.
+*/}}
+{{- define "lore.apiServiceAccountName" -}}
+{{- if .Values.serviceAccount.create }}
+{{- default (printf "%s-api" (include "lore.fullname" .)) .Values.serviceAccount.api.name }}
+{{- else }}
+{{- default (include "lore.serviceAccountName" .) .Values.serviceAccount.api.name }}
+{{- end }}
+{{- end }}
+
 {{- define "lore.serviceAccountName" -}}
 {{- if .Values.serviceAccount.create }}
 {{- default (include "lore.fullname" .) .Values.serviceAccount.name }}
@@ -92,6 +105,28 @@ Returns a space-separated string for has-element style checks.
 */}}
 {{- define "lore.reservedEnvVars" -}}
 LISTEN_ADDR METRICS_ADDR LOG_LEVEL POD_NAME LORE_CONFIG TEMPORAL_ADDRESS TEMPORAL_NAMESPACE TEMPORAL_TASK_QUEUE TEMPORAL_BUILD_ID TEMPORAL_TLS_DISABLED TEMPORAL_TLS_CERT_PATH TEMPORAL_TLS_KEY_PATH TEMPORAL_TLS_CA_PATH TEMPORAL_TLS_SERVER_NAME TEMPORAL_OIDC_TOKEN_URL TEMPORAL_OIDC_CLIENT_ID TEMPORAL_OIDC_CLIENT_SECRET_PATH TEMPORAL_OIDC_SCOPES TEMPORAL_OIDC_AUDIENCE WORKER_ACTIVITY_CONCURRENCY
+{{- if .Values.tracing.endpoint }} OTEL_EXPORTER_OTLP_ENDPOINT OTEL_TRACES_SAMPLER OTEL_TRACES_SAMPLER_ARG{{ end }}
+{{- end }}
+
+{{/*
+The OTEL_* environment of the three roles and the UI, from tracing.*. It
+is empty while tracing.endpoint is, so the chart renders as it did
+before tracing existed, and those names are only reserved once it is
+set.
+*/}}
+{{- define "lore.tracingEnv" -}}
+{{- with .Values.tracing }}
+{{- if .endpoint }}
+- name: OTEL_EXPORTER_OTLP_ENDPOINT
+  value: {{ .endpoint | quote }}
+- name: OTEL_TRACES_SAMPLER
+  value: {{ .sampler | default "parentbased_always_on" | quote }}
+{{- with .samplerArg }}
+- name: OTEL_TRACES_SAMPLER_ARG
+  value: {{ . | quote }}
+{{- end }}
+{{- end }}
+{{- end }}
 {{- end }}
 
 {{/*
@@ -216,6 +251,12 @@ The secret volumes of a role: (list <root> <role>). Each volume holds
 the one key the role reads, so a role's pod cannot read another's
 secret.
 */}}
+{{/*
+Where the api role's projected ServiceAccount token for OpenBao is
+mounted: the default jwt_file of lore.hcl's kubernetes block.
+*/}}
+{{- define "lore.openbaoJWTDir" -}}/var/run/secrets/openbao/serviceaccount{{- end }}
+
 {{- define "lore.role.secretVolumes" -}}
 {{- $ := index . 0 -}}
 {{- $role := index . 1 -}}
@@ -261,6 +302,16 @@ secret.
       - key: {{ $t.transit.tokenSecret.key }}
         path: token
 {{- end }}
+{{- if $t.transit.kubernetes.enabled }}
+- name: openbao-serviceaccount
+  projected:
+    defaultMode: 0440
+    sources:
+      - serviceAccountToken:
+          audience: {{ $t.transit.kubernetes.audience }}
+          expirationSeconds: {{ int $t.transit.kubernetes.expirationSeconds }}
+          path: token
+{{- end }}
 {{- if $t.transit.caSecret.name }}
 - name: openbao-ca
   secret:
@@ -269,6 +320,17 @@ secret.
     items:
       - key: {{ $t.transit.caSecret.key }}
         path: ca.crt
+{{- end }}
+{{- end }}
+{{- with include "lore.role.searchKey" $role }}
+{{- if include "lore.search.enabled" $ }}
+- name: search-key
+  secret:
+    secretName: {{ $.Values.search.existingSecret }}
+    defaultMode: 0440
+    items:
+      - key: {{ include "lore.search.key" (list $ .) }}
+        path: {{ . }}-key
 {{- end }}
 {{- end }}
 {{- if ne $role "migrate" }}
@@ -332,11 +394,21 @@ The mounts for lore.role.secretVolumes: (list <root> <role>).
   mountPath: {{ $dir }}/openbao
   readOnly: true
 {{- end }}
+{{- if $t.transit.kubernetes.enabled }}
+- name: openbao-serviceaccount
+  mountPath: {{ include "lore.openbaoJWTDir" $ }}
+  readOnly: true
+{{- end }}
 {{- if $t.transit.caSecret.name }}
 - name: openbao-ca
   mountPath: {{ $dir }}/openbao-ca
   readOnly: true
 {{- end }}
+{{- end }}
+{{- if and (include "lore.role.searchKey" $role) (include "lore.search.enabled" $) }}
+- name: search-key
+  mountPath: {{ $dir }}/search
+  readOnly: true
 {{- end }}
 {{- if ne $role "migrate" }}
 {{- if $.Values.temporal.tls.existingSecret }}
@@ -491,9 +563,29 @@ pod stuck in ContainerCreating, and a missing App is a crash loop.
 {{- if not $t.transit.key -}}
 {{- fail "lore.tokens.transit.key is required: the transit key that seals tokens" -}}
 {{- end -}}
-{{- if not (or $t.transit.tokenSecret.name $t.transit.tokenFile) -}}
-{{- fail "lore.tokens.transit needs tokenSecret.name or tokenFile: where the api role reads its OpenBao token" -}}
+{{- $k := $t.transit.kubernetes -}}
+{{- if and $k.enabled (or $t.transit.tokenSecret.name $t.transit.tokenFile) -}}
+{{- fail "lore.tokens.transit.kubernetes.enabled and a token (tokenSecret.name or tokenFile) are both set: the api role logs in, or reads a token, not both" -}}
 {{- end -}}
+{{- if and $k.enabled (not $k.role) -}}
+{{- fail "lore.tokens.transit.kubernetes.role is required: the OpenBao role the api role logs in as" -}}
+{{- end -}}
+{{- if not (or $k.enabled $t.transit.tokenSecret.name $t.transit.tokenFile) -}}
+{{- fail "lore.tokens.transit needs kubernetes.enabled, tokenSecret.name or tokenFile: how the api role gets its OpenBao token" -}}
+{{- end -}}
+{{- end -}}
+{{- $s := .Values.search -}}
+{{- if not (has $s.mode (list "disabled" "bundled" "external")) -}}
+{{- fail (printf "search.mode is %q: it is disabled, bundled or external" $s.mode) -}}
+{{- end -}}
+{{- if and (include "lore.search.enabled" .) (not $s.existingSecret) -}}
+{{- fail "search.existingSecret is required unless search.mode is disabled: the Secret with the Meilisearch keys" -}}
+{{- end -}}
+{{- if and (eq $s.mode "external") (not $s.url) -}}
+{{- fail "search.url is required with search.mode external: Meilisearch's base URL" -}}
+{{- end -}}
+{{- if and (eq $s.mode "bundled") (not (regexMatch "^v?[0-9]+\\.[0-9]+" $s.bundled.image.tag)) -}}
+{{- fail (printf "search.bundled.image.tag is %q: the volume is named after its minor version, so it starts with one (v1.60.1)" $s.bundled.image.tag) -}}
 {{- end -}}
 {{- range $role := list "ingest" "ui" -}}
 {{- $r := index $.Values $role -}}
@@ -523,4 +615,59 @@ routed from outside. internal/ingest serves it.
 */}}
 {{- define "lore.ingest.path" -}}
 /webhooks/github
+{{- end }}
+
+{{/*
+Search (Meilisearch). The bundled one is named like a role, component
+meilisearch.
+*/}}
+{{- define "lore.search.enabled" -}}
+{{- if ne .Values.search.mode "disabled" }}true{{ end -}}
+{{- end }}
+
+{{- define "lore.search.bundled" -}}
+{{- if eq .Values.search.mode "bundled" }}true{{ end -}}
+{{- end }}
+
+{{- define "lore.search.fullname" -}}
+{{- include "lore.role.fullname" (list . "meilisearch") -}}
+{{- end }}
+
+{{/*
+Meilisearch's URL: the bundled Service, or search.url.
+*/}}
+{{- define "lore.search.url" -}}
+{{- if include "lore.search.bundled" . -}}
+{{- printf "http://%s:7700" (include "lore.search.fullname" .) -}}
+{{- else -}}
+{{- .Values.search.url | trimSuffix "/" -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+The Secret key a role's search key is read from: (list <root> <search|index>).
+Bundled, both default to the master key (IMPL-0002 question 9).
+*/}}
+{{- define "lore.search.key" -}}
+{{- $ := index . 0 -}}
+{{- $which := index . 1 -}}
+{{- $k := $.Values.search.keys -}}
+{{- get $k $which | default (ternary $k.master (printf "%s-key" $which) (eq $.Values.search.mode "bundled")) -}}
+{{- end }}
+
+{{/*
+The bundled index's volume claim, named after Meilisearch's minor
+version: a new minor starts on an empty volume and lore rebuilds the
+index, so there is no upgrade step to fail (IMPL-0002 question 8).
+*/}}
+{{- define "lore.search.claim" -}}
+{{- $minor := regexFind "^v?[0-9]+\\.[0-9]+" .Values.search.bundled.image.tag | trimPrefix "v" | replace "." "-" -}}
+{{- printf "%s-v%s" (include "lore.search.fullname" .) $minor -}}
+{{- end }}
+
+{{/*
+Which search key a role reads: index for the worker, search for api.
+*/}}
+{{- define "lore.role.searchKey" -}}
+{{- get (dict "api" "search" "worker" "index") . -}}
 {{- end }}

@@ -22,6 +22,7 @@ const (
 	KindRepoPurged           Kind = "repo.purged"
 	KindThreadSynced         Kind = "thread.synced"
 	KindThreadHinted         Kind = "thread.hinted"
+	KindThreadRemoved        Kind = "thread.removed"
 	KindEntryUpserted        Kind = "entry.upserted"
 	KindEntryDeleted         Kind = "entry.deleted"
 	KindLabelUpserted        Kind = "label.upserted"
@@ -206,19 +207,28 @@ type Activity struct {
 // Thread is a pull request's own fields, the ones every observation of
 // it carries.
 type Thread struct {
-	RepoID  int64  `json:"repo_id"`
-	Number  int    `json:"number"`
-	NodeID  string `json:"node_id,omitempty"`
-	Title   string `json:"title"`
-	Body    string `json:"body"`
-	State   string `json:"state"`
-	Author  *User  `json:"author,omitempty"`
-	Locked  bool   `json:"locked,omitempty"`
-	Draft   bool   `json:"draft"`
-	BaseRef string `json:"base_ref"`
-	BaseSHA string `json:"base_sha"`
-	HeadRef string `json:"head_ref"`
-	HeadSHA string `json:"head_sha"`
+	RepoID int64 `json:"repo_id"`
+	Number int   `json:"number"`
+	// ThreadKind is a pull request or an issue. Empty is a pull request:
+	// every event recorded before issues were has none, and a pull
+	// request's payload stays as it was.
+	ThreadKind ThreadKind `json:"kind,omitempty"`
+
+	NodeID string `json:"node_id,omitempty"`
+	Title  string `json:"title"`
+	Body   string `json:"body"`
+	State  string `json:"state"`
+	// StateReason is why an issue is in its state, lowercased from
+	// GitHub (completed, not_planned, duplicate, reopened). A pull
+	// request has none.
+	StateReason string `json:"state_reason,omitempty"`
+	Author      *User  `json:"author,omitempty"`
+	Locked      bool   `json:"locked,omitempty"`
+	Draft       bool   `json:"draft"`
+	BaseRef     string `json:"base_ref"`
+	BaseSHA     string `json:"base_sha"`
+	HeadRef     string `json:"head_ref"`
+	HeadSHA     string `json:"head_sha"`
 
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
@@ -230,7 +240,28 @@ type Thread struct {
 	HeadChangedAt *time.Time `json:"head_changed_at,omitempty"`
 }
 
-// ThreadSynced records a pull request as a sync read it: complete. Every
+// ThreadKind is what a thread is. A repository numbers its pull requests
+// and issues in one sequence, so a number is one or the other.
+type ThreadKind string
+
+// The kinds of thread.
+const (
+	ThreadPull  ThreadKind = "pull"
+	ThreadIssue ThreadKind = "issue"
+)
+
+// Of returns the thread's kind, a pull request when none is recorded.
+func (t *Thread) Of() ThreadKind {
+	if t.ThreadKind == "" {
+		return ThreadPull
+	}
+	return t.ThreadKind
+}
+
+// IsIssue reports whether the thread is an issue.
+func (t *Thread) IsIssue() bool { return t.Of() == ThreadIssue }
+
+// ThreadSynced records a pull request or an issue as a sync read it: complete. Every
 // field replaces what is stored, and an empty value means empty, not
 // unknown.
 //
@@ -366,6 +397,24 @@ func (*EntryUpserted) Kind() Kind { return KindEntryUpserted }
 func (m *EntryUpserted) thread() (int64, int) { return m.Entry.RepoID, m.Entry.Number }
 func (m *EntryUpserted) subject() string      { return entrySubject(m.Entry.Kind, m.Entry.ID) }
 
+// ThreadRemoved records a thread that left its repository: an issue
+// deleted, or transferred to another repository. The thread, everything
+// written on it and its timeline leave the store. A repository does not
+// reuse a number, so a removal is final: a tombstone keeps a late hint
+// or sync from bringing the thread back.
+type ThreadRemoved struct {
+	RepoID int64 `json:"repo_id"`
+	Number int   `json:"number"`
+	// Reason is why: "deleted" or "transferred".
+	Reason string `json:"reason"`
+}
+
+// Kind implements Mutation.
+func (*ThreadRemoved) Kind() Kind { return KindThreadRemoved }
+
+func (m *ThreadRemoved) thread() (int64, int) { return m.RepoID, m.Number }
+func (*ThreadRemoved) subject() string        { return "" }
+
 // EntryDeleted records that an entry was deleted on GitHub. The row is
 // emptied and kept as a tombstone, so a late EntryUpserted cannot bring
 // the entry back.
@@ -491,6 +540,7 @@ var mutations = map[Kind]func() Mutation{
 	KindRepoPurged:           func() Mutation { return new(RepoPurged) },
 	KindThreadSynced:         func() Mutation { return new(ThreadSynced) },
 	KindThreadHinted:         func() Mutation { return new(ThreadHinted) },
+	KindThreadRemoved:        func() Mutation { return new(ThreadRemoved) },
 	KindEntryUpserted:        func() Mutation { return new(EntryUpserted) },
 	KindEntryDeleted:         func() Mutation { return new(EntryDeleted) },
 	KindLabelUpserted:        func() Mutation { return new(LabelUpserted) },

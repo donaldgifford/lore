@@ -11,6 +11,10 @@
 // the receivers need: every item is a nudge that names something to go
 // and read, never the content itself.
 //
+// Index rows (with a search block) are the exception: they are not handed
+// on one by one. While any wait, the Dispatcher starts the one
+// IndexBatch, which claims them itself.
+//
 // The api role uses a Starter too, for one thing: Starter.Acted, after
 // a person's review or comment reached GitHub. It cannot write the log
 // (ADR-0005), so it hints the thread, and the worker reads it without

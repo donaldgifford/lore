@@ -3,6 +3,8 @@ package workflows
 import (
 	"context"
 	"errors"
+	"fmt"
+	"reflect"
 	"testing"
 	"time"
 
@@ -24,8 +26,8 @@ func syncEnv(t *testing.T) *testsuite.TestWorkflowEnvironment {
 
 var threadInput = SyncThreadInput{InstallationID: 7, RepoID: 1, Number: 2, Debounce: 5 * time.Second}
 
-func hintAfter(env *testsuite.TestWorkflowEnvironment, d time.Duration, h Hint) {
-	env.RegisterDelayedCallback(func() { env.SignalWorkflow(HintSignal, &h) }, d)
+func hintAfter(env *testsuite.TestWorkflowEnvironment, d time.Duration, h *Hint) {
+	env.RegisterDelayedCallback(func() { env.SignalWorkflow(HintSignal, h) }, d)
 }
 
 // TestSyncThreadCollapsesABurst: hints that arrive within the debounce
@@ -39,9 +41,12 @@ func TestSyncThreadCollapsesABurst(t *testing.T) {
 			return &SyncThreadResult{Outcome: "applied"}, nil
 		})
 
-	hintAfter(env, 0, Hint{Class: ClassRepair, Deep: true, At: t0.Add(time.Second)})
+	hintAfter(env, 0, &Hint{Class: ClassRepair, Deep: true, At: t0.Add(time.Second)})
 	for i := 1; i <= 4; i++ {
-		hintAfter(env, time.Duration(i)*time.Second, Hint{Class: ClassLive, At: t0.Add(time.Duration(i) * time.Minute)})
+		hintAfter(env, time.Duration(i)*time.Second, &Hint{
+			Class: ClassLive, At: t0.Add(time.Duration(i) * time.Minute),
+			DeliveryID: fmt.Sprintf("d%d", i), Deliveries: 1,
+		})
 	}
 	env.ExecuteWorkflow(SyncThreadName, &threadInput)
 
@@ -51,8 +56,11 @@ func TestSyncThreadCollapsesABurst(t *testing.T) {
 	if len(reqs) != 1 {
 		t.Fatalf("SyncThreadOnce ran %d times for five hints, want 1", len(reqs))
 	}
-	want := SyncThreadRequest{InstallationID: 7, RepoID: 1, Number: 2, Class: ClassLive, Deep: true, HintedAt: t0.Add(time.Second)}
-	if reqs[0] != want {
+	want := SyncThreadRequest{
+		InstallationID: 7, RepoID: 1, Number: 2, Class: ClassLive, Deep: true, HintedAt: t0.Add(time.Second),
+		DeliveryID: "d1", Deliveries: 4,
+	}
+	if !reflect.DeepEqual(reqs[0], want) {
 		t.Errorf("SyncThreadOnce request = %+v, want %+v", reqs[0], want)
 	}
 }
@@ -68,9 +76,9 @@ func TestSyncThreadReadsAgainAfterALateHint(t *testing.T) {
 			return &SyncThreadResult{Outcome: "applied"}, nil
 		}).After(2 * time.Second)
 
-	hintAfter(env, 0, Hint{Class: ClassLive})
+	hintAfter(env, 0, &Hint{Class: ClassLive})
 	// The debounce ends at 5s and the read takes until 7s.
-	hintAfter(env, 6*time.Second, Hint{Class: ClassLive})
+	hintAfter(env, 6*time.Second, &Hint{Class: ClassLive})
 	env.ExecuteWorkflow(SyncThreadName, &threadInput)
 
 	if err := env.GetWorkflowError(); err != nil {

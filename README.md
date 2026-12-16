@@ -7,7 +7,13 @@ integration, and an MCP endpoint for agents.
 
 The proposal and designs live in [`docs/`](docs/): start with
 [RFC-0001](docs/rfc/0001-lore-one-review-and-history-surface-across-github-orgs.md).
-Nothing in them is implemented yet — `cmd/lore` is still the scaffold stub.
+What runs today ([IMPL-0001](docs/impl/0001-lore-core-mvp-ingest-sign-in-inbox-and-review.md)
+and [IMPL-0002](docs/impl/0002-search-with-meilisearch-and-operability.md)):
+GitHub App ingest of pull requests and issues, sign-in with GitHub, the
+inbox, the review screen with reviews and comments sent as the person,
+the thread page, search across issues, pull requests and comments
+(Meilisearch, optional), tracing, and a public status page at `/status`.
+[RUNBOOK-0001](docs/runbook/0001-operate-lore.md) is how to run it.
 
 A Go service deployed to Kubernetes via a first-party Helm chart. The
 container image and the chart are published together as OCI artifacts on

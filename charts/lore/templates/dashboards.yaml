@@ -1,3 +1,10 @@
+{{- $op := .Values.dashboards.grafanaOperator | default dict -}}
+{{- if and $op.enabled (not .Values.dashboards.enabled) -}}
+{{- fail "dashboards.grafanaOperator.enabled needs dashboards.enabled: the GrafanaDashboard points at the dashboards ConfigMap" -}}
+{{- end -}}
+{{- if and $op.enabled (not $op.instanceSelector) -}}
+{{- fail "dashboards.grafanaOperator.enabled needs dashboards.grafanaOperator.instanceSelector: without one no Grafana takes the dashboard" -}}
+{{- end -}}
 {{- if .Values.dashboards.enabled -}}
 # lore's Grafana dashboard (dashboards/lore.json), for a Grafana whose
 # sidecar loads ConfigMaps carrying dashboards.labels.
@@ -18,4 +25,27 @@ metadata:
 data:
   lore.json: |-
     {{- .Files.Get "dashboards/lore.json" | nindent 4 }}
+{{- end }}
+
+{{- if $op.enabled }}
+---
+# The same dashboard for grafana-operator: a GrafanaDashboard that reads
+# the ConfigMap above, so there is one copy of the JSON.
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: {{ include "lore.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "lore.labels" . | nindent 4 }}
+spec:
+  instanceSelector:
+    {{- toYaml $op.instanceSelector | nindent 4 }}
+  {{- with $op.folder }}
+  folder: {{ . | quote }}
+  {{- end }}
+  allowCrossNamespaceImport: {{ $op.allowCrossNamespaceImport | default false }}
+  configMapRef:
+    name: {{ include "lore.fullname" . }}-dashboards
+    key: lore.json
 {{- end }}

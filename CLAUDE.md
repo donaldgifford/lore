@@ -18,7 +18,7 @@ together as OCI artifacts on every release.
 ## Layout
 
 ```text
-cmd/lore/      # main package — subcommands api, ingest, worker, migrate, config validate, admin (rebuild, resync, revoke)
+cmd/lore/      # main package — subcommands api, ingest, worker, migrate, config validate, admin (rebuild, reindex, verify-index, resync, revoke)
 internal/                 # library code; not importable outside this module
   activities/             # Temporal activities: everything the worker does to GitHub and the store
   api/                    # HTTP handlers over api/openapi.yaml; gen/ is generated
@@ -30,6 +30,7 @@ internal/                 # library code; not importable outside this module
   observability/          # slog JSON, OTel metrics to Prometheus, health
   platform/github/        # App and token clients, rate limits, error classes
   service/                # what lore does for a principal, apart from HTTP: the inbox, the review screen, review actions
+  search/                 # Meilisearch (ADR-0009): the client, the threads and entries documents, the index settings
   seal/                   # Sealer: OpenBao transit, or a key file for local development
   store/                  # Postgres: event log, projections, migrations; db/ is sqlc-generated
   temporal/               # Temporal config, dial, worker options
@@ -92,6 +93,11 @@ The chart manages the container environment — the service must honor:
   `/etc/lore/secrets` into the roles that read it and no other.
 - `LISTEN_ADDR` / `METRICS_ADDR` / `LOG_LEVEL` (from `config.*` values)
   and `POD_NAME` (injected from the pod spec).
+- `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_TRACES_SAMPLER` and
+  `OTEL_TRACES_SAMPLER_ARG` (from `tracing.*`, on the three roles and the
+  UI) turn on OTLP/HTTP traces; with no endpoint nothing is exported and
+  none of them is set. Log and span field names are in
+  `internal/observability/doc.go`.
 - `LORE_CONFIG` names the config file, `lore.hcl` (default
   `/etc/lore/lore.hcl`). Secrets are files the config names, never
   environment variables. `TEMPORAL_*` variables configure the Temporal
@@ -102,12 +108,25 @@ The chart manages the container environment — the service must honor:
 - Probes hit `/healthz` and `/readyz` on the listen port.
 - The `api` role needs a `tokens` block (OpenBao transit; `key_file` is
   for local development only) and the App's client secret: it will not
-  start without them.
+  start without them. Transit gets its token from `token_file`, or by
+  logging in as the `api` role's own ServiceAccount (a `kubernetes`
+  block; the chart projects the token into the `api` pods only).
+- A `search` block in `lore.hcl` names Meilisearch: the `api` role reads
+  `search_key_file` and the `worker` `index_key_file`; with it, the
+  outbox gains `index` rows that only the worker's `IndexBatch` writes,
+  and the worker rebuilds the index by itself when it needs to. The chart's
+  `search.mode` is `disabled` (the default: no block, no Meilisearch),
+  `bundled` (one Meilisearch of the chart's, its volume named after its
+  minor version) or `external`. No role's readiness depends on it.
 - `actions { enabled = false }` in `lore.hcl` makes the service read
   only: nothing is written to GitHub from any path. `review_footer` is
   the last line of a review sent through lore. The `api` role reads the
   `TEMPORAL_*` variables too, to tell the worker when someone has acted;
   it starts without Temporal.
+- `getStatus` (`/status`, in the UI outside the sign-in gate) needs no
+  session: the api role computes it every 30 seconds into memory, so it
+  answers while Postgres or OpenBao is down, and it names and counts no
+  repository. `getSyncStatus` is the admin's detail.
 - The UI's BFF reads `API_UPSTREAM`, `PUBLIC_URL`, `GITHUB_CLIENT_ID` and
   `UI_SESSION_KEYS` (comma-separated, newest first, 32 bytes or more
   each). It holds no GitHub secret: the session id in its sealed cookie

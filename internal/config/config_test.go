@@ -96,6 +96,66 @@ actions {
 	}
 }
 
+func TestParseSearch(t *testing.T) {
+	cfg, diags := config.Parse("lore.hcl", []byte(minimal))
+	if diags.HasErrors() || cfg.Search.Enabled() {
+		t.Fatalf("Parse(no search block) = %+v, %v; want search off", cfg.Search, diags.Diagnostics)
+	}
+	cfg, diags = config.Parse("lore.hcl", []byte(minimal+`
+search {
+  url             = "http://meilisearch:7700/"
+  search_key_file = "/etc/lore/secrets/search-key"
+  index_key_file  = "/etc/lore/secrets/index-key"
+}`))
+	if diags.HasErrors() {
+		t.Fatalf("Parse() has errors: %v", diags.Diagnostics)
+	}
+	want := config.Search{URL: "http://meilisearch:7700", SearchKeyFile: "/etc/lore/secrets/search-key", IndexKeyFile: "/etc/lore/secrets/index-key"}
+	if cfg.Search != want || !cfg.Search.Enabled() {
+		t.Errorf("Search = %+v, want %+v", cfg.Search, want)
+	}
+}
+
+func TestParseKubernetesAuth(t *testing.T) {
+	tests := []struct {
+		name  string
+		block string
+		want  config.KubernetesAuth
+	}{
+		{
+			name: "defaults", block: `kubernetes { role = "lore-api" }`,
+			want: config.KubernetesAuth{Mount: config.DefaultKubernetesMount, Role: "lore-api", JWTFile: config.DefaultJWTFile},
+		},
+		{
+			name: "everything named", block: `kubernetes {
+      mount    = "/k8s/homelab/"
+      role     = "lore-api"
+      jwt_file = "/var/run/token"
+    }`,
+			want: config.KubernetesAuth{Mount: "k8s/homelab", Role: "lore-api", JWTFile: "/var/run/token"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, diags := config.Parse("lore.hcl", []byte(minimal+`
+tokens {
+  transit {
+    address = "https://bao.example"
+    key     = "lore-tokens"
+    `+tt.block+`
+  }
+}`))
+			if diags.HasErrors() {
+				t.Fatalf("Parse() has errors: %v", diags.Diagnostics)
+			}
+			tr := cfg.Tokens.Transit
+			if tr.TokenFile != "" || tr.Kubernetes == nil || *tr.Kubernetes != tt.want {
+				t.Errorf("Transit = %+v, kubernetes %+v, want no token file and %+v", tr, tr.Kubernetes, tt.want)
+			}
+		})
+	}
+}
+
 func TestParseRejects(t *testing.T) {
 	tests := []struct {
 		name string
@@ -107,6 +167,12 @@ func TestParseRejects(t *testing.T) {
 		{name: "unknown attribute", src: minimal + `colour = "red"`, want: "colour"},
 		{name: "unknown block", src: minimal + `sweep {}`, want: "sweep"},
 		{name: "footer of two lines", src: minimal + "actions {\n  review_footer = \"a\\nb\"\n}", want: "Invalid review_footer"},
+		{name: "search without a url", src: minimal + `search { search_key_file = "/k" }`, want: "url"},
+		{name: "search at a bad url", src: minimal + `search { url = "meilisearch:7700" }`, want: "Invalid url"},
+		{name: "search with an empty key file", src: minimal + `search {
+  url            = "http://m:7700"
+  index_key_file = ""
+}`, want: "Empty file path"},
 		{name: "missing private key", src: `app "home" { app_id = 1 }`, want: "private_key_file"},
 		{name: "empty private key", src: `app "home" {
   app_id = 1
@@ -181,6 +247,27 @@ signin {}`, want: "Ambiguous sign-in app"},
     token_file = "/t"
   }
 }`, want: "Invalid transit key"},
+		{name: "transit with token_file and kubernetes", src: minimal + `tokens {
+  transit {
+    address = "https://bao.example"
+    key = "lore"
+    token_file = "/t"
+    kubernetes { role = "lore-api" }
+  }
+}`, want: "Invalid transit block"},
+		{name: "transit with no way to a token", src: minimal + `tokens {
+  transit {
+    address = "https://bao.example"
+    key = "lore"
+  }
+}`, want: "Invalid transit block"},
+		{name: "bad kubernetes role", src: minimal + `tokens {
+  transit {
+    address = "https://bao.example"
+    key = "lore"
+    kubernetes { role = "lore/../api" }
+  }
+}`, want: "Invalid kubernetes role"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -214,13 +301,17 @@ sync {
   debounce       = "1h"
 }
 admins { logins = ["not ok"] }
+search {
+  url             = "ftp://m"
+  search_key_file = ""
+}
 `
 	_, diags := config.Parse("lore.hcl", []byte(src))
 	var buf bytes.Buffer
 	if _, err := diags.WriteTo(&buf); err != nil {
 		t.Fatalf("write diagnostics: %v", err)
 	}
-	for _, want := range []string{"Invalid app_id", "Unknown app", "Invalid backfill_since", "Duration too long", "Invalid login"} {
+	for _, want := range []string{"Invalid app_id", "Unknown app", "Invalid backfill_since", "Duration too long", "Invalid login", "Invalid url", "Empty file path"} {
 		if !strings.Contains(buf.String(), want) {
 			t.Errorf("diagnostics lack %q:\n%s", want, buf.String())
 		}

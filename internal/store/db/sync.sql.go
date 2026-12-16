@@ -76,7 +76,7 @@ func (q *Queries) GetRepo(ctx context.Context, id int64) (Repo, error) {
 }
 
 const getRepoSync = `-- name: GetRepoSync :one
-SELECT repo_id, backfill_state, backfill_cursor, backfill_started_at, backfill_done_at, updated_at FROM repo_sync WHERE repo_id = $1
+SELECT repo_id, backfill_state, backfill_cursor, backfill_started_at, backfill_done_at, updated_at, issues_state, issues_cursor, issues_started_at, issues_done_at FROM repo_sync WHERE repo_id = $1
 `
 
 func (q *Queries) GetRepoSync(ctx context.Context, repoID int64) (RepoSync, error) {
@@ -89,8 +89,28 @@ func (q *Queries) GetRepoSync(ctx context.Context, repoID int64) (RepoSync, erro
 		&i.BackfillStartedAt,
 		&i.BackfillDoneAt,
 		&i.UpdatedAt,
+		&i.IssuesState,
+		&i.IssuesCursor,
+		&i.IssuesStartedAt,
+		&i.IssuesDoneAt,
 	)
 	return i, err
+}
+
+const getThreadKind = `-- name: GetThreadKind :one
+SELECT kind FROM threads WHERE repo_id = $1 AND number = $2
+`
+
+type GetThreadKindParams struct {
+	RepoID int64
+	Number int32
+}
+
+func (q *Queries) GetThreadKind(ctx context.Context, arg GetThreadKindParams) (string, error) {
+	row := q.db.QueryRow(ctx, getThreadKind, arg.RepoID, arg.Number)
+	var kind string
+	err := row.Scan(&kind)
+	return kind, err
 }
 
 const listDeliveryGUIDs = `-- name: ListDeliveryGUIDs :many
@@ -403,7 +423,7 @@ LEFT JOIN repo_sync s ON s.repo_id = r.id
 WHERE r.installation_id = $1
   AND r.in_scope
   AND r.removed_at IS NULL
-  AND COALESCE(s.backfill_state, 'pending') <> 'done'
+  AND (COALESCE(s.backfill_state, 'pending') <> 'done' OR COALESCE(s.issues_state, 'pending') <> 'done')
 ORDER BY r.id
 `
 
@@ -473,6 +493,31 @@ func (q *Queries) UpsertInstallationSync(ctx context.Context, arg UpsertInstalla
 		arg.LastDeliveryID,
 		arg.LastRepairError,
 	)
+	return err
+}
+
+const upsertIssueSync = `-- name: UpsertIssueSync :exec
+INSERT INTO repo_sync (repo_id, issues_state, issues_cursor, issues_started_at, issues_done_at, updated_at)
+VALUES (
+    $1, $2, $3, now(),
+    CASE WHEN $2::text = 'done' THEN now() END, now()
+)
+ON CONFLICT (repo_id) DO UPDATE SET
+    issues_state      = excluded.issues_state,
+    issues_cursor     = excluded.issues_cursor,
+    issues_started_at = COALESCE(repo_sync.issues_started_at, excluded.issues_started_at),
+    issues_done_at    = excluded.issues_done_at,
+    updated_at        = now()
+`
+
+type UpsertIssueSyncParams struct {
+	RepoID       int64
+	IssuesState  string
+	IssuesCursor string
+}
+
+func (q *Queries) UpsertIssueSync(ctx context.Context, arg UpsertIssueSyncParams) error {
+	_, err := q.db.Exec(ctx, upsertIssueSync, arg.RepoID, arg.IssuesState, arg.IssuesCursor)
 	return err
 }
 

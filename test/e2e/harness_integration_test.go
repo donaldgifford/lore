@@ -23,6 +23,9 @@ import (
 	"github.com/donaldgifford/lore/internal/config"
 	"github.com/donaldgifford/lore/internal/dispatch"
 	"github.com/donaldgifford/lore/internal/ingest"
+	"github.com/donaldgifford/lore/internal/observability"
+	"github.com/donaldgifford/lore/internal/search"
+	"github.com/donaldgifford/lore/internal/search/searchtest"
 	"github.com/donaldgifford/lore/internal/store"
 	"github.com/donaldgifford/lore/internal/store/storetest"
 	"github.com/donaldgifford/lore/internal/temporal"
@@ -33,6 +36,25 @@ import (
 )
 
 var postgres *storetest.Server
+
+// meili is the Meilisearch a stack with search shares, started by the
+// first such stack. The stacks name their pairs by the second they
+// begin, so only one test runs with search.
+var (
+	meili     *searchtest.Server
+	meiliOnce sync.Once
+	meiliErr  error
+)
+
+// startMeili starts the shared Meilisearch on first use.
+func startMeili(t *testing.T) *searchtest.Server {
+	t.Helper()
+	meiliOnce.Do(func() { meili, meiliErr = searchtest.Start(context.Background()) })
+	if meiliErr != nil {
+		t.Fatalf("start Meilisearch: %v", meiliErr)
+	}
+	return meili
+}
 
 func TestMain(m *testing.M) {
 	os.Exit(run(m))
@@ -51,6 +73,13 @@ func run(m *testing.M) int {
 		}
 	}()
 	postgres = srv
+	defer func() {
+		if meili != nil {
+			if err := meili.Stop(ctx); err != nil {
+				fmt.Fprintln(os.Stderr, err)
+			}
+		}
+	}()
 	return m.Run()
 }
 
@@ -100,6 +129,14 @@ sync {
 }
 `
 
+const searchHCL = `
+search {
+  url             = %q
+  search_key_file = %q
+  index_key_file  = %q
+}
+`
+
 // stack is lore running against the fakes.
 type stack struct {
 	t      *testing.T
@@ -110,10 +147,25 @@ type stack struct {
 	queue  string
 	hook   string
 	writer *store.Writer
+	// search is the index's client, in a stack with search.
+	search *search.Client
 }
 
 // start runs ingest, the dispatcher and the worker until the test ends.
 func start(t *testing.T) *stack {
+	t.Helper()
+	return launch(t, false)
+}
+
+// startSearch is start with a search block: the writer queues index
+// rows, the worker writes them to Meilisearch, and the index watch makes
+// the first pair.
+func startSearch(t *testing.T) *stack {
+	t.Helper()
+	return launch(t, true)
+}
+
+func launch(t *testing.T, withSearch bool) *stack {
 	t.Helper()
 	ctx := t.Context()
 	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -142,12 +194,24 @@ func start(t *testing.T) *stack {
 	key, secret := filepath.Join(dir, "app.pem"), filepath.Join(dir, "webhook-secret")
 	writeFile(t, key, gh.PEM)
 	writeFile(t, secret, []byte(webhookSecret))
-	cfg, diags := config.Parse("lore.hcl", fmt.Appendf(nil, loreHCL, gh.BaseURL(), key, secret))
+	hcl := fmt.Appendf(nil, loreHCL, gh.BaseURL(), key, secret)
+	if withSearch {
+		meiliKey := filepath.Join(dir, "meili-key")
+		writeFile(t, meiliKey, []byte(searchtest.MasterKey))
+		hcl = fmt.Appendf(hcl, searchHCL, startMeili(t).URL, meiliKey, meiliKey)
+	}
+	cfg, diags := config.Parse("lore.hcl", hcl)
 	if diags.HasErrors() {
 		t.Fatalf("config: %v", diags.Diagnostics)
 	}
 
-	writer := store.NewWriter(pool)
+	var writerOpts []store.WriterOption
+	var sc *search.Client
+	if withSearch {
+		writerOpts = append(writerOpts, store.WithIndex())
+		sc = search.New(cfg.Search.URL, searchtest.MasterKey, nil)
+	}
+	writer := store.NewWriter(pool, writerOpts...)
 	starter := &dispatch.Starter{Client: srv.Client, TaskQueue: srv.Config.TaskQueue, Debounce: cfg.Sync.Debounce}
 	dispatcher := dispatch.NewDispatcher(writer, starter, quiet, 100*time.Millisecond)
 	secrets, err := ingest.ReadSecrets(cfg)
@@ -155,25 +219,32 @@ func start(t *testing.T) *stack {
 		t.Fatalf("read webhook secrets: %v", err)
 	}
 	mux := http.NewServeMux()
-	mux.Handle(ingest.Path, ingest.NewHandler(&ingest.Options{
+	mux.Handle(ingest.Path, observability.ServerSpans(ingest.Path, ingest.NewHandler(&ingest.Options{
 		Config: cfg, Secrets: secrets, Store: writer, Logger: quiet, Wake: dispatcher.Wake,
-	}))
+	})))
 	hook := httptest.NewServer(mux)
 	t.Cleanup(hook.Close)
 	gh.SetWebhookURL(hook.URL + ingest.Path)
 
-	w := worker.New(&worker.Options{
+	wopts := &worker.Options{
 		Config:   cfg,
 		Temporal: srv.Client,
 		Worker:   temporal.WorkerConfig{TaskQueue: srv.Config.TaskQueue, ActivityConcurrency: 16, BuildID: "e2e"},
 		Store:    writer,
 		Logger:   quiet,
-	})
+	}
+	if sc != nil {
+		wopts.Search = sc
+	}
+	w := worker.New(wopts)
 	runCtx, stop := context.WithCancel(context.WithoutCancel(ctx))
 	var wg sync.WaitGroup
 	failed := make(chan error, 2)
 	wg.Go(func() { failed <- dispatcher.Run(runCtx) })
 	wg.Go(func() { failed <- w.Run(runCtx) })
+	if sc != nil {
+		wg.Go(func() { _ = worker.WatchIndex(runCtx, writer, sc, starter, quiet) })
+	}
 	t.Cleanup(func() {
 		stop()
 		wg.Wait()
@@ -181,7 +252,7 @@ func start(t *testing.T) *stack {
 
 	s := &stack{
 		t: t, gh: gh, cfg: cfg, db: owner, tc: srv.Client, queue: srv.Config.TaskQueue,
-		hook: hook.URL + ingest.Path, writer: writer,
+		hook: hook.URL + ingest.Path, writer: writer, search: sc,
 	}
 	s.eventually("the worker to start", func() bool {
 		select {
@@ -271,6 +342,7 @@ func (s *stack) install(prs ...fakegithub.PR) {
 	s.gh.SetPulls(prs...)
 	s.accepted("installation", fakegithub.InstallationEvent("created", &installation, alice, api, scratch))
 	s.eventually("the backfill of acme/api", func() bool {
-		return s.count(`SELECT count(*) FROM repo_sync WHERE repo_id = $1 AND backfill_state = 'done'`, api.ID) == 1
+		return s.count(`SELECT count(*) FROM repo_sync
+			WHERE repo_id = $1 AND backfill_state = 'done' AND issues_state = 'done'`, api.ID) == 1
 	})
 }

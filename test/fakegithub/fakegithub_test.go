@@ -767,12 +767,12 @@ func TestGraphQLThread(t *testing.T) {
 		"commits.nodes.#0.commit.statusCheckRollup": "<nil>", "files.pageInfo.endCursor": "<nil>",
 	})
 
-	// No such pull request: null, and no error.
+	// No such pull request: null beside the repository, and GitHub's
+	// NOT_FOUND error for the pull request's path.
 	missing := decode(t, query(t, fake, tok, threadQuery, map[string]any{"owner": "acme", "name": "api", "number": 99}).body)
-	check(t, missing, map[string]string{"data.repository.pullRequest": "<nil>"})
-	if _, has := missing.(map[string]any)["errors"]; has {
-		t.Errorf("a missing pull request answers errors: %v", missing)
-	}
+	check(t, missing, map[string]string{
+		"data.repository.pullRequest": "<nil>", "errors.#0.type": "NOT_FOUND", "errors.#0.path.#1": "pullRequest",
+	})
 
 	if got := fake.GraphQLCalls(fakegithub.OpThread); got != 3 {
 		t.Errorf("GraphQLCalls(Thread) = %d, want 3", got)
@@ -915,6 +915,8 @@ func TestGraphQLUpdatedThreads(t *testing.T) {
 		fakegithub.PR{RepoID: 20, Number: 1, UpdatedAt: at(2)},  // another installation
 		fakegithub.PR{RepoID: 10, Number: 5, UpdatedAt: at(-1)}, // before the window
 	)
+	// An issue in the window: is:pr leaves it out, is:issue finds only it.
+	fake.SetIssues(fakegithub.Issue{RepoID: 11, Number: 9, UpdatedAt: at(3)})
 	tok := mint(t, fake, 1)
 
 	// search pages a query to its end and returns the hits, the pages
@@ -933,11 +935,15 @@ func TestGraphQLUpdatedThreads(t *testing.T) {
 			result := dig(t, doc, "data", "search")
 			issueCount = text(t, result, "issueCount")
 			for _, node := range list(t, result, "nodes") {
-				if got, want := keys(t, node), []string{"number", "repository", "updatedAt"}; !slices.Equal(got, want) {
+				if got, want := keys(t, node), []string{"__typename", "number", "repository", "updatedAt"}; !slices.Equal(got, want) {
 					t.Fatalf("search node fields = %v, want %v", got, want)
 				}
-				hits = append(hits, fmt.Sprintf("%s/%s#%s@%s", text(t, node, "repository", "owner", "login"),
-					text(t, node, "repository", "name"), text(t, node, "number"), text(t, node, "updatedAt")))
+				hit := fmt.Sprintf("%s/%s#%s@%s", text(t, node, "repository", "owner", "login"),
+					text(t, node, "repository", "name"), text(t, node, "number"), text(t, node, "updatedAt"))
+				if text(t, node, "__typename") == "Issue" {
+					hit += " (issue)"
+				}
+				hits = append(hits, hit)
 			}
 			if text(t, result, "pageInfo", "hasNextPage") != "true" {
 				return hits, pages, issueCount
@@ -977,11 +983,22 @@ func TestGraphQLUpdatedThreads(t *testing.T) {
 		t.Errorf("open-ended search = %v with issueCount %s, want %v with 2", hits, count, want)
 	}
 
-	if got, want := fake.SearchQueries(), []string{window, window, window, window, window, open}; !slices.Equal(got, want) {
+	both := "user:acme updated:2026-03-01T15:00:00Z..2026-03-01T15:00:00Z sort:updated-asc"
+	hits, _, _ = search(t, both, 100)
+	if want := []string{"acme/api#3@2026-03-01T15:00:00Z", "acme/web#9@2026-03-01T15:00:00Z (issue)"}; !slices.Equal(hits, want) {
+		t.Errorf("search of both kinds = %v, want %v", hits, want)
+	}
+	issues := "is:issue " + both
+	hits, _, _ = search(t, issues, 100)
+	if want := []string{"acme/web#9@2026-03-01T15:00:00Z (issue)"}; !slices.Equal(hits, want) {
+		t.Errorf("is:issue search = %v, want %v", hits, want)
+	}
+
+	if got, want := fake.SearchQueries(), []string{window, window, window, window, window, open, both, issues}; !slices.Equal(got, want) {
 		t.Errorf("SearchQueries() = %q, want %q", got, want)
 	}
-	if got := fake.GraphQLCalls(fakegithub.OpUpdatedThreads); got != 6 {
-		t.Errorf("GraphQLCalls(UpdatedThreads) = %d, want 6", got)
+	if got := fake.GraphQLCalls(fakegithub.OpUpdatedThreads); got != 8 {
+		t.Errorf("GraphQLCalls(UpdatedThreads) = %d, want 8", got)
 	}
 
 	// A qualifier the fake would answer wrongly fails loudly.
@@ -1356,6 +1373,15 @@ func TestPayloads(t *testing.T) {
 	t.Parallel()
 	repo := &fakegithub.Repo{ID: 10, Owner: "acme", OwnerID: 1000, Name: "api", Private: true, DefaultBranch: "main"}
 	pr := thread()
+	closedAt := at(3)
+	issue := fakegithub.Issue{
+		RepoID: 10, Number: 12, Title: "It wobbles", Author: alice, State: fakegithub.StateClosed,
+		StateReason: fakegithub.ReasonNotPlanned, CreatedAt: at(1), UpdatedAt: at(3), ClosedAt: &closedAt,
+		Labels: []fakegithub.Label{{Name: "bug", Color: "d73a4a"}}, Assignees: []fakegithub.User{bob},
+		Comments: []fakegithub.Comment{{ID: 70, Author: bob, Body: "Seen.", CreatedAt: at(2), UpdatedAt: at(2)}},
+	}
+	moved := fakegithub.Issue{RepoID: 11, Number: 3, Title: "It wobbles", CreatedAt: at(1), UpdatedAt: at(4)}
+	web := &fakegithub.Repo{ID: 11, Owner: "acme", OwnerID: 1000, Name: "web"}
 	team := &fakegithub.Team{ID: 900, Org: "acme", Slug: "backend", Name: "Backend"}
 	org := fakegithub.User{ID: 1000, Login: "acme", Type: fakegithub.TypeOrganization}
 	in := &fakegithub.Installation{ID: 1, Account: "acme", AccountID: 1000}
@@ -1480,9 +1506,32 @@ func TestPayloads(t *testing.T) {
 		},
 		{
 			name:    "issues",
-			payload: fakegithub.IssuesEvent("closed", repo, 1, 12, bob),
+			payload: fakegithub.IssuesEvent("closed", repo, 1, &issue, bob),
 			common:  onRepo,
-			want:    map[string]string{"action": "closed", "issue.number": "12", "issue.state": "closed"},
+			want: map[string]string{
+				"action": "closed", "issue.number": "12", "issue.state": "closed", "issue.state_reason": "not_planned",
+				"issue.comments": "1", "issue.updated_at": "2026-03-01T15:00:00Z",
+			},
+		},
+		{
+			name:    "issue labeled",
+			payload: fakegithub.IssuesEvent("labeled", repo, 1, &issue, bob),
+			common:  onRepo,
+			want:    map[string]string{"action": "labeled", "label.name": "bug"},
+		},
+		{
+			name:    "issue transferred",
+			payload: fakegithub.IssuesEvent("transferred", repo, 1, &issue, bob, fakegithub.WithTransfer(web, &moved)),
+			common:  onRepo,
+			want: map[string]string{
+				"changes.new_issue.number": "3", "changes.new_repository.id": "11", "changes.new_repository.name": "web",
+			},
+		},
+		{
+			name:    "comment on an issue",
+			payload: fakegithub.IssueCommentOnIssueEvent("created", repo, 1, &issue, &issue.Comments[0], bob),
+			common:  onRepo,
+			want:    map[string]string{"issue.number": "12", "comment.id": "70", "comment.body": "Seen."},
 		},
 		{
 			name:    "label renamed",
@@ -1565,9 +1614,13 @@ func TestPayloads(t *testing.T) {
 
 	t.Run("an issue is not a pull request", func(t *testing.T) {
 		t.Parallel()
-		issue := keys(t, roundTrip(t, fakegithub.IssuesEvent("opened", repo, 1, 12, bob)), "issue")
-		if slices.Contains(issue, "pull_request") {
-			t.Errorf("issue keys = %v, want no pull_request", issue)
+		for _, payload := range []map[string]any{
+			fakegithub.IssuesEvent("opened", repo, 1, &issue, bob),
+			fakegithub.IssueCommentOnIssueEvent("created", repo, 1, &issue, &issue.Comments[0], bob),
+		} {
+			if got := keys(t, roundTrip(t, payload), "issue"); slices.Contains(got, "pull_request") {
+				t.Errorf("issue keys = %v, want no pull_request", got)
+			}
 		}
 		comment := keys(t, roundTrip(t, fakegithub.IssueCommentEvent("created", repo, 1, &pr, &pr.Comments[0], bob)), "issue")
 		if !slices.Contains(comment, "pull_request") {

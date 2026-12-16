@@ -12,7 +12,9 @@
 // the review screen shows of one pull request (its header, its diff and
 // the comments already on it) and keeps what the person leaves on it
 // before they submit: a draft review and the files they marked viewed,
-// each per head commit.
+// each per head commit. Threads answers the thread page: any issue or
+// pull request and its conversation, oldest first, paged both ways from
+// any entry.
 //
 // A diff is source code, and it is never stored (ADR-0008). Review.Diff
 // reads it from GitHub with the person's own token, so GitHub checks
@@ -44,4 +46,37 @@
 // After GitHub takes an action the draft it was written in is removed
 // and the worker is asked to read the thread at once, so the inbox does
 // not wait for GitHub's webhook.
+//
+// # Search
+//
+// ParseQuery reads a search box's text: words and quoted phrases, `-`
+// to negate, the prefixes of RFC-0002 (org:, repo:, author:, label:,
+// path:, is:, review:, checks:, before:, after: and the rest), and a
+// thread named outright as acme/api#418, #418 or its GitHub URL. An
+// unknown prefix is text; a known one with a bad value is a
+// *QueryError. Repeating org:, repo:, author:, commenter: or a kind or
+// state widens a search, and repeating assignee:, label: or path:
+// narrows it.
+//
+// Search.Search answers it over threads or comments from the live pair
+// of Meilisearch indexes, never past the person's AllowedRepos: every
+// query filters on the set, which org: and repo: can only narrow, so a
+// repository the person cannot see and one that does not exist give the
+// same filter and the same answer. Every hit is then read again from
+// Postgres with the set, and what it does not return is dropped. A
+// person with no repositories is answered without asking Meilisearch.
+// Each person runs a few searches at once at most (ErrTooManySearches),
+// Meilisearch has DefaultSearchTimeout to answer (ErrSearchUnavailable),
+// and without a search block every call is ErrSearchDisabled. The
+// query's text is never logged, traced or counted.
+//
+// # Status
+//
+// Status computes whether lore is healthy and caught up on a timer
+// (DefaultStatusEvery) and keeps the last Report in memory, so reading
+// it asks nothing of Postgres. Its components are a closed list, each
+// operational, degraded, down or unknown, and unknown until the first
+// refresh; none names or counts a repository, an account or an
+// installation, since anyone may read it. SyncStatus is the admin's
+// detail and reads at once.
 package service

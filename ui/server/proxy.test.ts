@@ -107,6 +107,22 @@ describe("the /api proxy", () => {
     expect(res.headers.get("content-type")).toBe("application/problem+json");
   });
 
+  test("an unreachable API's error is logged without the path or the query", async () => {
+    const lines: string[] = [];
+    const api = fakeApi((call) => {
+      throw new Error(`Unable to connect: ${call.url} (${new URL(call.url).search})`);
+    });
+    const app = createApp({ config, staticDir: "/nonexistent", log: (_l, msg, attrs) => lines.push(JSON.stringify({ msg, ...attrs })), fetch: api.fetch });
+    const res = await app.request("/api/v1/search?q=vault-canary+secret-words&in=comments", { headers: cookie() });
+    expect(res.status).toBe(502);
+    expect(lines).toHaveLength(1);
+    for (const line of lines) {
+      expect(line).not.toContain("secret-words");
+      expect(line).not.toContain("vault-canary");
+      expect(line).not.toContain("/search");
+    }
+  });
+
   test("publicApiPaths is what the spec leaves open, less the BFF's own", () => {
     // Operations with `security: []`, read from the spec's text: each
     // path line followed, before the next path, by an empty security.

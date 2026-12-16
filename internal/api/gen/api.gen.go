@@ -22,6 +22,117 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for CommentHitThreadKind.
+const (
+	CommentHitThreadKindIssue CommentHitThreadKind = "issue"
+	CommentHitThreadKindPull  CommentHitThreadKind = "pull"
+)
+
+// Valid indicates whether the value is a known member of the CommentHitThreadKind enum.
+func (e CommentHitThreadKind) Valid() bool {
+	switch e {
+	case CommentHitThreadKindIssue:
+		return true
+	case CommentHitThreadKindPull:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommentHitThreadState.
+const (
+	CommentHitThreadStateClosed CommentHitThreadState = "closed"
+	CommentHitThreadStateMerged CommentHitThreadState = "merged"
+	CommentHitThreadStateOpen   CommentHitThreadState = "open"
+)
+
+// Valid indicates whether the value is a known member of the CommentHitThreadState enum.
+func (e CommentHitThreadState) Valid() bool {
+	switch e {
+	case CommentHitThreadStateClosed:
+		return true
+	case CommentHitThreadStateMerged:
+		return true
+	case CommentHitThreadStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ComponentState.
+const (
+	Degraded    ComponentState = "degraded"
+	Down        ComponentState = "down"
+	Operational ComponentState = "operational"
+	Unknown     ComponentState = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the ComponentState enum.
+func (e ComponentState) Valid() bool {
+	switch e {
+	case Degraded:
+		return true
+	case Down:
+		return true
+	case Operational:
+		return true
+	case Unknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EntryKind.
+const (
+	EntryKindComment       EntryKind = "comment"
+	EntryKindEvent         EntryKind = "event"
+	EntryKindReview        EntryKind = "review"
+	EntryKindReviewComment EntryKind = "review_comment"
+)
+
+// Valid indicates whether the value is a known member of the EntryKind enum.
+func (e EntryKind) Valid() bool {
+	switch e {
+	case EntryKindComment:
+		return true
+	case EntryKindEvent:
+		return true
+	case EntryKindReview:
+		return true
+	case EntryKindReviewComment:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EntryReviewState.
+const (
+	EntryReviewStateApproved         EntryReviewState = "approved"
+	EntryReviewStateChangesRequested EntryReviewState = "changes_requested"
+	EntryReviewStateCommented        EntryReviewState = "commented"
+	EntryReviewStateDismissed        EntryReviewState = "dismissed"
+)
+
+// Valid indicates whether the value is a known member of the EntryReviewState enum.
+func (e EntryReviewState) Valid() bool {
+	switch e {
+	case EntryReviewStateApproved:
+		return true
+	case EntryReviewStateChangesRequested:
+		return true
+	case EntryReviewStateCommented:
+		return true
+	case EntryReviewStateDismissed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for InboxRowChecks.
 const (
 	InboxRowChecksFailing InboxRowChecks = "failing"
@@ -160,6 +271,24 @@ func (e PullState) Valid() bool {
 	}
 }
 
+// Defines values for ResourceBudgetName.
+const (
+	Core    ResourceBudgetName = "core"
+	Graphql ResourceBudgetName = "graphql"
+)
+
+// Valid indicates whether the value is a known member of the ResourceBudgetName enum.
+func (e ResourceBudgetName) Valid() bool {
+	switch e {
+	case Core:
+		return true
+	case Graphql:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReviewInputEvent.
 const (
 	APPROVE        ReviewInputEvent = "APPROVE"
@@ -181,6 +310,24 @@ func (e ReviewInputEvent) Valid() bool {
 	}
 }
 
+// Defines values for SearchResultIn.
+const (
+	SearchResultInComments SearchResultIn = "comments"
+	SearchResultInThreads  SearchResultIn = "threads"
+)
+
+// Valid indicates whether the value is a known member of the SearchResultIn enum.
+func (e SearchResultIn) Valid() bool {
+	switch e {
+	case SearchResultInComments:
+		return true
+	case SearchResultInThreads:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Side.
 const (
 	LEFT  Side = "LEFT"
@@ -193,6 +340,198 @@ func (e Side) Valid() bool {
 	case LEFT:
 		return true
 	case RIGHT:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StatusComponentId.
+const (
+	Api          StatusComponentId = "api"
+	Backfill     StatusComponentId = "backfill"
+	GithubBudget StatusComponentId = "github_budget"
+	Openbao      StatusComponentId = "openbao"
+	Postgres     StatusComponentId = "postgres"
+	Repair       StatusComponentId = "repair"
+	Search       StatusComponentId = "search"
+	Sync         StatusComponentId = "sync"
+	Temporal     StatusComponentId = "temporal"
+	Webhooks     StatusComponentId = "webhooks"
+	Workers      StatusComponentId = "workers"
+)
+
+// Valid indicates whether the value is a known member of the StatusComponentId enum.
+func (e StatusComponentId) Valid() bool {
+	switch e {
+	case Api:
+		return true
+	case Backfill:
+		return true
+	case GithubBudget:
+		return true
+	case Openbao:
+		return true
+	case Postgres:
+		return true
+	case Repair:
+		return true
+	case Search:
+		return true
+	case Sync:
+		return true
+	case Temporal:
+		return true
+	case Webhooks:
+		return true
+	case Workers:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SyncRepositoryBackfill.
+const (
+	SyncRepositoryBackfillDone    SyncRepositoryBackfill = "done"
+	SyncRepositoryBackfillPending SyncRepositoryBackfill = "pending"
+	SyncRepositoryBackfillRunning SyncRepositoryBackfill = "running"
+)
+
+// Valid indicates whether the value is a known member of the SyncRepositoryBackfill enum.
+func (e SyncRepositoryBackfill) Valid() bool {
+	switch e {
+	case SyncRepositoryBackfillDone:
+		return true
+	case SyncRepositoryBackfillPending:
+		return true
+	case SyncRepositoryBackfillRunning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadKind.
+const (
+	ThreadKindIssue ThreadKind = "issue"
+	ThreadKindPull  ThreadKind = "pull"
+)
+
+// Valid indicates whether the value is a known member of the ThreadKind enum.
+func (e ThreadKind) Valid() bool {
+	switch e {
+	case ThreadKindIssue:
+		return true
+	case ThreadKindPull:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadState.
+const (
+	ThreadStateClosed ThreadState = "closed"
+	ThreadStateMerged ThreadState = "merged"
+	ThreadStateOpen   ThreadState = "open"
+)
+
+// Valid indicates whether the value is a known member of the ThreadState enum.
+func (e ThreadState) Valid() bool {
+	switch e {
+	case ThreadStateClosed:
+		return true
+	case ThreadStateMerged:
+		return true
+	case ThreadStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadHitChecks.
+const (
+	ThreadHitChecksFailing ThreadHitChecks = "failing"
+	ThreadHitChecksNone    ThreadHitChecks = "none"
+	ThreadHitChecksPassing ThreadHitChecks = "passing"
+	ThreadHitChecksPending ThreadHitChecks = "pending"
+)
+
+// Valid indicates whether the value is a known member of the ThreadHitChecks enum.
+func (e ThreadHitChecks) Valid() bool {
+	switch e {
+	case ThreadHitChecksFailing:
+		return true
+	case ThreadHitChecksNone:
+		return true
+	case ThreadHitChecksPassing:
+		return true
+	case ThreadHitChecksPending:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadHitKind.
+const (
+	ThreadHitKindIssue ThreadHitKind = "issue"
+	ThreadHitKindPull  ThreadHitKind = "pull"
+)
+
+// Valid indicates whether the value is a known member of the ThreadHitKind enum.
+func (e ThreadHitKind) Valid() bool {
+	switch e {
+	case ThreadHitKindIssue:
+		return true
+	case ThreadHitKindPull:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadHitReviewDecision.
+const (
+	ThreadHitReviewDecisionApproved         ThreadHitReviewDecision = "approved"
+	ThreadHitReviewDecisionChangesRequested ThreadHitReviewDecision = "changes_requested"
+	ThreadHitReviewDecisionNone             ThreadHitReviewDecision = "none"
+	ThreadHitReviewDecisionReviewRequired   ThreadHitReviewDecision = "review_required"
+)
+
+// Valid indicates whether the value is a known member of the ThreadHitReviewDecision enum.
+func (e ThreadHitReviewDecision) Valid() bool {
+	switch e {
+	case ThreadHitReviewDecisionApproved:
+		return true
+	case ThreadHitReviewDecisionChangesRequested:
+		return true
+	case ThreadHitReviewDecisionNone:
+		return true
+	case ThreadHitReviewDecisionReviewRequired:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadHitState.
+const (
+	ThreadHitStateClosed ThreadHitState = "closed"
+	ThreadHitStateMerged ThreadHitState = "merged"
+	ThreadHitStateOpen   ThreadHitState = "open"
+)
+
+// Valid indicates whether the value is a known member of the ThreadHitState enum.
+func (e ThreadHitState) Valid() bool {
+	switch e {
+	case ThreadHitStateClosed:
+		return true
+	case ThreadHitStateMerged:
+		return true
+	case ThreadHitStateOpen:
 		return true
 	default:
 		return false
@@ -253,11 +592,80 @@ func (e ListViewParamsAuthor) Valid() bool {
 	}
 }
 
+// Defines values for SearchParamsIn.
+const (
+	SearchParamsInComments SearchParamsIn = "comments"
+	SearchParamsInThreads  SearchParamsIn = "threads"
+)
+
+// Valid indicates whether the value is a known member of the SearchParamsIn enum.
+func (e SearchParamsIn) Valid() bool {
+	switch e {
+	case SearchParamsInComments:
+		return true
+	case SearchParamsInThreads:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SearchParamsSort.
+const (
+	Created   SearchParamsSort = "created"
+	Relevance SearchParamsSort = "relevance"
+	Updated   SearchParamsSort = "updated"
+)
+
+// Valid indicates whether the value is a known member of the SearchParamsSort enum.
+func (e SearchParamsSort) Valid() bool {
+	switch e {
+	case Created:
+		return true
+	case Relevance:
+		return true
+	case Updated:
+		return true
+	default:
+		return false
+	}
+}
+
 // Actor An account that did something.
 type Actor struct {
 	Bot   bool   `json:"bot"`
 	Login string `json:"login"`
 }
+
+// Budget The installation's GitHub rate budget; absent when Temporal could not be asked.
+type Budget struct {
+	Resources []ResourceBudget `json:"resources"`
+
+	// RetryAt A pause GitHub asked for.
+	RetryAt *time.Time `json:"retry_at,omitempty"`
+}
+
+// CommentHit A comment, review or review comment a search found, with its thread's title, number and state.
+type CommentHit struct {
+	// Author An account that did something.
+	Author    Actor     `json:"author"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id The entry's id, as the thread page names it (comment-123).
+	Id          string                `json:"id"`
+	Number      int                   `json:"number"`
+	Repository  RepositoryRef         `json:"repository"`
+	Snippet     []Segment             `json:"snippet"`
+	ThreadKind  CommentHitThreadKind  `json:"thread_kind"`
+	ThreadState CommentHitThreadState `json:"thread_state"`
+	ThreadTitle string                `json:"thread_title"`
+}
+
+// CommentHitThreadKind defines model for CommentHit.ThreadKind.
+type CommentHitThreadKind string
+
+// CommentHitThreadState defines model for CommentHit.ThreadState.
+type CommentHitThreadState string
 
 // CommentInput defines model for CommentInput.
 type CommentInput struct {
@@ -266,6 +674,9 @@ type CommentInput struct {
 
 // CommitSHA A commit id.
 type CommitSHA = string
+
+// ComponentState defines model for ComponentState.
+type ComponentState string
 
 // Diff A pull request's changes.
 type Diff struct {
@@ -325,6 +736,56 @@ type DraftInput struct {
 
 	// HeadSha A commit id.
 	HeadSha CommitSHA `json:"head_sha"`
+}
+
+// Entry One item of a conversation. A comment or a review has an author and a body; a review carries its line comments. An event is a state change: opened, closed, reopened, merged, a push, a label, an assignment or a review request.
+type Entry struct {
+	// At When it happened.
+	At time.Time `json:"at"`
+
+	// Author An account that did something.
+	Author *Actor  `json:"author,omitempty"`
+	Body   *string `json:"body,omitempty"`
+
+	// Comments A review's line comments, oldest first.
+	Comments *[]ReviewComment `json:"comments,omitempty"`
+
+	// Event What happened, for an event: opened, closed, reopened, merged, head_changed, labeled, unlabeled, assigned, unassigned, review_requested, review_request_removed, ready_for_review or converted_to_draft.
+	Event *string `json:"event,omitempty"`
+
+	// Id Stable within the thread, and the anchor a link to it uses.
+	Id   string    `json:"id"`
+	Kind EntryKind `json:"kind"`
+
+	// ReviewComment A comment someone made on a line of the diff.
+	ReviewComment *ReviewComment    `json:"review_comment,omitempty"`
+	ReviewState   *EntryReviewState `json:"review_state,omitempty"`
+
+	// Subject What an event was about, where it has one (the label, the person, the commit).
+	Subject *string `json:"subject,omitempty"`
+}
+
+// EntryKind defines model for Entry.Kind.
+type EntryKind string
+
+// EntryReviewState defines model for Entry.ReviewState.
+type EntryReviewState string
+
+// EntryPage defines model for EntryPage.
+type EntryPage struct {
+	Items []Entry `json:"items"`
+
+	// NextPageToken Reads the entries after this page. Absent on the last.
+	NextPageToken *string `json:"next_page_token,omitempty"`
+
+	// PreviousPageToken Reads the entries before this page. Absent on the first.
+	PreviousPageToken *string `json:"previous_page_token,omitempty"`
+}
+
+// FacetCount defines model for FacetCount.
+type FacetCount struct {
+	Count int    `json:"count"`
+	Value string `json:"value"`
 }
 
 // Inbox The inbox's views and their sizes.
@@ -431,7 +892,7 @@ type Me struct {
 	VisibleRepositories *int `json:"visible_repositories,omitempty"`
 }
 
-// Meta The running build.
+// Meta The running build, and what it serves.
 type Meta struct {
 	// BuiltAt When the binary was built, or "unknown".
 	//
@@ -440,6 +901,9 @@ type Meta struct {
 
 	// Commit Examples: b5f8d60
 	Commit string `json:"commit"`
+
+	// Search Whether search is on (lore.hcl has a search block).
+	Search bool `json:"search"`
 
 	// Version The release tag, or "dev".
 	//
@@ -464,7 +928,8 @@ type Problem struct {
 
 	// Code A stable machine-readable code. Open enum: bad_request,
 	// unauthenticated, forbidden, not_found, conflict, head_moved,
-	// github_refused, rate_limited, unavailable, internal.
+	// github_refused, rate_limited, unavailable, internal,
+	// search_disabled, search_unavailable.
 	//
 	//
 	// Examples: not_found
@@ -541,12 +1006,29 @@ type PullReviewDecision string
 // PullState defines model for Pull.State.
 type PullState string
 
+// RepositoryFacet defines model for RepositoryFacet.
+type RepositoryFacet struct {
+	Count      int           `json:"count"`
+	Repository RepositoryRef `json:"repository"`
+}
+
 // RepositoryRef defines model for RepositoryRef.
 type RepositoryRef struct {
 	Id    int64  `json:"id"`
 	Name  string `json:"name"`
 	Owner string `json:"owner"`
 }
+
+// ResourceBudget defines model for ResourceBudget.
+type ResourceBudget struct {
+	Limit     int                `json:"limit"`
+	Name      ResourceBudgetName `json:"name"`
+	Remaining int                `json:"remaining"`
+	ResetAt   time.Time          `json:"reset_at"`
+}
+
+// ResourceBudgetName defines model for ResourceBudget.Name.
+type ResourceBudgetName string
 
 // ReviewComment A comment someone made on a line of the diff.
 type ReviewComment struct {
@@ -605,6 +1087,75 @@ type ReviewInput struct {
 // ReviewInputEvent defines model for ReviewInput.Event.
 type ReviewInputEvent string
 
+// SearchFacets Counts among all the hits of the list paged through. bot counts what people opened (false) and what bots did (true).
+type SearchFacets struct {
+	Author     []FacetCount      `json:"author"`
+	Bot        []FacetCount      `json:"bot"`
+	Kind       []FacetCount      `json:"kind"`
+	Label      []FacetCount      `json:"label"`
+	Repository []RepositoryFacet `json:"repository"`
+	State      []FacetCount      `json:"state"`
+}
+
+// SearchFilter defines model for SearchFilter.
+type SearchFilter struct {
+	Negated bool `json:"negated"`
+
+	// Prefix Examples: label
+	Prefix string `json:"prefix"`
+
+	// Value The value as it was applied, @me as the caller's login.
+	Value string `json:"value"`
+}
+
+// SearchQuery How the query was read.
+type SearchQuery struct {
+	Filters []SearchFilter `json:"filters"`
+
+	// Refs The threads named outright.
+	Refs []SearchRef `json:"refs"`
+
+	// Text The words searched for, phrases quoted.
+	Text string `json:"text"`
+}
+
+// SearchRef defines model for SearchRef.
+type SearchRef struct {
+	Name   *string `json:"name,omitempty"`
+	Number int     `json:"number"`
+	Owner  *string `json:"owner,omitempty"`
+}
+
+// SearchResult One page of one list, its facets, and the totals of both lists.
+type SearchResult struct {
+	// Comments The page, when in is comments.
+	Comments      *[]CommentHit `json:"comments,omitempty"`
+	CommentsTotal int           `json:"comments_total"`
+
+	// Facets Counts among all the hits of the list paged through. bot counts what people opened (false) and what bots did (true).
+	Facets SearchFacets   `json:"facets"`
+	In     SearchResultIn `json:"in"`
+
+	// NextPageToken Present when there is more.
+	NextPageToken *string `json:"next_page_token,omitempty"`
+
+	// Query How the query was read.
+	Query SearchQuery `json:"query"`
+
+	// Threads The page, when in is threads.
+	Threads      *[]ThreadHit `json:"threads,omitempty"`
+	ThreadsTotal int          `json:"threads_total"`
+}
+
+// SearchResultIn defines model for SearchResult.In.
+type SearchResultIn string
+
+// Segment A piece of a snippet, marked when it matched.
+type Segment struct {
+	Mark bool   `json:"mark"`
+	Text string `json:"text"`
+}
+
 // Sent What GitHub made of an action.
 type Sent struct {
 	At time.Time `json:"at"`
@@ -646,6 +1197,146 @@ type SignIn struct {
 	// UserAgent The browser's User-Agent, kept with the session.
 	UserAgent *string `json:"user_agent,omitempty"`
 }
+
+// Status The status as last computed. Before the first refresh every component is unknown and checked_at is absent.
+type Status struct {
+	CheckedAt  *time.Time        `json:"checked_at,omitempty"`
+	Components []StatusComponent `json:"components"`
+	State      ComponentState    `json:"state"`
+}
+
+// StatusComponent One part of lore. Components lore runs without (OpenBao with a key file, search with no search block) are left out.
+type StatusComponent struct {
+	// At The time the state is about: the last delivery, the oldest work waiting, the oldest last repair, the last backfill finished, a worker's last poll or the index's last rebuild.
+	At    *time.Time        `json:"at,omitempty"`
+	Id    StatusComponentId `json:"id"`
+	State ComponentState    `json:"state"`
+
+	// Summary A few words on why.
+	//
+	// Examples: work is waiting
+	Summary string `json:"summary"`
+}
+
+// StatusComponentId defines model for StatusComponent.Id.
+type StatusComponentId string
+
+// SyncInstallation defines model for SyncInstallation.
+type SyncInstallation struct {
+	Account string `json:"account"`
+	App     string `json:"app"`
+
+	// Budget The installation's GitHub rate budget; absent when Temporal could not be asked.
+	Budget       *Budget    `json:"budget,omitempty"`
+	Id           int64      `json:"id"`
+	LastRepairAt *time.Time `json:"last_repair_at,omitempty"`
+
+	// LastRepairError Empty when the last repair succeeded.
+	LastRepairError string           `json:"last_repair_error"`
+	RepairedThrough *time.Time       `json:"repaired_through,omitempty"`
+	Repositories    []SyncRepository `json:"repositories"`
+}
+
+// SyncRepository defines model for SyncRepository.
+type SyncRepository struct {
+	Backfill          SyncRepositoryBackfill `json:"backfill"`
+	BackfillDoneAt    *time.Time             `json:"backfill_done_at,omitempty"`
+	BackfillStartedAt *time.Time             `json:"backfill_started_at,omitempty"`
+	Repository        RepositoryRef          `json:"repository"`
+}
+
+// SyncRepositoryBackfill defines model for SyncRepository.Backfill.
+type SyncRepositoryBackfill string
+
+// SyncStatus defines model for SyncStatus.
+type SyncStatus struct {
+	Installations []SyncInstallation `json:"installations"`
+}
+
+// Thread An issue or a pull request as the thread page's header shows it.
+type Thread struct {
+	Assignees []Actor `json:"assignees"`
+
+	// Author An account that did something.
+	Author Actor `json:"author"`
+
+	// BodiesStored False when lore is configured to keep no bodies (sync.comment_bodies = false): the conversation is on GitHub.
+	BodiesStored bool `json:"bodies_stored"`
+
+	// Body Empty when bodies are not stored (see bodies_stored).
+	Body     string     `json:"body"`
+	ClosedAt *time.Time `json:"closed_at,omitempty"`
+
+	// Comments How many comments GitHub counts on the conversation.
+	Comments  int       `json:"comments"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Draft A pull request that is a draft. Absent for an issue.
+	Draft          *bool         `json:"draft,omitempty"`
+	Kind           ThreadKind    `json:"kind"`
+	Labels         []Label       `json:"labels"`
+	LastActivityAt time.Time     `json:"last_activity_at"`
+	MergedAt       *time.Time    `json:"merged_at,omitempty"`
+	Number         int           `json:"number"`
+	Repository     RepositoryRef `json:"repository"`
+	State          ThreadState   `json:"state"`
+
+	// StateReason Why an issue was closed or reopened (completed, not_planned, duplicate, reopened), when GitHub said.
+	StateReason *string `json:"state_reason,omitempty"`
+	Title       string  `json:"title"`
+
+	// Url The thread on GitHub.
+	Url string `json:"url"`
+}
+
+// ThreadKind defines model for Thread.Kind.
+type ThreadKind string
+
+// ThreadState defines model for Thread.State.
+type ThreadState string
+
+// ThreadHit An issue or a pull request a search found, with an inbox row's fields, so that one component draws both. A pull request's fields are zero on an issue.
+type ThreadHit struct {
+	Additions int `json:"additions"`
+
+	// Author An account that did something.
+	Author         Actor           `json:"author"`
+	ChangedFiles   int             `json:"changed_files"`
+	Checks         ThreadHitChecks `json:"checks"`
+	CreatedAt      time.Time       `json:"created_at"`
+	Deletions      int             `json:"deletions"`
+	Draft          bool            `json:"draft"`
+	HeadSha        string          `json:"head_sha"`
+	Kind           ThreadHitKind   `json:"kind"`
+	Labels         []Label         `json:"labels"`
+	LastActivityAt time.Time       `json:"last_activity_at"`
+
+	// Named True for a thread the query named outright.
+	Named          bool                    `json:"named"`
+	Number         int                     `json:"number"`
+	Repository     RepositoryRef           `json:"repository"`
+	ReviewDecision ThreadHitReviewDecision `json:"review_decision"`
+
+	// Snippet The part of the body that matched, marked; empty when none did.
+	Snippet []Segment      `json:"snippet"`
+	State   ThreadHitState `json:"state"`
+	Title   string         `json:"title"`
+
+	// TitleSegments The title, with what matched marked.
+	TitleSegments []Segment `json:"title_segments"`
+}
+
+// ThreadHitChecks defines model for ThreadHit.Checks.
+type ThreadHitChecks string
+
+// ThreadHitKind defines model for ThreadHit.Kind.
+type ThreadHitKind string
+
+// ThreadHitReviewDecision defines model for ThreadHit.ReviewDecision.
+type ThreadHitReviewDecision string
+
+// ThreadHitState defines model for ThreadHit.State.
+type ThreadHitState string
 
 // ViewID An inbox view. The set is open, so a client treats one it does not know as opaque.
 //
@@ -689,6 +1380,9 @@ type Repo = string
 
 // RepoPath defines model for RepoPath.
 type RepoPath = string
+
+// ThreadNumber defines model for ThreadNumber.
+type ThreadNumber = int
 
 // Error RFC 9457 problem details.
 type Error = Problem
@@ -734,6 +1428,42 @@ type GetDraftParams struct {
 	// HeadSha The head commit the review is of.
 	HeadSha CommitSHA `form:"head_sha" json:"head_sha"`
 }
+
+// ListEntriesParams defines parameters for ListEntries.
+type ListEntriesParams struct {
+	// PageToken The next_page_token of the page before. Opaque.
+	PageToken *PageToken `form:"page_token,omitempty" json:"page_token,omitempty"`
+
+	// Limit The most items to answer with.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// At Start the page at this entry (an Entry id such as comment-123). An id the thread does not have starts at the beginning.
+	At *string `form:"at,omitempty" json:"at,omitempty"`
+}
+
+// SearchParams defines parameters for Search.
+type SearchParams struct {
+	// Q What the caller typed, at most 512 bytes.
+	Q string `form:"q" json:"q"`
+
+	// In Which list to page through.
+	In *SearchParamsIn `form:"in,omitempty" json:"in,omitempty"`
+
+	// Sort The order. updated and created are newest first, and a total order across pages; comments have no updated time, so both order comments by when they were made.
+	Sort *SearchParamsSort `form:"sort,omitempty" json:"sort,omitempty"`
+
+	// PageToken The next_page_token of the page before. Opaque.
+	PageToken *PageToken `form:"page_token,omitempty" json:"page_token,omitempty"`
+
+	// Limit The most hits to answer with.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// SearchParamsIn defines parameters for Search.
+type SearchParamsIn string
+
+// SearchParamsSort defines parameters for Search.
+type SearchParamsSort string
 
 // CommentJSONRequestBody defines body for Comment for application/json ContentType.
 type CommentJSONRequestBody = CommentInput
@@ -791,12 +1521,27 @@ type ServerInterface interface {
 	// SetViewed Mark a file of one head commit viewed by the caller, or not.
 	// (PUT /repos/{owner}/{repo}/pulls/{number}/viewed)
 	SetViewed(w http.ResponseWriter, r *http.Request, owner OwnerPath, repo RepoPath, number Number)
+	// GetThread The header of an issue or a pull request, as the thread page shows it.
+	// (GET /repos/{owner}/{repo}/threads/{number})
+	GetThread(w http.ResponseWriter, r *http.Request, owner OwnerPath, repo RepoPath, number ThreadNumber)
+	// ListEntries A thread's conversation, oldest first.
+	// (GET /repos/{owner}/{repo}/threads/{number}/entries)
+	ListEntries(w http.ResponseWriter, r *http.Request, owner OwnerPath, repo RepoPath, number ThreadNumber, params ListEntriesParams)
+	// Search Search issues, pull requests and comments.
+	// (GET /search)
+	Search(w http.ResponseWriter, r *http.Request, params SearchParams)
 	// DeleteSession Sign out.
 	// (DELETE /session)
 	DeleteSession(w http.ResponseWriter, r *http.Request)
 	// CreateSession Finish a sign-in.
 	// (POST /session)
 	CreateSession(w http.ResponseWriter, r *http.Request)
+	// GetStatus Whether lore is healthy and caught up.
+	// (GET /status)
+	GetStatus(w http.ResponseWriter, r *http.Request)
+	// GetSyncStatus Each installation and repository with its backfill, repair and budget.
+	// (GET /status/sync)
+	GetSyncStatus(w http.ResponseWriter, r *http.Request)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -1383,6 +2128,221 @@ func (siw *ServerInterfaceWrapper) SetViewed(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// GetThread operation middleware
+func (siw *ServerInterfaceWrapper) GetThread(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "owner" -------------
+	var owner OwnerPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "owner", r.PathValue("owner"), &owner, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "owner", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo RepoPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "number" -------------
+	var number ThreadNumber
+
+	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetThread(w, r, owner, repo, number)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListEntries operation middleware
+func (siw *ServerInterfaceWrapper) ListEntries(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "owner" -------------
+	var owner OwnerPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "owner", r.PathValue("owner"), &owner, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "owner", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "repo" -------------
+	var repo RepoPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "repo", r.PathValue("repo"), &repo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "number" -------------
+	var number ThreadNumber
+
+	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListEntriesParams
+
+	// ------------- Optional query parameter "page_token" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page_token", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page_token"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page_token", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "at" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "at", r.URL.Query(), &params.At, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "at"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "at", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListEntries(w, r, owner, repo, number, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// Search operation middleware
+func (siw *ServerInterfaceWrapper) Search(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SearchParams
+
+	// ------------- Required query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "in" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "in", r.URL.Query(), &params.In, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "in"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "in", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "sort" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sort", r.URL.Query(), &params.Sort, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sort"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sort", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page_token" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page_token", r.URL.Query(), &params.PageToken, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page_token"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page_token", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.Search(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteSession operation middleware
 func (siw *ServerInterfaceWrapper) DeleteSession(w http.ResponseWriter, r *http.Request) {
 
@@ -1402,6 +2362,34 @@ func (siw *ServerInterfaceWrapper) CreateSession(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateSession(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetStatus operation middleware
+func (siw *ServerInterfaceWrapper) GetStatus(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetStatus(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSyncStatus operation middleware
+func (siw *ServerInterfaceWrapper) GetSyncStatus(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSyncStatus(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1531,6 +2519,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/status", wrapper.GetStatus)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/status/sync", wrapper.GetSyncStatus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/meta", wrapper.GetMeta)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/session", wrapper.DeleteSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/session", wrapper.CreateSession)
@@ -1546,6 +2536,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/repos/{owner}/{repo}/pulls/{number}/viewed", wrapper.SetViewed)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/repos/{owner}/{repo}/pulls/{number}/reviews", wrapper.SubmitReview)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/repos/{owner}/{repo}/pulls/{number}/conversation", wrapper.Comment)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repos/{owner}/{repo}/threads/{number}", wrapper.GetThread)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/repos/{owner}/{repo}/threads/{number}/entries", wrapper.ListEntries)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/search", wrapper.Search)
 
 	return m
 }
@@ -2079,6 +3072,128 @@ func (response SetVieweddefaultApplicationProblemPlusJSONResponse) VisitSetViewe
 	return err
 }
 
+type GetThreadRequestObject struct {
+	Owner  OwnerPath    `json:"owner"`
+	Repo   RepoPath     `json:"repo"`
+	Number ThreadNumber `json:"number"`
+}
+
+type GetThreadResponseObject interface {
+	VisitGetThreadResponse(w http.ResponseWriter) error
+}
+
+type GetThread200JSONResponse Thread
+
+func (response GetThread200JSONResponse) VisitGetThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetThreaddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetThreaddefaultApplicationProblemPlusJSONResponse) VisitGetThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEntriesRequestObject struct {
+	Owner  OwnerPath    `json:"owner"`
+	Repo   RepoPath     `json:"repo"`
+	Number ThreadNumber `json:"number"`
+	Params ListEntriesParams
+}
+
+type ListEntriesResponseObject interface {
+	VisitListEntriesResponse(w http.ResponseWriter) error
+}
+
+type ListEntries200JSONResponse EntryPage
+
+func (response ListEntries200JSONResponse) VisitListEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEntriesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListEntriesdefaultApplicationProblemPlusJSONResponse) VisitListEntriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchRequestObject struct {
+	Params SearchParams
+}
+
+type SearchResponseObject interface {
+	VisitSearchResponse(w http.ResponseWriter) error
+}
+
+type Search200JSONResponse SearchResult
+
+func (response Search200JSONResponse) VisitSearchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SearchdefaultApplicationProblemPlusJSONResponse) VisitSearchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteSessionRequestObject struct {
 }
 
@@ -2166,6 +3281,82 @@ func (response CreateSessiondefaultApplicationProblemPlusJSONResponse) VisitCrea
 	return err
 }
 
+type GetStatusRequestObject struct {
+}
+
+type GetStatusResponseObject interface {
+	VisitGetStatusResponse(w http.ResponseWriter) error
+}
+
+type GetStatus200JSONResponse Status
+
+func (response GetStatus200JSONResponse) VisitGetStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStatusdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetStatusdefaultApplicationProblemPlusJSONResponse) VisitGetStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSyncStatusRequestObject struct {
+}
+
+type GetSyncStatusResponseObject interface {
+	VisitGetSyncStatusResponse(w http.ResponseWriter) error
+}
+
+type GetSyncStatus200JSONResponse SyncStatus
+
+func (response GetSyncStatus200JSONResponse) VisitGetSyncStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSyncStatusdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetSyncStatusdefaultApplicationProblemPlusJSONResponse) VisitGetSyncStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetInbox Every inbox view and how many pull requests it holds.
@@ -2207,12 +3398,27 @@ type StrictServerInterface interface {
 	// SetViewed Mark a file of one head commit viewed by the caller, or not.
 	// (PUT /repos/{owner}/{repo}/pulls/{number}/viewed)
 	SetViewed(ctx context.Context, request SetViewedRequestObject) (SetViewedResponseObject, error)
+	// GetThread The header of an issue or a pull request, as the thread page shows it.
+	// (GET /repos/{owner}/{repo}/threads/{number})
+	GetThread(ctx context.Context, request GetThreadRequestObject) (GetThreadResponseObject, error)
+	// ListEntries A thread's conversation, oldest first.
+	// (GET /repos/{owner}/{repo}/threads/{number}/entries)
+	ListEntries(ctx context.Context, request ListEntriesRequestObject) (ListEntriesResponseObject, error)
+	// Search Search issues, pull requests and comments.
+	// (GET /search)
+	Search(ctx context.Context, request SearchRequestObject) (SearchResponseObject, error)
 	// DeleteSession Sign out.
 	// (DELETE /session)
 	DeleteSession(ctx context.Context, request DeleteSessionRequestObject) (DeleteSessionResponseObject, error)
 	// CreateSession Finish a sign-in.
 	// (POST /session)
 	CreateSession(ctx context.Context, request CreateSessionRequestObject) (CreateSessionResponseObject, error)
+	// GetStatus Whether lore is healthy and caught up.
+	// (GET /status)
+	GetStatus(ctx context.Context, request GetStatusRequestObject) (GetStatusResponseObject, error)
+	// GetSyncStatus Each installation and repository with its backfill, repair and budget.
+	// (GET /status/sync)
+	GetSyncStatus(ctx context.Context, request GetSyncStatusRequestObject) (GetSyncStatusResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -2637,6 +3843,89 @@ func (sh *strictHandler) SetViewed(w http.ResponseWriter, r *http.Request, owner
 	}
 }
 
+// GetThread operation middleware
+func (sh *strictHandler) GetThread(w http.ResponseWriter, r *http.Request, owner OwnerPath, repo RepoPath, number ThreadNumber) {
+	var request GetThreadRequestObject
+
+	request.Owner = owner
+	request.Repo = repo
+	request.Number = number
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetThread(ctx, request.(GetThreadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetThread")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetThreadResponseObject); ok {
+		if err := validResponse.VisitGetThreadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListEntries operation middleware
+func (sh *strictHandler) ListEntries(w http.ResponseWriter, r *http.Request, owner OwnerPath, repo RepoPath, number ThreadNumber, params ListEntriesParams) {
+	var request ListEntriesRequestObject
+
+	request.Owner = owner
+	request.Repo = repo
+	request.Number = number
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListEntries(ctx, request.(ListEntriesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListEntries")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListEntriesResponseObject); ok {
+		if err := validResponse.VisitListEntriesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// Search operation middleware
+func (sh *strictHandler) Search(w http.ResponseWriter, r *http.Request, params SearchParams) {
+	var request SearchRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.Search(ctx, request.(SearchRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "Search")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SearchResponseObject); ok {
+		if err := validResponse.VisitSearchResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // DeleteSession operation middleware
 func (sh *strictHandler) DeleteSession(w http.ResponseWriter, r *http.Request) {
 	var request DeleteSessionRequestObject
@@ -2692,112 +3981,220 @@ func (sh *strictHandler) CreateSession(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// GetStatus operation middleware
+func (sh *strictHandler) GetStatus(w http.ResponseWriter, r *http.Request) {
+	var request GetStatusRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetStatus(ctx, request.(GetStatusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetStatus")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetStatusResponseObject); ok {
+		if err := validResponse.VisitGetStatusResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSyncStatus operation middleware
+func (sh *strictHandler) GetSyncStatus(w http.ResponseWriter, r *http.Request) {
+	var request GetSyncStatusRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSyncStatus(ctx, request.(GetSyncStatusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSyncStatus")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSyncStatusResponseObject); ok {
+		if err := validResponse.VisitGetSyncStatusResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"7H0Nbxs5kvZfIfpdILt427LjONmND4uD13FmfJevsz07wEU5meouSVx3kxqSbVkX+L8fqsj+Zkty7MwO",
-	"bg5YLGK7m10sPqzPh5yvUaLypZIgrYmOv0ZLrnkOFjT9dFLYhdL4rxRMosXSCiWj4+gD11qtmFVsWWQZ",
-	"0/BLAcYappYgIWXTNVuCWmYQM6Xxp6myhpkiWTBu2BtYgkz5VFnGZcouQKpbbmEUxZHAwX8pQK+jOJI8",
-	"h+g44k6GODLJAnKOwoAs8uj4c+Q+EsURjh99iSO7XuIrxmoh59H9fRy9E7mw/QlcLYDlylgmLOQGJ8Kl",
-	"WYFmK2EXQ5JkNFZTkBRmvMhsdPzyII5yfidyFOz5Af4kpP+pEktIC3PQJNeHIp+CDgvW1OkzwyQ9Wgm1",
-	"5HZRy+T+GMURPi80pNGx1QU0hdwiyceVhI1LrGGpjLBKCzBMzZhdCMN4kqhCWvZHzpagjZK40hz/f86l",
-	"MBxH+dOQIhV9siUjv3sHcm4X0fGro9A6kpSfcOpBlZXi2AW3TK2kYXYBteTrAe2VgmxQ3jbBPvE5XKkb",
-	"kGHBJNzZyZLPYWLxIac/YPgbNoWZ0jBiH5f8l2IQ//XLQxo7fPkqJNkFLNWmdW1rqFpZ/OyIvQeO6lRs",
-	"CqwwkNLGYKSvIUFxrCERnx/+ZUjE4UWthXvmxQqvov/wTosYFOQeXzZLJQ2Q2TvT2lm9REkLkuwHXy4z",
-	"kRCu95daTTPI//8/jKJlr7/0Bw2z6Dj6f/u1Vd13fzX7n9xb7nvt2Z7INVN2AZrNuMgKDSNSj3+TLHFi",
-	"Q4b4RLahn4qUGZWDXQg5R3UttVqCtsJNbKpoLn7+U6Uy4DK6j6NMzYVs/KmxRrVaP/vHyN42zK2a/gMS",
-	"i8OcqjwHac/lsqAPdb+errt76uXLF6/IWFYLFG+RgUYZ+riwlz+eBNTEEvojEykphVsLGv/wX58P9l7z",
-	"vdmXr3+OXx3d/yHqfT2O3ojZLDRkx0wnCy7nYAJK5wYmZsED6o2jBfB08I+50jCZicyNs9lRlN9n+BKj",
-	"lxASknG25NoKnrFUzGYsE8aSkH0QqFxYi0rufuuUhk79qJ0BF9wwqdiS22TBZsqZB/Sq2/bDR/e5tyID",
-	"/LqXh2vN1/iz/0hfmh+E/bGYMg0zMkxoxlYLlYETZ6Y0ExhtiP+GESMtkWQrbtiyQJM2B7fTtMrpZTcr",
-	"YZ1qYgpKcr5mGU9uyinL1JttmyxKLwgs43qOqlcSBlRKL4TAU0gxE5A6mZ1tlcDGEf28tzcXdhwxAwm+",
-	"gB6WBBmF4FnobKcwosSHksxpMDBad6uVyG3gtJxTvUA1cFqIdZKFNuobzWeBmOxnNGCo1oRnGWgCVgYz",
-	"VC8pB0Uo9zFqTBWWGZCpkHMmbMjYOXPT01jirBQ9tBNSSWBv20JQ3biJi2XKLaQTHpwySJpyil8gjGbc",
-	"WGb4LaQjdjI1IC1b+ac0MPTPShIQZkrnOGaEw+9ZkUMIHbcCVqEtfVUBP+f6BlLmHoyZUdpC2trEvUHb",
-	"8++ApoEUWoGGvitxBlFRKjmwYzIhgfmhnLNzlseyKYBEJGzAQN/l9CYlBrSUZAIkbiC1kkykZGAIpU6U",
-	"mBnLpxnaIJEBmhFhGKTCK7ETP250dHGEc9wWsscu+mlP6ujg9autoxuRwjaoX+Iz+Kzl2k52k8c9u/vo",
-	"HcCINIrLiI4G8XqIh109YeXBUcbTG4Kc3527915izrfJLmwato5cHrCZQno5l1N1F4axwD89M7TPK4cm",
-	"NPnJQNBCj+2sF/ru3wWstloHN+6g7JhN9Ze0kmF3YS7UKmSpO+lYX1WfNARsLrq17e7SSTc4t4tGHv00",
-	"c6zyo61q31W0dcjyNpJEilTaNR+BISYuazDdCESun7qvozXFAZxV52yqrK8kNXTetH+u7PPwgctKxYax",
-	"dUsTm5ag1tkFzHoKb4wTD9apuqugVtvyjE3a5mkq8KWmz27MjFe1vE2zcnkm2kYX89fpR3/EZAHJzUBq",
-	"0gjWKPaE5IZplWXFcsTGEcYw46i5ybgGzCLckMy52LX/rWU3Ep3vGsjDV9U/bgxuwzjCpNn9a+niwSim",
-	"TwRKgph5Z7BBTWkZnPaD+Y1hXsankO2+gd/h4yELhfHfhCdW3Aq79kHjbqGerEqKIVhzX6voBqBrl9i0",
-	"MOY3j3DeIqaQp9o9VBHktH3gjudLgsfnyL+MWSImVmtVsMOU8bkKLsI3bzN8FYWapJAII0JzctnNM8Pc",
-	"k6x8MgC8pmnj5sbQTKUq36RU0sXcAxjky6VWt5T6+PxqUikiqmStDMMGWBrLLTSL22ilcNhMGZdagZ63",
-	"QudGPC6ss4eb/VPLJlWFY/dy3KizkyTlTqi2eV/zFejjhu1pbrCuFWmlkT2gVygdNJAUYfQ8J5W/HuwN",
-	"CPUO0QnH9AHCDsGlBZsQilKdvwmHtU620IScAQhMJgvV+S7FHVvAHUvFXFhDbZVxVAK5QmewPuCKpNuw",
-	"QU/F/vMhed9D2NAbMZeQ7gnptRnyS7kImh5Xh8GFoEfQL2sqsBoy/LgBfJ06D1dX+C23XE98BWTnjM4J",
-	"+sz4OggrDGhfGawsrZD21VEQEFWptGn9VGJVwm1wd5YL0BNEaJYKs8z4mqrbnVUlB7jgt1Bl/IHk3ohp",
-	"BhPdiSzbX/pRrVjO5brdyMmUBmYWamWcgtk7KrUU1he3xjLRwC1cgsHN7vtjMcqmIWgWxzIKNph6m6Ks",
-	"InvMNVYx9mAJA9DygT5BIaWQczYtRJYGotBCZHZz+WUqJMfolhsaxPqlKCTNbhx1nd3hweGrveeHe88P",
-	"r54fHB/g//4zuPYuAuqiZfpy9pf01UHwjVvQYbfmOiIZcAPM8rkXMYXbvni3B6Pno4NwQ7SVjPlvVXLG",
-	"tbJCS9Cs2PYs15bwc0vYVdY0gn6xMBu8/ErpRlGG/E1c9Zp5mkIaMw05eumY5Sp1dVelmQYEYLo9rytr",
-	"E06SIWcXUljZ8ulJf/H2lL0+evln5ltJLAXLRRZIxMuwIljm/RnTMfKpfn4rdG3e6TIjZAJVrUq0iqsI",
-	"ddz9Mt5YEEZkpBDKSnzVK+fJQkjYw5CQfoHPj9hHtN0YyRyzKU/LmCgey0JinAHSioRblHim9FSkKcgY",
-	"zclkpgqZxixRcpaJxMbN2Y3lXNhFMZ340n/MNLcwobY8/lRIfstFhmLEDLGlJc+cWWrujuozA+kBLsTW",
-	"Xs2WdegovVOKp+RIGMYtk2oVVLt/eDLkw6pY3amQ5dziQsyZAX0LmmVqboID1/up4iu8fP26wVc4alSy",
-	"Ght0KMYsn+0j5KeLc6ZhBhoQhiLFRZ+tUUZSiQc+vo2ROZ+qwh5PMy5vSg+oZOayEyczoxYsmO0blv5a",
-	"R7bVxiUsB/dpkWVbU29ekgooiDSJBpB+MUF7VxrqQ3Bq4pgJSERmYD3f8syAmzJ5ZWEow3LzR3c7Yie+",
-	"DI0SSKZmM9DUdXNjD0RHT1oPoF4QPRiAwMYWZ1mQ7YO48ZsY1fue65t0KI79X1uQcHFW+qBc/5FFjFKX",
-	"G4Mi0ljVkloWZuE8DMg629hNWvrmEHY2VlWEmfABDlozf/BOzdPPhB2VoX2qwIWpGVjGJXODMZ+2+xI4",
-	"LmVzp4e302+9wPN/BZXvX1DZsdu+JaSiJqieJFxOcFcNQ9uD2HCRNmGe8zVtxz6JKx7L2o3QtuXmBtJq",
-	"O1A5wtBGID3zjFm14jplfCynmstkQctM2qU2k3NCVNIzKgcliWzBEi5H7NwSFFIw+FmqsHsv5R0Ulymu",
-	"NMUlkBk4rrale43C1bHsTC1VrVSy2oIPqmb5bllV1KoNSb/AVbm2uMd4cL9tVK2eshjWMPzBcpjLiLto",
-	"iXsBRSiiae/yfrcpbZmd4WrHQPUo9tTJrXUlSvhLmiUNFpYWZ7mh+V/2/UsM5jwF3GXc0QI8HycVs1kg",
-	"/npgoLOJNiJsOAG46iRZXlz0nl7UcEzzLa5fzGaTRSFvwlKgPkxTIeWeu4Gl4800JQxKtTM4hJxoWGbr",
-	"iVWDiUrN2BCGaDyukGQqdouSnoWlDdWeOCZ/t6Adh3jXopwnKoT1UVZ/k0Jr/CThpMuu8U9SWJ0pOQdN",
-	"PDcUSdhwbVhpMReSZ5Mtnx+ARFzKRcukZqxG2MD3Cktcok0zDcnf3BtBjtpA6eWb+SIhrhEub7lZeaUO",
-	"JZmBW9A8C0/5odySLt9qlz0VMlmVs/COpM1PaZiC5oZsrFDHujeE2mr/3gljH8sPaBvUb2cHuHG2MG0C",
-	"TYEiz7lej9iJuUHnj1FgyT+UAClZgn+pYbBHUYYPEqsH6EhBi/fVZVT9k3g9cOvdVBlannz6dPHx72dR",
-	"HF2c/cdPZ5dXk9MfTz78cHYZxdHpx/fvzz5cBePMZu7Ds+zjLDr+vDNV6Eu8Oc0NlvscJdZrWlSmiEzc",
-	"BvKRm/FuJKTLoA8ndqd3Re6jM4pDqwJGx2k/wCOGXE+Vs4i0tIB1DtJxgDv4lyqZ6HNjcNBnhmpUUAf+",
-	"dQnaY+PN7uTdc2vcAZEHUHXJaPkWih1YFhNO706Y8T0eaowiVP5RGMvI9EKgoQJ3S6HBPChq8Z8YDBOm",
-	"wDVm8DOG3mDNMm5BVwk5u0TsMiWTAQ60ga0B3vs+87AhVNyclR8wqEWRDjZCPah9ePHu7O0V7jDqL3ED",
-	"7rDb+Q8/XlXVlWbii4+j/cAHgrbiUszludy8sYwvEbKpVisDmk15ckNBn6O1r8rO99/evnUBoaPLB9oO",
-	"vuzfsLYvnx9upZjia5Nb0GImhk63ffr30zNWPoLJpKG2TZaBnANbUVBQNCJV54mFgWZ5pnuipyHW0Ytg",
-	"OT0VGhI7KbQYKqi7J6hsHfwuq9pFzbNXB0d/GQDkhM+DlvCqXp9nhv1kQO+dzIlJ3A7RPTo7H6RV2GwL",
-	"aO26a9HRQQjbnsgQOmRE7FHHOyMHYoDKOGoJMmZG1Zm/xajHeW9h6/LbjVQrNIaqOurW6sigx99zprSP",
-	"/Ti626Na0d4tz4rAG1VmvUcdr4jgAHvcWpDW5eb0ixUX1g2Yly2rdfkD1QIoYad6kteG63UG2Jobi5Y1",
-	"5/7xFPoNhHkn4EBs9g3U428nltcT3lKzaZ8iWWyaH/mMpNDCri9RVjctM+TEruoNgy4/xF3whxhjZyWn",
-	"69IQjspDiyQ5+aHaxyysXboTe0LO1AZqddxvDlXHhnzBpsGh4zdgqhNI+Vj+8c3Z5fkPH/YODg6ex+zk",
-	"zQX9608jdlGeS6TWw79dfvzgDISR/AYmCfqVmYAsNfFYou91z128PWUvXrx4zX66OnWWH7RWuv5jqPfs",
-	"BuZj6Vu712hAruutnXDp2oxMydFYjuUZempX3eOsPECJ2bvlQhq0D7412ytUCjqcBmPZZQ+VXKw69GF/",
-	"9No4+tOIXZZHG4kHO5aNajO1ZxIu0drgAL7MwI4OjtzSGJ4DmqDqeCSFO2NZ2Si4E8bSxDADc7q6gbUB",
-	"u4fRWHrMrv+1po7/dVwcHBy+ohn+9Tr23xNyPpbXX2nfx93Dv/fXTm2yyA1LVVJgAAqps4sgqfg550Iy",
-	"Z+doPYRk1/t8KfZvn1+P2CmthBnLHAM0srUYRHueinuvYWapjJqJBKQBV/WjHiy55uhkyZMF7B2ODuqT",
-	"tI3f4f5zWZxH+cmnczaFhfCYphLzT+ejquZ6HNGvTj6dRw0WS/R8dOBGwynypYiOoxfETnEmgHb1vijP",
-	"Lcwh4DA/SpfHVCwPDLWmXDtXVNa0NUVfbW46YayNrJhJOgHtTw4SKlZ8TYf//u6SIqe3io12nmI+AdYd",
-	"rohbVyQMZGv1I/vueP19vPVBOq69w3P+TgZM/1qHlg8PDjYcWX7YUWU31cBB5SvPoTRV7UrpFFqr0iSV",
-	"uValvyMh/MlqDvvu1PV9C3hkYhrRB9myRUlo6xxEsGyhstTxA/ic4gQHrC84qAPZ/lcc5n4Qa++VsUxD",
-	"ggavrMa74lXMgCcLptXKGcrVYu2bWQ1u6agHnHceV33gBE6y+3Bm+CT7bjzUfx4otz9Z35eww8Pu9o7v",
-	"D3U6dhQ6l+/z8FljgR8L6W6zkPBD8XIdY++A4P0u6TMI5+pMLW0eNIFTaBhAFWMc5MinBOrW1kL/6kV0",
-	"J1ho99FdLmWnXdKmGLGTbMXXpnEW21VFYtcYxJS+e7K3EkJYZlXI5JY7p3Vu6tfbRd8ddK15Ddja5iKT",
-	"yXXmVs38fRhPAcb2/S4tIDqD2r3kZzaET9cq9EDs+c/3EH1Hlb6HIR2WvPTH6urnhUJr70JWJmRTC2Ve",
-	"UurBUZWDW/LEB6blEXZe5i0+kU5hmal1XkbcU3AcJEj9fTGMyzWuEsphvBgBXVv+fbVt+ZC+PQ37G9Xt",
-	"c77o+POXHlC7PO9S+6Rvp3oC8/5X6jjf73/FH+/3Eb9m/6sjCdxvwigRAb8pxKNrbHb0qLs+6y+J+q6m",
-	"iGY8tHNapKjH7p9vplOWy1wWiHZd6P1mHyicWWQpitKM76ry20xkELuqLro9111t9W+r/N713Ht9did9",
-	"36m1mnPm9wW3fqdzAHvl2j2Vj3MBkB+U8Yyqf45C0uP+fTveauICleSUCaUYiJ6aiEEhkb9egsoEcXW1",
-	"DeKLF3SXBMvEDVCZJZxmlM3L3yaYSLV/8+3iJ8FR66ap+3adEcO9+x6Gnz/Zt6nBGYCtNwBWqZt2i/HR",
-	"ljNNG5QJX0zrXu/TwF5pWx22mpD2lcgHYDr1t18F7ecFcH/e1899A6wJzWQchWQ55Eqv/cHiGaxYLmRh",
-	"wRCpUBgmKWUwVmlIR4woya1rn0zNm2le+OQqff4qR7H5wic/XuZqfXTnE12E4681CoZVdBXY78pe04wH",
-	"TLSjFD1tWNC4qIobxlv3ZD3KNleU+CCQGz5iqtJ1XBPCapfhnX3g1qQRO8uX1sG5yZKtbrDyJNgwpjwL",
-	"9TcGqvjrDuySmkfiksLQtZCNns+3ZeTN23G+K9RpIYawjn98mlikMo2FpE5UyUuZdW85C+I9jny/r3NA",
-	"nN+6ToIrSdr1EmH5wZOvMW31rsMTStiJZECgRbw7uy1VjXZ3YtLUl5P1sYuf/I2C9zsFHY1rp3YKOX5N",
-	"bFJri66NezRIL2CZ8fLk6KPAuqtxdi+Y4ZgZp0kcNN/Lc7K2ErAau3NVA90XV6tSZuySt43ht2qcf3KT",
-	"ozMKa7YCf2a+R6Ojg0SmSf9C0dy/x7I+7lAdWVpTty/nN5hUHlMAQ5ENz/CTYBxzh5uxvG4fer0uc0sn",
-	"cg7G8DnQfq7OdFQMWyc5t21acDU5YepUw7Dr+gDr9Yj9LOxiLMvOtS20hJSpWcnPatwV0xyiOs17PfL9",
-	"YcatRUPTaJRQSsMyNQ9VfS+LaS58ivy7MSxNmu1vNJkpE8/HGpdLkCnZDr956p06mLQ82JzUfBTvKzsQ",
-	"A+u4M78bfDWpQr+y52rSqAb8V3lZcas/1AqwGfdXfpa+5rEofM/1DWaeIoOALyu/6jlCTiq6cEOqYUfX",
-	"4iZlEOILn8nUNLl9fmf5C5y51gJT4LJDcHhwVLkM921/NnnFqVHTD8ne0HdLpm9vVY9CFwtRN0MV9qkr",
-	"9jiyGzfUJokHHP0p6jptsLPKZvsuJFfyymOZqJQOwsCd5wXGzduehKkaKnzOhTTWsxfmck9IqgfEY0ml",
-	"t5pRZio2NOswzUqfVtUciBQhszXKsVwfV/MwwDMXnkvy3olSN8LVlg0gLkRVE6/I0GMZZEOfVFN3dRIE",
-	"qKETViGPetrkwkXfx8B4cvJgLTeFuArWKu4v/qJHuw0wk39NZ+iUNDCPBiPXtSlIgFPiTJ0qabUK3SLh",
-	"WuNS7VE5a9T6TyT0/ksET7sH3wopzAKB7NA90LJsj9BgWX7+gh7JXSniHCQdWIg8I438lR8vTMjUtyJx",
-	"GHeQl1bzhBbVVweoddcvNiCeSpqfJPNUEtj7PVg/Uil0uHLR5YXRQQdZb/0mCZFIEWWZ3Y/u2tz9sXdo",
-	"alW9rA4H3zu7DPitu5Zd2LLFaygItr5kVP1nLm7dDbvbLk4nRmNNoLQLrYr5ghh7nSaXv/yA8p7Gl8oq",
-	"8f2X+/8JAAD//w==",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

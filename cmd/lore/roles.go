@@ -18,6 +18,8 @@ import (
 	"github.com/donaldgifford/lore/internal/github/act"
 	"github.com/donaldgifford/lore/internal/ingest"
 	"github.com/donaldgifford/lore/internal/observability"
+	"github.com/donaldgifford/lore/internal/seal"
+	"github.com/donaldgifford/lore/internal/search"
 	"github.com/donaldgifford/lore/internal/service"
 	"github.com/donaldgifford/lore/internal/store"
 	"github.com/donaldgifford/lore/internal/temporal"
@@ -30,7 +32,11 @@ func runAPI(args []string, stdout, stderr io.Writer) int {
 		if err := r.openStore(ctx); err != nil {
 			return err
 		}
-		signIn, err := r.signIn(ctx)
+		metrics, err := observability.NewMetrics(r.meters)
+		if err != nil {
+			return err
+		}
+		signIn, err := r.signIn(ctx, metrics)
 		if err != nil {
 			return err
 		}
@@ -42,10 +48,33 @@ func runAPI(args []string, stdout, stderr io.Writer) int {
 			return err
 		}
 		reader := store.NewReader(r.store)
+		health := store.NewHealth(r.store)
+		searchOpts := &service.SearchOptions{Reader: reader, Index: health, Metrics: metrics}
+		if r.cfg.Search.Enabled() {
+			sc, err := r.searchClient(r.cfg.Search.SearchKeyFile)
+			if err != nil {
+				return err
+			}
+			searchOpts.Engine = sc
+		}
+		// The status page's report, computed on a timer: its handler
+		// reads only the last one, so it answers while Postgres is down.
+		statusOpts := &service.StatusOptions{
+			Reader: health, Temporal: &temporalStatus{Client: c, TaskQueue: tcfg.TaskQueue},
+			SearchEnabled: r.cfg.Search.Enabled(), RepairEvery: r.cfg.Sync.RepairEvery, Logger: r.log,
+		}
+		if tr, ok := signIn.sealer.(*seal.Transit); ok {
+			statusOpts.Sealer = tr
+		}
+		status := service.NewStatus(statusOpts)
+		r.background("status", status.Run)
 		srv := api.NewServer(&api.Options{
 			Build: api.Build{Version: version, Commit: commit, Date: date},
 			Auth:  signIn.auth,
 			Inbox: service.NewInbox(reader, nil),
+			Threads: service.NewThreads(&service.ThreadsOptions{
+				Reader: reader, WebBase: signIn.webBase, BodiesStored: r.cfg.Sync.CommentBodies,
+			}),
 			Review: service.NewReview(&service.ReviewOptions{
 				Reader: reader, State: store.NewReviews(r.store), Tokens: signIn.tokens, WebBase: signIn.webBase,
 				Actions: service.ActionOptions{
@@ -54,10 +83,13 @@ func runAPI(args []string, stdout, stderr io.Writer) int {
 					Actor: func(ctx context.Context, p *auth.Person, fn func(context.Context, *act.Client) error) error {
 						return act.As(ctx, signIn.tokens, p, fn)
 					},
-					Hinter: &dispatch.Starter{Client: c, TaskQueue: tcfg.TaskQueue, Debounce: r.cfg.Sync.Debounce},
-					Logger: r.log,
+					Hinter:  &dispatch.Starter{Client: c, TaskQueue: tcfg.TaskQueue, Debounce: r.cfg.Sync.Debounce},
+					Logger:  r.log,
+					Metrics: metrics,
 				},
 			}),
+			Search: service.NewSearch(searchOpts),
+			Status: status,
 			Logger: r.log,
 		})
 		mux.Handle(api.BasePath+"/", srv.Handler())
@@ -87,15 +119,15 @@ func runIngest(args []string, stdout, stderr io.Writer) int {
 			return err
 		}
 		w := r.writer()
-		if err := metrics.ObserveOutbox(w.OutboxDepth); err != nil {
+		if err := metrics.ObserveOutbox(w.OutboxDepthByKind); err != nil {
 			return err
 		}
 		d := dispatch.NewDispatcher(w,
 			&dispatch.Starter{Client: c, TaskQueue: tcfg.TaskQueue, Debounce: r.cfg.Sync.Debounce}, r.log, 0)
 		r.background("dispatcher", d.Run)
-		mux.Handle(ingest.Path, ingest.NewHandler(&ingest.Options{
+		mux.Handle(ingest.Path, observability.ServerSpans(ingest.Path, ingest.NewHandler(&ingest.Options{
 			Config: r.cfg, Secrets: secrets, Store: w, Metrics: metrics, Logger: r.log, Wake: d.Wake,
-		}))
+		})))
 		return nil
 	})
 }
@@ -121,9 +153,17 @@ func runWorker(args []string, stdout, stderr io.Writer) int {
 		if err != nil {
 			return err
 		}
-		w := worker.New(&worker.Options{
+		opts := &worker.Options{
 			Config: r.cfg, Temporal: c, Worker: wc, Store: r.writer(), Metrics: metrics, Logger: r.log,
-		})
+		}
+		var sc *search.Client
+		if r.cfg.Search.Enabled() {
+			if sc, err = r.searchClient(r.cfg.Search.IndexKeyFile); err != nil {
+				return err
+			}
+			opts.Search = sc
+		}
+		w := worker.New(opts)
 		r.health.Add(observability.Check{Name: "worker", Check: func(context.Context) error {
 			if !w.Started() {
 				return errors.New("not started")
@@ -131,6 +171,13 @@ func runWorker(args []string, stdout, stderr io.Writer) int {
 			return nil
 		}})
 		r.background("worker", w.Run)
+		if sc != nil {
+			starter := &dispatch.Starter{Client: c, TaskQueue: wc.TaskQueue}
+			st := opts.Store
+			r.background("search index watch", func(ctx context.Context) error {
+				return worker.WatchIndex(ctx, st, sc, starter, r.log)
+			})
+		}
 		return nil
 	})
 }

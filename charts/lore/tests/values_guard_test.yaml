@@ -62,7 +62,26 @@ tests:
       lore.tokens.transit.tokenSecret.name: ""
     asserts:
       - failedTemplate:
-          errorPattern: "needs tokenSecret.name or tokenFile"
+          errorPattern: "needs kubernetes.enabled, tokenSecret.name or tokenFile"
+
+  - it: fails when the OpenBao login and a token are both set
+    template: templates/config.yaml
+    set:
+      lore.tokens.transit.kubernetes:
+        enabled: true
+        role: lore-api
+    asserts:
+      - failedTemplate:
+          errorPattern: "kubernetes.enabled and a token"
+
+  - it: fails when the OpenBao login names no role
+    template: templates/config.yaml
+    set:
+      lore.tokens.transit.tokenSecret.name: ""
+      lore.tokens.transit.kubernetes.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "lore.tokens.transit.kubernetes.role is required"
 
   - it: fails when the UI has no origin
     template: templates/config.yaml
@@ -108,6 +127,17 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "chart-managed env vars are shadowed: extraEnv\\[LISTEN_ADDR\\]"
+
+  - it: fails when extraEnv shadows the tracing endpoint once it is set
+    template: templates/api.yaml
+    set:
+      tracing.endpoint: http://otel-collector.monitoring:4318
+      extraEnv:
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: http://elsewhere:4318
+    asserts:
+      - failedTemplate:
+          errorPattern: "chart-managed env vars are shadowed: extraEnv\\[OTEL_EXPORTER_OTLP_ENDPOINT\\]"
 
   - it: fails when a role's extraEnv shadows one
     template: templates/api.yaml
@@ -160,3 +190,4 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "lore.apps needs at least one GitHub App"
+

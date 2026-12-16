@@ -10,6 +10,7 @@ import (
 	"go.temporal.io/sdk/activity"
 
 	"github.com/donaldgifford/lore/internal/github/read"
+	"github.com/donaldgifford/lore/internal/observability"
 	"github.com/donaldgifford/lore/internal/platform/github"
 	"github.com/donaldgifford/lore/internal/store"
 	"github.com/donaldgifford/lore/internal/store/db"
@@ -195,8 +196,18 @@ func (a *Activities) RedeliverFailed(ctx context.Context, in *workflows.RepairIn
 		}
 		out.Redelivered++
 		mark = min(mark, d.first.ID-1)
-		a.log.InfoContext(ctx, "asked for a failed delivery again",
-			"app", in.App, "delivery_id", d.last.GUID, "event", d.last.Event, "status_code", d.last.StatusCode)
+		a.log.InfoContext(
+			ctx,
+			"asked for a failed delivery again",
+			observability.FieldApp,
+			in.App,
+			observability.FieldDeliveryID,
+			d.last.GUID,
+			observability.FieldEvent,
+			d.last.Event,
+			"status_code",
+			d.last.StatusCode,
+		)
 	}
 	for id := range held {
 		if err := a.store.SaveLastDelivery(ctx, id, mark); err != nil {
@@ -302,7 +313,7 @@ const (
 	versionsChunk = 500
 )
 
-// FindStaleThreads finds the pull requests GitHub changed since the last
+// FindStaleThreads finds the pull requests and issues GitHub changed since the last
 // successful repair and hints the SyncThread of each one the store is
 // behind on. The hints are deep: after an outage the comments made
 // during it are as missing as the state.
@@ -337,7 +348,7 @@ func (a *Activities) FindStaleThreads(ctx context.Context, in *workflows.RepairI
 		t := &stale[i]
 		err = a.start.SyncThread(ctx,
 			store.ThreadRef{InstallationID: inst.ID, RepoID: t.Repo.ID, Owner: t.Repo.Owner, Repo: t.Repo.Name, Number: t.Number},
-			workflows.Hint{Class: workflows.ClassRepair, Deep: true, At: now})
+			&workflows.Hint{Class: workflows.ClassRepair, Deep: true, At: now, Issue: t.Issue})
 		activity.RecordHeartbeat(ctx, i)
 	}
 	res.Stale = len(stale)
@@ -349,7 +360,7 @@ func (a *Activities) FindStaleThreads(ctx context.Context, in *workflows.RepairI
 			msg = err.Error()
 		}
 		if serr := a.store.SaveRepair(ctx, inst.ID, store.InstallationSync{}, msg); serr != nil {
-			a.log.WarnContext(ctx, "record failed repair", "installation_id", inst.ID, "error", serr)
+			a.log.WarnContext(ctx, "record failed repair", observability.FieldInstallationID, inst.ID, observability.FieldError, serr)
 		}
 		return res, err
 	}
@@ -359,8 +370,9 @@ func (a *Activities) FindStaleThreads(ctx context.Context, in *workflows.RepairI
 	return res, nil
 }
 
-// changedThreads searches for the account's pull requests updated
-// between from and through, oldest first.
+// changedThreads searches for the account's pull requests and issues
+// updated between from and through, oldest first. One search finds both,
+// so issues cost the repair no more queries than their own results.
 //
 // GitHub serves at most 1,000 results of a search, whatever the paging,
 // so a long outage in a busy account cannot be read as one query. Each
@@ -386,7 +398,7 @@ func (a *Activities) changedThreads(
 	}
 
 	for {
-		q := fmt.Sprintf("is:pr user:%s updated:%s..%s sort:updated-asc",
+		q := fmt.Sprintf("user:%s updated:%s..%s sort:updated-asc",
 			inst.AccountLogin, from.UTC().Format(time.RFC3339), through.UTC().Format(time.RFC3339))
 		cursor := ""
 		for pages := 0; ; pages++ {
@@ -405,7 +417,7 @@ func (a *Activities) changedThreads(
 				break
 			}
 			if pages >= maxSameSecondPages {
-				return out, fmt.Errorf("%w: more than %d pull requests of %s were updated at %s",
+				return out, fmt.Errorf("%w: more than %d threads of %s were updated at %s",
 					github.ErrPermanent, maxSameSecondPages*searchPage, inst.AccountLogin, from.UTC().Format(time.RFC3339))
 			}
 			cursor = res.Page.EndCursor

@@ -2,12 +2,14 @@ package read
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/donaldgifford/lore/internal/github/wire"
+	"github.com/donaldgifford/lore/internal/platform/github"
 	"github.com/donaldgifford/lore/internal/store"
 )
 
@@ -75,6 +77,41 @@ fragment pull on PullRequest {
   repository { databaseId name owner { login } }
 }`
 
+// issueFields is everything a sync needs of one issue: its own fields,
+// why it was closed, its labels and assignees, and how many comments it
+// has. It shares the actor fragment with pullFields.
+const issueFields = `
+fragment issue on Issue {
+  id
+  number
+  title
+  body
+  state
+  stateReason
+  locked
+  createdAt
+  updatedAt
+  closedAt
+  author { ...actor }
+  labels(first: 100) { nodes { name color description } }
+  assignees(first: 100) { nodes { databaseId login name avatarUrl } }
+  comments { totalCount }
+  repository { databaseId name owner { login } }
+}`
+
+// actorFragment is the actor fragment alone, for queries without a pull
+// request.
+const actorFragment = `
+fragment actor on Actor {
+  __typename
+  login
+  avatarUrl
+  ... on User { databaseId name }
+  ... on Bot { databaseId }
+  ... on Organization { databaseId }
+  ... on Mannequin { databaseId }
+}`
+
 // filesPage is how many changed files the pull request query carries. A
 // pull request with more has the rest read with ThreadFiles.
 const filesPage = "100"
@@ -84,6 +121,21 @@ const (
   repository(owner: $owner, name: $name) { pullRequest(number: $number) { ...pull } }
   rateLimit { cost remaining resetAt }
 }` + pullFields
+
+	issueQuery = `query Issue($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { issue(number: $number) { ...issue } }
+  rateLimit { cost remaining resetAt }
+}` + issueFields + actorFragment
+
+	issuesQuery = `query Issues($owner: String!, $name: String!, $states: [IssueState!], $first: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    issues(states: $states, first: $first, after: $after, orderBy: {field: UPDATED_AT, direction: DESC}) {
+      nodes { ...issue }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+  rateLimit { cost remaining resetAt }
+}` + issueFields + actorFragment
 
 	threadFilesQuery = `query ThreadFiles($owner: String!, $name: String!, $number: Int!, $after: String!) {
   repository(owner: $owner, name: $name) {
@@ -111,7 +163,11 @@ const (
   search(type: ISSUE, query: $q, first: $first, after: $after) {
     issueCount
     pageInfo { hasNextPage endCursor }
-    nodes { ... on PullRequest { number updatedAt repository { databaseId name owner { login } } } }
+    nodes {
+      __typename
+      ... on PullRequest { number updatedAt repository { databaseId name owner { login } } }
+      ... on Issue { number updatedAt repository { databaseId name owner { login } } }
+    }
   }
   rateLimit { cost remaining resetAt }
 }`
@@ -416,6 +472,14 @@ func (p *pullNode) latestReviews(repo RepoRef) ([]store.Entry, error) {
 	return out, nil
 }
 
+// threadMissing reports whether a query found the repository but not the
+// thread: GitHub answers NOT_FOUND for a number that is not a pull
+// request (an issue's, say) or not an issue, with the repository
+// resolved. A repository it cannot resolve is the caller's ErrNotFound.
+func threadMissing(err error, repoFound bool) bool {
+	return repoFound && errors.Is(err, github.ErrNotFound)
+}
+
 func vars(owner, name string, number int) map[string]any {
 	return map[string]any{"owner": owner, "name": name, "number": number}
 }
@@ -432,6 +496,9 @@ func (c *Client) Thread(ctx context.Context, owner, name string, number int) (*S
 	}
 	err := c.gh.GraphQL(ctx, threadQuery, vars(owner, name, number), &out)
 	c.spent(out.RateLimit)
+	if threadMissing(err, out.Repository != nil) {
+		return nil, out.RateLimit, nil
+	}
 	if err != nil {
 		return nil, out.RateLimit, fmt.Errorf("read %s/%s#%d: %w", owner, name, number, err)
 	}
@@ -443,6 +510,155 @@ func (c *Client) Thread(ctx context.Context, owner, name string, number int) (*S
 		return nil, out.RateLimit, err
 	}
 	return &snap, out.RateLimit, nil
+}
+
+// issueNode is an issue as issueFields reads it.
+type issueNode struct {
+	ID          string     `json:"id"`
+	Number      int        `json:"number"`
+	Title       string     `json:"title"`
+	Body        string     `json:"body"`
+	State       string     `json:"state"`
+	StateReason *string    `json:"stateReason"`
+	Locked      bool       `json:"locked"`
+	CreatedAt   time.Time  `json:"createdAt"`
+	UpdatedAt   time.Time  `json:"updatedAt"`
+	ClosedAt    *time.Time `json:"closedAt"`
+	Author      *actorNode `json:"author"`
+	Labels      struct {
+		Nodes []struct {
+			Name        string  `json:"name"`
+			Color       string  `json:"color"`
+			Description *string `json:"description"`
+		} `json:"nodes"`
+	} `json:"labels"`
+	Assignees struct {
+		Nodes []struct {
+			DatabaseID int64  `json:"databaseId"`
+			Login      string `json:"login"`
+			Name       string `json:"name"`
+			AvatarURL  string `json:"avatarUrl"`
+		} `json:"nodes"`
+	} `json:"assignees"`
+	Comments struct {
+		TotalCount int `json:"totalCount"`
+	} `json:"comments"`
+	Repository repoNode `json:"repository"`
+}
+
+// snapshot turns an issue node into the store's mutation. An issue's
+// comment count is its conversation; it has no reviews and no files.
+func (n *issueNode) snapshot() Snapshot {
+	repo := n.Repository.ref()
+	t := &store.ThreadSynced{
+		Thread: store.Thread{
+			RepoID:     repo.ID,
+			Number:     n.Number,
+			ThreadKind: store.ThreadIssue,
+			NodeID:     n.ID,
+			Title:      n.Title,
+			Body:       n.Body,
+			State:      strings.ToLower(n.State),
+			Author:     n.Author.user(),
+			Locked:     n.Locked,
+			CreatedAt:  n.CreatedAt,
+			UpdatedAt:  n.UpdatedAt,
+			ClosedAt:   n.ClosedAt,
+		},
+		CommentsCount: n.Comments.TotalCount,
+		Labels:        make([]store.Label, 0, len(n.Labels.Nodes)),
+		Assignees:     make([]store.User, 0, len(n.Assignees.Nodes)),
+	}
+	if n.StateReason != nil {
+		t.StateReason = strings.ToLower(*n.StateReason)
+	}
+	for _, l := range n.Labels.Nodes {
+		wl := wire.Label{Name: l.Name, Color: l.Color, Description: l.Description}
+		t.Labels = append(t.Labels, wl.Store())
+	}
+	for _, a := range n.Assignees.Nodes {
+		t.Assignees = append(t.Assignees, store.User{ID: a.DatabaseID, Login: a.Login, Name: a.Name, AvatarURL: a.AvatarURL})
+	}
+	return Snapshot{Repo: repo, Thread: t, Comments: n.Comments.TotalCount}
+}
+
+// Issue reads one issue. It returns a nil snapshot, and no error, for an
+// issue that does not exist, was deleted or was transferred away; a
+// repository that is gone or hidden from the installation is
+// github.ErrNotFound.
+func (c *Client) Issue(ctx context.Context, owner, name string, number int) (*Snapshot, Cost, error) {
+	var out struct {
+		Repository *struct {
+			Issue *issueNode `json:"issue"`
+		} `json:"repository"`
+		RateLimit Cost `json:"rateLimit"`
+	}
+	err := c.gh.GraphQL(ctx, issueQuery, vars(owner, name, number), &out)
+	c.spent(out.RateLimit)
+	if threadMissing(err, out.Repository != nil) {
+		return nil, out.RateLimit, nil
+	}
+	if err != nil {
+		return nil, out.RateLimit, fmt.Errorf("read issue %s/%s#%d: %w", owner, name, number, err)
+	}
+	if out.Repository == nil || out.Repository.Issue == nil {
+		return nil, out.RateLimit, nil
+	}
+	// A transferred issue answers from its new repository: here it is
+	// gone.
+	snap := out.Repository.Issue.snapshot()
+	if snap.Repo.Owner != "" && (!strings.EqualFold(snap.Repo.Owner, owner) || !strings.EqualFold(snap.Repo.Name, name)) {
+		return nil, out.RateLimit, nil
+	}
+	return &snap, out.RateLimit, nil
+}
+
+// listVars is the variables of a repository's pull request or issue
+// listing: every state when states is empty.
+func listVars(owner, name string, states []string, first int, after string) map[string]any {
+	v := map[string]any{"owner": owner, "name": name, "first": first, "after": cursor(after)}
+	if len(states) > 0 {
+		v["states"] = states
+	}
+	return v
+}
+
+// Issue states, as Issues filters by them.
+const (
+	IssueOpen   = "OPEN"
+	IssueClosed = "CLOSED"
+)
+
+// Issues reads one page of a repository's issues in the given states
+// (all of them when states is empty), most recently updated first.
+// GitHub's issues connection holds no pull requests.
+func (c *Client) Issues(
+	ctx context.Context, owner, name string, states []string, first int, after string,
+) ([]Snapshot, Page, Cost, error) {
+	var out struct {
+		Repository *struct {
+			Issues struct {
+				Nodes    []issueNode `json:"nodes"`
+				PageInfo Page        `json:"pageInfo"`
+			} `json:"issues"`
+		} `json:"repository"`
+		RateLimit Cost `json:"rateLimit"`
+	}
+	v := listVars(owner, name, states, first, after)
+	err := c.gh.GraphQL(ctx, issuesQuery, v, &out)
+	c.spent(out.RateLimit)
+	if err != nil {
+		return nil, Page{}, out.RateLimit, fmt.Errorf("list issues of %s/%s: %w", owner, name, err)
+	}
+	if out.Repository == nil {
+		return nil, Page{}, out.RateLimit, nil
+	}
+	nodes := out.Repository.Issues.Nodes
+	snaps := make([]Snapshot, 0, len(nodes))
+	for i := range nodes {
+		snaps = append(snaps, nodes[i].snapshot())
+	}
+	return snaps, out.Repository.Issues.PageInfo, out.RateLimit, nil
 }
 
 // ThreadFiles reads the page of a pull request's changed files after a
@@ -492,10 +708,7 @@ func (c *Client) Pulls(
 		} `json:"repository"`
 		RateLimit Cost `json:"rateLimit"`
 	}
-	v := map[string]any{"owner": owner, "name": name, "first": first, "after": cursor(after)}
-	if len(states) > 0 {
-		v["states"] = states
-	}
+	v := listVars(owner, name, states, first, after)
 	err := c.gh.GraphQL(ctx, pullsQuery, v, &out)
 	c.spent(out.RateLimit)
 	if err != nil {
@@ -522,6 +735,8 @@ type Updated struct {
 	Repo      RepoRef
 	Number    int
 	UpdatedAt time.Time
+	// Issue is true for an issue, false for a pull request.
+	Issue bool
 }
 
 // SearchResult is one page of a search.
@@ -542,6 +757,7 @@ func (c *Client) UpdatedThreads(ctx context.Context, q string, first int, after 
 			IssueCount int  `json:"issueCount"`
 			PageInfo   Page `json:"pageInfo"`
 			Nodes      []struct {
+				Typename   string    `json:"__typename"`
 				Number     int       `json:"number"`
 				UpdatedAt  time.Time `json:"updatedAt"`
 				Repository repoNode  `json:"repository"`
@@ -558,11 +774,13 @@ func (c *Client) UpdatedThreads(ctx context.Context, q string, first int, after 
 	res := SearchResult{Total: out.Search.IssueCount, Page: out.Search.PageInfo}
 	for i := range out.Search.Nodes {
 		n := &out.Search.Nodes[i]
-		// A result that is not a pull request decodes as an empty node.
+		// A result that is neither decodes as an empty node.
 		if n.Number == 0 {
 			continue
 		}
-		res.Threads = append(res.Threads, Updated{Repo: n.Repository.ref(), Number: n.Number, UpdatedAt: n.UpdatedAt})
+		res.Threads = append(res.Threads, Updated{
+			Repo: n.Repository.ref(), Number: n.Number, UpdatedAt: n.UpdatedAt, Issue: n.Typename == "Issue",
+		})
 	}
 	return res, out.RateLimit, nil
 }

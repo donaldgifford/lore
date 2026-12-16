@@ -17,7 +17,7 @@ export const VIEW_ICONS: Record<ViewId, TablerIcon> = {
   done: IconHistory,
 };
 
-const PAGE_LABELS: Record<string, string> = { "/": "Inbox", "/review": "Review" };
+const PAGE_LABELS: Record<string, string> = { "/": "Inbox", "/review": "Review", "/search": "Search" };
 
 // labelFor names the page a path belongs to, for the top bar.
 export function labelFor(pathname: string): string {

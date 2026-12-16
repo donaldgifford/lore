@@ -8,6 +8,7 @@ import (
 
 	"github.com/donaldgifford/lore/internal/api/gen"
 	"github.com/donaldgifford/lore/internal/auth"
+	"github.com/donaldgifford/lore/internal/observability"
 )
 
 // publicOperations are the operations api/openapi.yaml declares with
@@ -16,6 +17,7 @@ import (
 // document.
 var publicOperations = map[string]bool{
 	"GetMeta":       true,
+	"GetStatus":     true,
 	"CreateSession": true,
 	"DeleteSession": true,
 }
@@ -65,6 +67,9 @@ func (s *Server) authenticate(next gen.StrictHandlerFunc, operationID string) ge
 			WriteProblem(w, r, status, code, "")
 			return nil, nil
 		}
+		if id, ok := person.UserID(); ok {
+			noteUser(ctx, id)
+		}
 		ctx = auth.WithPrincipal(ctx, person)
 		return next(ctx, w, r.WithContext(ctx), request)
 	}
@@ -82,7 +87,7 @@ func (s *Server) failure(ctx context.Context, err error) (status int, code Code)
 	}
 	// Anything else here is GitHub, the store or the sealer not
 	// answering. The error is logged, never sent.
-	s.log.ErrorContext(ctx, "request failed", "error", err, "request_id", requestIDFrom(ctx))
+	s.log.ErrorContext(ctx, "request failed", observability.FieldError, err, observability.FieldRequestID, requestIDFrom(ctx))
 	return http.StatusServiceUnavailable, CodeUnavailable
 }
 

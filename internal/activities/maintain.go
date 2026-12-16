@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/donaldgifford/lore/internal/observability"
+	"github.com/donaldgifford/lore/internal/search"
 	"github.com/donaldgifford/lore/internal/store"
 	"github.com/donaldgifford/lore/internal/workflows"
 )
@@ -56,8 +58,41 @@ func (a *Activities) Maintain(ctx context.Context) (*workflows.Maintained, error
 		}
 		if outcomes[0] == store.OutcomeApplied {
 			out.PurgedRepos++
-			a.log.InfoContext(ctx, "removed the threads of a repository out of scope", "repo_id", id)
+			a.log.InfoContext(ctx, "removed the threads of a repository out of scope", observability.FieldRepoID, id)
 		}
 	}
+	if out.DeletedIndexes, err = a.deleteStaleIndexes(ctx, now); err != nil {
+		return nil, err
+	}
 	return out, nil
+}
+
+// retiredIndexAge is how long a replaced pair of indexes is kept, so that
+// going back to it is a one-row change for that long.
+const retiredIndexAge = time.Hour
+
+// deleteStaleIndexes deletes the Meilisearch indexes of the pairs that
+// were replaced more than retiredIndexAge ago, and of builds that never
+// went live, and then forgets them.
+func (a *Activities) deleteStaleIndexes(ctx context.Context, now time.Time) (int, error) {
+	if a.search == nil {
+		return 0, nil
+	}
+	stale, err := a.store.StaleSearchIndexes(ctx, now.Add(-retiredIndexAge))
+	if err != nil {
+		return 0, err
+	}
+	for _, suffix := range stale {
+		pair := search.PairNamed(suffix)
+		for _, uid := range []string{pair.Threads, pair.Entries} {
+			if err := a.search.DeleteIndex(ctx, uid); err != nil {
+				return 0, err
+			}
+		}
+		if err := a.store.DeleteSearchIndex(ctx, suffix); err != nil {
+			return 0, err
+		}
+		a.log.InfoContext(ctx, "deleted a replaced search index", "suffix", suffix)
+	}
+	return len(stale), nil
 }

@@ -1,0 +1,139 @@
+{{- if include "lore.search.bundled" . -}}
+{{- $s := .Values.search -}}
+{{- $name := include "lore.search.fullname" . -}}
+# The bundled Meilisearch (search.mode=bundled). The index is derived from
+# the store: lore rebuilds it on an empty volume, which is what a new
+# minor version of Meilisearch starts on (lore.search.claim).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "lore.search.claim" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "lore.role.labels" (list . "meilisearch") | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with $s.bundled.persistence.storageClassName }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $s.bundled.persistence.size }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "lore.role.labels" (list . "meilisearch") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 7700
+      targetPort: http
+      protocol: TCP
+  selector:
+    {{- include "lore.role.selectorLabels" (list . "meilisearch") | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "lore.role.labels" (list . "meilisearch") | nindent 4 }}
+spec:
+  replicas: 1
+  revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
+  # One pod owns the volume: the old one stops before the new one starts.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "lore.role.selectorLabels" (list . "meilisearch") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "lore.role.selectorLabels" (list . "meilisearch") | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # lore's own security context: Meilisearch runs as the same nonroot
+      # user on a read-only root, writing only its volume and /tmp.
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: meilisearch
+          image: "{{ $s.bundled.image.repository }}:{{ $s.bundled.image.tag }}"
+          imagePullPolicy: {{ $s.bundled.image.pullPolicy }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: 7700
+              protocol: TCP
+          env:
+            - name: MEILI_MASTER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $s.existingSecret }}
+                  key: {{ $s.keys.master }}
+            - name: MEILI_ENV
+              value: production
+            - name: MEILI_DB_PATH
+              value: /meili_data/data.ms
+            # Sized by the pod and not by the node, which Meilisearch
+            # would otherwise measure.
+            - name: MEILI_MAX_INDEXING_MEMORY
+              value: {{ $s.bundled.maxIndexingMemory | quote }}
+            - name: MEILI_MAX_INDEXING_THREADS
+              value: {{ $s.bundled.maxIndexingThreads | quote }}
+            - name: MEILI_NO_ANALYTICS
+              value: "true"
+            # One JSON object a line, without colour codes.
+            - name: MEILI_EXPERIMENTAL_LOGS_MODE
+              value: json
+            {{- if .Values.serviceMonitor.enabled }}
+            # /metrics is off unless asked for, and answers only the
+            # master key (meilisearch-servicemonitor.yaml sends it).
+            - name: MEILI_EXPERIMENTAL_ENABLE_METRICS
+              value: "true"
+            {{- end }}
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 2
+            periodSeconds: 10
+          {{- with $s.bundled.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: data
+              mountPath: /meili_data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ include "lore.search.claim" . }}
+        - name: tmp
+          emptyDir: {}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

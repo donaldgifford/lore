@@ -20,6 +20,16 @@
 //     repositories that have been out of scope for the grace period.
 //   - InstallationWorkflow, one per installation in use: the rate
 //     budget.
+//   - IndexBatch, the one writer of the search index (IMPL-0002 question
+//     5), keyed index-batch. The dispatcher starts it while index rows
+//     wait; it writes them a batch at a time and ends when none is left.
+//   - ReindexAll, keyed reindex: builds a new pair of indexes from the
+//     store a page at a time and makes it live, queueing what changed
+//     meanwhile. The worker starts it when there is no live pair, or an
+//     old or a missing one; lore admin reindex and rebuild start it too.
+//   - VerifyIndex, nightly with a search block and from lore admin
+//     verify-index: compares the index with the store and queues what
+//     differs.
 //
 // # The budget
 //

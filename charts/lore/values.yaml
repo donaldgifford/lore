@@ -29,6 +29,20 @@ config:
   # -- Log level (published as LOG_LEVEL)
   logLevel: info
 
+# Traces from the three roles and the UI's BFF, exported over OTLP/HTTP.
+# Off while endpoint is empty: nothing is set, and nothing is exported.
+tracing:
+  # -- OTLP/HTTP endpoint of a collector, e.g. http://otel-collector.monitoring:4318
+  # (published as OTEL_EXPORTER_OTLP_ENDPOINT). Empty turns tracing off
+  endpoint: ""
+  # -- Sampler (published as OTEL_TRACES_SAMPLER): parentbased_always_on,
+  # always_on, always_off, traceidratio, parentbased_traceidratio or
+  # parentbased_always_off
+  sampler: parentbased_always_on
+  # -- Sampler argument (published as OTEL_TRACES_SAMPLER_ARG): the ratio
+  # for the ratio samplers. Empty leaves it unset
+  samplerArg: ""
+
 # lore.hcl, rendered into a ConfigMap and mounted at /etc/lore/lore.hcl
 # in every role. The keys follow the file's blocks (examples/lore.hcl);
 # a key left out keeps the service's default. Secrets are never values:
@@ -76,6 +90,22 @@ lore:
         name: ""
         # -- Its key
         key: token
+      # Log in to OpenBao as the api role's ServiceAccount (Kubernetes
+      # auth), in place of `tokenSecret` or `tokenFile`: no OpenBao token
+      # is kept in the cluster. RUNBOOK-0001 has the policy and role.
+      kubernetes:
+        # -- Log in through OpenBao's Kubernetes auth method
+        enabled: false
+        # -- The auth method's mount (default `kubernetes`)
+        mount: ""
+        # -- The OpenBao role to log in as. Required when enabled
+        role: ""
+        # -- The audience of the projected token: the one the OpenBao
+        # role is bound to
+        audience: openbao
+        # -- How long a projected token lives; the kubelet replaces it
+        # before then
+        expirationSeconds: 3600
       caSecret:
         # -- A Secret holding the CA bundle OpenBao's certificate is
         # checked against
@@ -155,6 +185,54 @@ temporal:
     scopes: []
     # -- The `audience` parameter, for IdPs that take one
     audience: ""
+
+search:
+  # -- Where search runs: `disabled` (no search), `bundled` (the chart
+  # runs one Meilisearch) or `external` (`url` names one). The index is
+  # derived from the store, so the chart can own it.
+  mode: disabled
+  # -- Meilisearch's base URL, for `external`. Bundled mode sets its own.
+  url: ""
+  # -- The Secret with the keys below. Required unless disabled.
+  existingSecret: ""
+  keys:
+    # -- Key of the key the api role searches with
+    # @default -- `master` when bundled, else `search-key`
+    search: ""
+    # -- Key of the key the worker writes the index with
+    # @default -- `master` when bundled, else `index-key`
+    index: ""
+    # -- Key of the bundled Meilisearch's master key
+    master: master-key
+  bundled:
+    image:
+      # -- The bundled Meilisearch's image
+      repository: getmeili/meilisearch
+      # -- Its tag. The volume is named after its minor version, so a new
+      # minor starts on an empty index, which lore rebuilds.
+      # renovate: datasource=docker depName=getmeili/meilisearch
+      tag: v1.60.1
+      # -- Pull policy
+      pullPolicy: IfNotPresent
+    persistence:
+      # -- Size of the index's volume claim
+      size: 10Gi
+      # -- Its StorageClass; empty takes the cluster's default
+      storageClassName: ""
+    # -- MEILI_MAX_INDEXING_MEMORY. Meilisearch otherwise takes two
+    # thirds of the node's memory, not of its own limit, and is killed
+    # for it. Keep it well under `resources.limits.memory`.
+    maxIndexingMemory: 512 MiB
+    # -- MEILI_MAX_INDEXING_THREADS. Meilisearch otherwise takes half the
+    # node's cores, not its own CPU share.
+    maxIndexingThreads: 2
+    # -- Resources of the bundled Meilisearch
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        memory: 1Gi
 
 api:
   # -- Replicas of the api role
@@ -336,14 +414,23 @@ secrets:
   existingSecret: ""
 
 serviceAccount:
-  # -- Create a ServiceAccount, shared by every pod of the release
+  # -- Create the ServiceAccounts: one for the api role, and one the
+  # other pods share
   create: true
   # -- Mount its token into the pods. lore does not talk to Kubernetes.
   automount: false
   # -- Annotations for the ServiceAccount
   annotations: {}
-  # -- Override the ServiceAccount name
+  # -- Override the shared ServiceAccount's name
   name: ""
+  # The api role's own ServiceAccount, the identity it logs in to OpenBao
+  # with
+  api:
+    # -- Override its name (default `<fullname>-api`; without `create`,
+    # the shared one)
+    name: ""
+    # -- Annotations for it
+    annotations: {}
 
 # -- Pod annotations
 podAnnotations: {}
@@ -388,19 +475,27 @@ readinessProbe:
 networkPolicy:
   # -- Create NetworkPolicies that hold the release to its two ways in:
   # the UI and the webhook endpoint. The api role then takes requests
-  # from the UI's pods only, and the worker none. Needs a CNI that
-  # enforces NetworkPolicy.
+  # from the UI's pods only, and the worker none. A bundled Meilisearch
+  # takes requests from the api role, the worker and `metricsFrom`
+  # only. Needs a CNI that enforces NetworkPolicy.
   enabled: false
   # -- Peers that may reach the UI and the webhook endpoint (the ingress
   # controller's pods, as NetworkPolicy `from` entries). Empty allows
   # any source.
   ingressFrom: []
+  # -- The UI's own peers: set `ingressFrom` here to replace the shared
+  # list for the UI alone (an empty list allows any source)
+  ui: {}
+  # -- The webhook endpoint's own peers: set `ingressFrom` here to
+  # replace the shared list for ingest alone (GitHub's hook ranges, say)
+  ingest: {}
   # -- Peers that may scrape the metrics ports (Prometheus). Empty
   # allows any source.
   metricsFrom: []
 
 serviceMonitor:
-  # -- Create a Prometheus ServiceMonitor over the three roles
+  # -- Create a Prometheus ServiceMonitor over the three roles, and one
+  # over a bundled Meilisearch that scrapes with its master key
   enabled: false
   # -- Scrape interval
   interval: 30s
@@ -418,8 +513,11 @@ prometheusRule:
   # -- Per-alert overrides, each accepting `enabled`, `for`, `severity`
   # and `threshold`: `replicasUnavailable`, `containerRestarting`,
   # `webhookUnverified`, `webhookFailed`, `webhookDelay` (seconds),
-  # `syncLag` (seconds), `outboxBacklog` (rows) and `budgetLow` (the
-  # fraction of the rate limit left).
+  # `syncLag` (seconds), `outboxBacklog` (rows), `budgetLow` (the
+  # fraction of the rate limit left), `tokenRefreshFailed` and
+  # `visibilityRefreshFailed` (failures a second), `indexLag` (seconds),
+  # `indexFailed` (failed IndexBatch writes a second) and
+  # `indexUnexpected` (differences the index check found unqueued, a day).
   alerts: {}
 
 dashboards:
@@ -431,6 +529,19 @@ dashboards:
     grafana_dashboard: "1"
   # -- Annotations, for a sidecar that reads the folder from one
   annotations: {}
+  # The dashboard for grafana-operator: a GrafanaDashboard that reads the
+  # ConfigMap above. Needs dashboards.enabled.
+  grafanaOperator:
+    # -- Render a GrafanaDashboard (grafana.integreatly.org/v1beta1)
+    enabled: false
+    # -- Label selector of the Grafana instances that take the dashboard,
+    # e.g. `{matchLabels: {dashboards: grafana}}`. Required when enabled
+    instanceSelector: {}
+    # -- Grafana folder to put the dashboard in. Empty: the operator's
+    # default
+    folder: ""
+    # -- Let a Grafana in another namespace take the dashboard
+    allowCrossNamespaceImport: false
 
 # -- Additional environment variables for the api, ingest and worker
 # containers (must not collide with the chart-managed env vars: the

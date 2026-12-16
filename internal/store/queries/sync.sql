@@ -29,6 +29,9 @@ JOIN pulls p USING (repo_id, number)
 WHERE t.repo_id = @repo_id AND p.head_sha = @head_sha AND t.state = 'open'
 ORDER BY t.number;
 
+-- name: GetThreadKind :one
+SELECT kind FROM threads WHERE repo_id = @repo_id AND number = @number;
+
 -- name: ListThreadVersions :many
 SELECT t.repo_id, t.number, t.updated_at
 FROM threads t
@@ -51,6 +54,19 @@ ON CONFLICT (repo_id) DO UPDATE SET
     backfill_started_at = COALESCE(repo_sync.backfill_started_at, excluded.backfill_started_at),
     backfill_done_at    = excluded.backfill_done_at,
     updated_at          = now();
+
+-- name: UpsertIssueSync :exec
+INSERT INTO repo_sync (repo_id, issues_state, issues_cursor, issues_started_at, issues_done_at, updated_at)
+VALUES (
+    @repo_id, @issues_state, @issues_cursor, now(),
+    CASE WHEN @issues_state::text = 'done' THEN now() END, now()
+)
+ON CONFLICT (repo_id) DO UPDATE SET
+    issues_state      = excluded.issues_state,
+    issues_cursor     = excluded.issues_cursor,
+    issues_started_at = COALESCE(repo_sync.issues_started_at, excluded.issues_started_at),
+    issues_done_at    = excluded.issues_done_at,
+    updated_at        = now();
 
 -- name: GetInstallationSync :one
 SELECT * FROM installation_sync WHERE installation_id = @installation_id;
@@ -75,7 +91,7 @@ LEFT JOIN repo_sync s ON s.repo_id = r.id
 WHERE r.installation_id = @installation_id
   AND r.in_scope
   AND r.removed_at IS NULL
-  AND COALESCE(s.backfill_state, 'pending') <> 'done'
+  AND (COALESCE(s.backfill_state, 'pending') <> 'done' OR COALESCE(s.issues_state, 'pending') <> 'done')
 ORDER BY r.id;
 
 -- name: SetLastDelivery :exec

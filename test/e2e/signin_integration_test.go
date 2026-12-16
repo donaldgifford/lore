@@ -7,11 +7,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/donaldgifford/lore/internal/api/gen"
 	"github.com/donaldgifford/lore/internal/github/user"
@@ -311,10 +316,13 @@ func TestNothingLeaks(t *testing.T) {
 	if !strings.Contains(string(narrowed.body), "canarytext") {
 		t.Fatalf("alice's view of the canary does not show it: %s", narrowed.body)
 	}
-	for _, suffix := range []string{"", "/diff", "/comments"} {
-		a := s.call(http.MethodGet, canaryPull+suffix, insider, nil)
+	for _, path := range []string{
+		canaryPull, canaryPull + "/diff", canaryPull + "/comments", canaryThread, canaryThread + "/entries",
+		"/search?q=canarytext", "/search?q=canarytext&in=comments", "/search?q=path:canarytext", "/search?q=label:canarytext-label",
+	} {
+		a := s.call(http.MethodGet, path, insider, nil)
 		if a.status != http.StatusOK || !strings.Contains(string(a.body), "canarytext") {
-			t.Fatalf("alice's GET %s = %d %s, want 200 showing the canary", canaryPull+suffix, a.status, a.body)
+			t.Fatalf("alice's GET %s = %d %s, want 200 showing the canary", path, a.status, a.body)
 		}
 	}
 
@@ -322,15 +330,46 @@ func TestNothingLeaks(t *testing.T) {
 		if !bytes.Equal(body, before[call]) {
 			t.Errorf("%s changed when a private repository appeared:\n before %s\n after  %s", call, before[call], body)
 		}
-		if hit, found := containsAny(string(body), []string{vault.Name, "4444444", "canarytext"}); found {
+		if hit, found := containsAny(string(body), []string{vault.Name, "4444444", "canarytext"}); found && !strings.Contains(call, "/search") {
 			t.Errorf("%s mentions %q", call, hit)
+		}
+	}
+
+	// A search echoes how it read the query, so the name it was asked
+	// for is in its answer: past that, a repository the outsider cannot
+	// see and one that does not exist answer alike, and no search
+	// answer holds the canary's text beyond the query's own words.
+	hidden := s.call(http.MethodGet, "/search?q=repo:acme/"+canaryRepo, outsider, nil)
+	missing := s.call(http.MethodGet, "/search?q=repo:acme/no-such-repo", outsider, nil)
+	if hidden.status != http.StatusOK || !bytes.Equal(bytes.ReplaceAll(hidden.body, []byte(canaryRepo), []byte("no-such-repo")), missing.body) {
+		t.Errorf("repo: of a hidden and of a missing repository differ:\n hidden  %s\n missing %s", hidden.body, missing.body)
+	}
+	for call, body := range ask(outsider) {
+		if !strings.Contains(call, "/search") {
+			continue
+		}
+		var res gen.SearchResult
+		if err := json.Unmarshal(body, &res); err != nil {
+			t.Fatalf("%s: %v", call, err)
+		}
+		res.Query = gen.SearchQuery{}
+		raw, err := json.Marshal(res)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if hit, found := containsAny(string(raw), []string{vault.Name, "4444444", "canarytext"}); found {
+			t.Errorf("%s mentions %q beyond the query", call, hit)
 		}
 	}
 }
 
 // TestNoSecretInLogs runs a sign-in, a refresh and a sign-out at debug
 // level and looks for anything that should never be written down.
+//
+// It also records every span, and holds the spans to the same standard,
+// and both to never naming the private repository (IMPL-0002 Phase 2).
 func TestNoSecretInLogs(t *testing.T) {
+	spans := recordSpans(t)
 	s := startSignIn(t)
 	session := s.signIn("alice")
 	s.createSession("not-a-code")
@@ -355,5 +394,129 @@ func TestNoSecretInLogs(t *testing.T) {
 	}
 	if hit, found := containsAny(logs, s.secrets()); found {
 		t.Errorf("the log contains a secret beginning %q", hit[:6])
+	}
+	if strings.Contains(logs, vault.Name) {
+		t.Errorf("the log names the private repository %s", vault.Name)
+	}
+
+	exported := describeSpans(spans.Ended())
+	if !strings.Contains(exported, "github GET") || !strings.Contains(exported, "db ") {
+		t.Fatalf("no GitHub or database span was recorded: nothing was checked\n%s", exported)
+	}
+	if hit, found := containsAny(exported, s.secrets()); found {
+		t.Errorf("a span contains a secret beginning %q", hit[:6])
+	}
+	if strings.Contains(exported, vault.Name) {
+		t.Errorf("a span names the private repository %s", vault.Name)
+	}
+}
+
+// recordSpans installs a tracer provider that keeps every span, for the
+// length of the test.
+func recordSpans(t *testing.T) *tracetest.SpanRecorder {
+	t.Helper()
+	rec := tracetest.NewSpanRecorder()
+	prev := otel.GetTracerProvider()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(rec)))
+	t.Cleanup(func() { otel.SetTracerProvider(prev) })
+	return rec
+}
+
+// describeSpans is everything a span exporter would send of each span:
+// name, attributes, events, links and status.
+func describeSpans(spans []sdktrace.ReadOnlySpan) string {
+	var b strings.Builder
+	for _, sp := range spans {
+		fmt.Fprintf(&b, "%s status=%s %s\n", sp.Name(), sp.Status().Code, sp.Status().Description)
+		for _, a := range sp.Attributes() {
+			fmt.Fprintf(&b, "  %s=%s\n", a.Key, a.Value.String())
+		}
+		for _, e := range sp.Events() {
+			fmt.Fprintf(&b, "  event %s\n", e.Name)
+			for _, a := range e.Attributes {
+				fmt.Fprintf(&b, "    %s=%s\n", a.Key, a.Value.String())
+			}
+		}
+		for _, l := range sp.Links() {
+			fmt.Fprintf(&b, "  link %s\n", l.SpanContext.TraceID())
+		}
+	}
+	return b.String()
+}
+
+// TestStatusNamesNothing: the status, which anyone may read, names no
+// repository, account or installation and holds no number, so it counts
+// nothing either; its detail is for admins, and names them.
+func TestStatusNamesNothing(t *testing.T) {
+	s := startSignIn(t)
+	s.seed(&vault)
+	_, err := s.writer.AppendAndApply(t.Context(), store.Event{
+		Key: "seed:installation", Source: store.SourceSync, InstallationID: installation.ID, ObservedAt: s.now(),
+		Mutation: &store.InstallationUpserted{Installation: store.Installation{
+			ID: installation.ID, App: appName, Account: store.User{ID: accountID, Login: account, Type: "Organization"}, RepositorySelection: "all",
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.status.Refresh(t.Context())
+
+	res := s.call(http.MethodGet, "/status", "", nil)
+	if res.status != http.StatusOK {
+		t.Fatalf("GET /status = %d %s", res.status, res.body)
+	}
+	// api and web are words a status could hold for itself: every name
+	// is held to whole values, and the longer ones to any part of one.
+	if hit, found := containsAny(string(res.body), []string{vault.Name, account, fmt.Sprint(vault.ID)}); found {
+		t.Errorf("GET /status names %q: %s", hit, res.body)
+	}
+	names := map[string]bool{api.Name: true, web.Name: true, account + "/" + api.Name: true, fmt.Sprint(installation.ID): true}
+	var doc any
+	if err := json.Unmarshal(res.body, &doc); err != nil {
+		t.Fatal(err)
+	}
+	var walk func(path string, v any)
+	walk = func(path string, v any) {
+		switch v := v.(type) {
+		case float64:
+			t.Errorf("GET /status holds a number at %s: %v", path, v)
+		case string:
+			if names[v] && !strings.HasSuffix(path, ".id") {
+				t.Errorf("GET /status names %q at %s", v, path)
+			}
+		case map[string]any:
+			for k, x := range v {
+				walk(path+"."+k, x)
+			}
+		case []any:
+			for i, x := range v {
+				walk(fmt.Sprintf("%s[%d]", path, i), x)
+			}
+		}
+	}
+	walk("$", doc)
+	var st gen.Status
+	if err := json.Unmarshal(res.body, &st); err != nil {
+		t.Fatal(err)
+	}
+	if st.CheckedAt == nil || len(st.Components) == 0 {
+		t.Errorf("GET /status = %s, want a refreshed report", res.body)
+	}
+	for _, c := range st.Components {
+		if c.Id == gen.Postgres && c.State != gen.Operational {
+			t.Errorf("postgres = %s through the api role's grants, want operational", c.State)
+		}
+	}
+
+	if got := s.call(http.MethodGet, "/status/sync", s.signIn("bob"), nil); got.status != http.StatusForbidden {
+		t.Errorf("GET /status/sync as bob = %d, want 403", got.status)
+	}
+	got := s.call(http.MethodGet, "/status/sync", s.signIn("alice"), nil)
+	var sync gen.SyncStatus
+	if err := json.Unmarshal(got.body, &sync); err != nil || got.status != http.StatusOK {
+		t.Fatalf("GET /status/sync as alice = %d %s", got.status, got.body)
+	}
+	if len(sync.Installations) != 1 || len(sync.Installations[0].Repositories) != 3 {
+		t.Errorf("GET /status/sync = %s, want the installation and its three repositories", got.body)
 	}
 }

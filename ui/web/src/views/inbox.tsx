@@ -1,12 +1,9 @@
 import { EmptyState } from "@donaldgifford/design-system/blocks/empty-state";
 import { PageHeader } from "@donaldgifford/design-system/blocks/page-header";
-import { Time } from "@donaldgifford/design-system/blocks/time";
 import { Badge } from "@donaldgifford/design-system/components/badge";
 import { Button } from "@donaldgifford/design-system/components/button";
-import { Checkbox } from "@donaldgifford/design-system/components/checkbox";
 import { Skeleton } from "@donaldgifford/design-system/components/skeleton";
 import { isApiError } from "@donaldgifford/design-system/lib/errors";
-import { cn } from "@donaldgifford/design-system/lib/utils";
 import { RouteErrorLayout } from "@donaldgifford/design-system/shell/route-error";
 import { Kbd } from "@donaldgifford/design-system/shell/top-bar";
 import { IconInbox } from "@tabler/icons-react";
@@ -14,8 +11,8 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { type InboxRow, type Narrow, parseNarrow, rowId, useInboxView } from "../api/inbox";
-import { ChecksBadge, Delta, ReviewBadge, StateBadge } from "../components/badges";
 import { InboxFilters } from "../components/inbox-filters";
+import { ThreadRow } from "../components/thread-row";
 import { useKeys } from "../lib/keys";
 import { DEFAULT_VIEW, isViewId, type ViewId, VIEWS } from "./views";
 
@@ -187,52 +184,31 @@ interface RowProps {
   onHover: () => void;
 }
 
-function InboxRowItem({ row, view, narrow, active, selected, onSelect, onHover }: RowProps) {
-  const { owner, name } = row.repository;
+// InboxRowItem is the shared row, whose names narrow the inbox and whose
+// title opens the review screen.
+function InboxRowItem({ row, view, narrow, ...rest }: RowProps) {
   const narrowTo = (o: string, r?: string) => parseNarrow({ owner: o, repo: r, author: narrow.author });
   return (
-    <li
-      data-active={active || undefined}
-      onMouseEnter={onHover}
-      className={cn("relative flex items-start gap-3 border-b px-3 py-2.5 last:border-b-0", active && "bg-muted/60", selected && "bg-primary/10")}
-    >
-      {active ? <span aria-hidden="true" className="absolute inset-y-0 left-0 w-0.5 bg-primary" /> : null}
-      <Checkbox className="relative z-10 mt-1" checked={selected} onCheckedChange={onSelect} aria-label={`Select ${owner}/${name}#${row.number}`} />
-      <div className="min-w-0 flex-1 space-y-1">
-        <div className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
-          {/* The names narrow the inbox; they sit above the row's link. */}
-          <span className="relative z-10 truncate">
-            <Link to="/" search={{ view, ...narrowTo(owner) }} className="hover:underline" aria-label={`Only ${owner}`}>
-              {owner}
-            </Link>
-            /
-            <Link to="/" search={{ view, ...narrowTo(owner, name) }} className="hover:underline" aria-label={`Only ${owner}/${name}`}>
-              {name}
-            </Link>
-            <span className="text-foreground">#{row.number}</span>
-          </span>
-          <span>·</span>
-          <span className="truncate">{row.author.login}</span>
-          {row.author.bot ? <Badge variant="outline">bot</Badge> : null}
-        </div>
-        {/* The title is the row's link, stretched over it; the checkbox sits above. */}
-        <Link to="/review" search={{ view, ...narrow, at: rowId(row) }} className="block truncate text-sm font-medium after:absolute after:inset-0 hover:underline">
+    <ThreadRow
+      row={row}
+      {...rest}
+      repo={(owner, name) => (
+        <>
+          <Link to="/" search={{ view, ...narrowTo(owner) }} className="hover:underline" aria-label={`Only ${owner}`}>
+            {owner}
+          </Link>
+          /
+          <Link to="/" search={{ view, ...narrowTo(owner, name) }} className="hover:underline" aria-label={`Only ${owner}/${name}`}>
+            {name}
+          </Link>
+        </>
+      )}
+      title={(className) => (
+        <Link to="/review" search={{ view, ...narrow, at: rowId(row) }} className={className}>
           {row.title}
         </Link>
-        <div className="text-xs text-muted-foreground">{row.reason}</div>
-      </div>
-      <div className="flex shrink-0 flex-col items-end gap-1.5">
-        <div className="flex items-center gap-1.5">
-          <StateBadge pull={row} />
-          <ChecksBadge checks={row.checks} />
-          <ReviewBadge review={row.review_decision} />
-        </div>
-        <div className="flex items-center gap-3 text-xs text-muted-foreground">
-          <Delta additions={row.additions} deletions={row.deletions} />
-          <span className="font-mono">{row.changed_files} files</span>
-          <Time iso={row.last_activity_at} style="relative" className="font-mono" />
-        </div>
-      </div>
-    </li>
+      )}
+      detail={row.reason}
+    />
   );
 }
