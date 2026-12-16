@@ -154,7 +154,7 @@ type translated struct {
 func (h *Handler) logDelivery(ctx context.Context, meta *Meta, got *translated, outcome string, status int) {
 	h.log.InfoContext(ctx, "delivery",
 		observability.FieldDeliveryID, observability.LogSafe(meta.GUID),
-		observability.FieldEvent, metricEvent(meta.Event),
+		observability.FieldEvent, observability.LogSafe(metricEvent(meta.Event)),
 		observability.FieldAction, observability.LogSafe(got.action),
 		observability.FieldApp, meta.App,
 		observability.FieldInstallationID, got.installationID,
@@ -231,8 +231,16 @@ func (h *Handler) record(ctx context.Context, meta *Meta, payload []byte, got *t
 	if terr != nil {
 		// What could be read of it is kept with the error, and nothing of
 		// it is applied.
-		h.log.WarnContext(ctx, "delivery not understood",
-			observability.FieldDeliveryID, observability.LogSafe(meta.GUID), observability.FieldEvent, meta.Event, observability.FieldError, terr)
+		h.log.WarnContext(
+			ctx,
+			"delivery not understood",
+			observability.FieldDeliveryID,
+			observability.LogSafe(meta.GUID),
+			observability.FieldEvent,
+			observability.LogSafe(meta.Event),
+			observability.FieldError,
+			terr,
+		)
 		d.Error, d.Outbox, events = terr.Error(), nil, nil
 		// d.Access stands: it errs towards reading a listing again, and
 		// a revocation must not wait on the rest of the payload.
@@ -241,8 +249,16 @@ func (h *Handler) record(ctx context.Context, meta *Meta, payload []byte, got *t
 	res, err := h.store.AppendDelivery(ctx, &d, events...)
 	switch {
 	case err != nil:
-		h.log.ErrorContext(ctx, "record delivery",
-			observability.FieldDeliveryID, observability.LogSafe(meta.GUID), observability.FieldEvent, meta.Event, observability.FieldError, err)
+		h.log.ErrorContext(
+			ctx,
+			"record delivery",
+			observability.FieldDeliveryID,
+			observability.LogSafe(meta.GUID),
+			observability.FieldEvent,
+			observability.LogSafe(meta.Event),
+			observability.FieldError,
+			err,
+		)
 		return http.StatusServiceUnavailable, OutcomeFailed
 	case res.Duplicate:
 		return http.StatusAccepted, OutcomeDuplicate
