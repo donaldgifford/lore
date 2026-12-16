@@ -70,6 +70,7 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 
 - *(api)* Keep the route pattern on the request line
 - *(ui)* Keep a search's query out of the BFF's error log
+- *(ingest)* Strip line breaks from every client value in delivery logs
 
 ### Refactor
 
