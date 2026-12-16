@@ -41,6 +41,6 @@ docz create adr "Your ADR Title"
 | ADR-0006 | Webhooks as hints, with a debounced sync as the truth | Accepted | 2026-12-12 | Donald Gifford | [0006-webhooks-as-hints-with-a-debounced-sync-as-the-truth.md](0006-webhooks-as-hints-with-a-debounced-sync-as-the-truth.md) |
 | ADR-0007 | Temporal for sync, backfill and repair | Accepted | 2026-12-12 | Donald Gifford | [0007-temporal-for-sync-backfill-and-repair.md](0007-temporal-for-sync-backfill-and-repair.md) |
 | ADR-0008 | Diffs fetched on demand and never stored | Accepted | 2026-12-12 | Donald Gifford | [0008-diffs-fetched-on-demand-and-never-stored.md](0008-diffs-fetched-on-demand-and-never-stored.md) |
-| ADR-0009 | Meilisearch as a derived index of threads and entries | Proposed | 2026-12-15 | Donald Gifford | [0009-meilisearch-as-a-derived-index-of-threads-and-entries.md](0009-meilisearch-as-a-derived-index-of-threads-and-entries.md) |
+| ADR-0009 | Meilisearch as a derived index of threads and entries | Accepted | 2026-12-15 | Donald Gifford | [0009-meilisearch-as-a-derived-index-of-threads-and-entries.md](0009-meilisearch-as-a-derived-index-of-threads-and-entries.md) |
 <!-- markdownlint-restore -->
 <!-- END DOCZ AUTO-GENERATED -->
