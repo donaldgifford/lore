@@ -1,7 +1,7 @@
 ---
 id: ADR-0009
 title: "Meilisearch as a derived index of threads and entries"
-status: Proposed
+status: Accepted
 author: Donald Gifford
 created: 2026-12-15
 ---
