@@ -239,7 +239,7 @@ func (h *Handler) record(ctx context.Context, meta *Meta, payload []byte, got *t
 			observability.FieldEvent,
 			observability.LogSafe(meta.Event),
 			observability.FieldError,
-			terr,
+			observability.LogSafe(terr.Error()),
 		)
 		d.Error, d.Outbox, events = terr.Error(), nil, nil
 		// d.Access stands: it errs towards reading a listing again, and
@@ -257,7 +257,7 @@ func (h *Handler) record(ctx context.Context, meta *Meta, payload []byte, got *t
 			observability.FieldEvent,
 			observability.LogSafe(meta.Event),
 			observability.FieldError,
-			err,
+			observability.LogSafe(err.Error()),
 		)
 		return http.StatusServiceUnavailable, OutcomeFailed
 	case res.Duplicate:
