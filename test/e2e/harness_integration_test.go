@@ -243,7 +243,7 @@ func launch(t *testing.T, withSearch bool) *stack {
 	wg.Go(func() { failed <- dispatcher.Run(runCtx) })
 	wg.Go(func() { failed <- w.Run(runCtx) })
 	if sc != nil {
-		wg.Go(func() { _ = worker.WatchIndex(runCtx, writer, sc, starter, quiet) })
+		wg.Go(func() { _ = worker.WatchIndex(runCtx, writer, sc, starter, nil, quiet) })
 	}
 	t.Cleanup(func() {
 		stop()

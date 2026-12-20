@@ -23,6 +23,12 @@ type IndexHolder interface {
 	Exists(ctx context.Context, uid string) (bool, error)
 }
 
+// RebuiltRecorder takes the time the live pair was built: the
+// lore_index_rebuilt_timestamp_seconds gauge.
+type RebuiltRecorder interface {
+	IndexRebuilt(at time.Time)
+}
+
 // Reindexer starts the one rebuild; *dispatch.Starter is one.
 type Reindexer interface {
 	Reindex(ctx context.Context) error
@@ -36,7 +42,13 @@ type Reindexer interface {
 // being unreachable starts nothing: there is nothing to rebuild into. It
 // runs until ctx ends, as a role's background task, and is no readiness
 // check.
-func WatchIndex(ctx context.Context, st IndexState, ix IndexHolder, r Reindexer, log *slog.Logger) error {
+//
+// Each look also gives rec the live pair's build time, read from the
+// store, so the gauge holds it from a minute after any start of the
+// worker, and whichever process went live, and not only after a rebuild
+// this worker ran. A nil rec records nothing.
+func WatchIndex(ctx context.Context, st IndexState, ix IndexHolder, r Reindexer, rec RebuiltRecorder, log *slog.Logger) error {
+	st = recordingState{IndexState: st, rec: rec}
 	tick := time.NewTicker(IndexWatchEvery)
 	defer tick.Stop()
 	for {
@@ -57,6 +69,20 @@ func WatchIndex(ctx context.Context, st IndexState, ix IndexHolder, r Reindexer,
 		case <-tick.C:
 		}
 	}
+}
+
+// recordingState passes on each read of the live pair's build time.
+type recordingState struct {
+	IndexState
+	rec RebuiltRecorder
+}
+
+func (s recordingState) LiveSearchIndex(ctx context.Context) (store.SearchIndex, bool, error) {
+	live, ok, err := s.IndexState.LiveSearchIndex(ctx)
+	if s.rec != nil && err == nil && ok && live.BuiltAt != nil {
+		s.rec.IndexRebuilt(*live.BuiltAt)
+	}
+	return live, ok, err
 }
 
 // rebuildReason says why the index needs a rebuild, or "" when it does

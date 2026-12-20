@@ -212,13 +212,18 @@ func (w *Writer) IndexWaiting(ctx context.Context) (bool, error) {
 	return ok, nil
 }
 
-// OutboxDepthByKind is how many items of each kind are waiting.
+// OutboxDepthByKind is how many items of each kind are waiting. Every
+// kind is there, at zero when none waits, so the gauge reads 0 for an
+// empty outbox and not nothing.
 func (w *Writer) OutboxDepthByKind(ctx context.Context) (map[string]int64, error) {
 	rows, err := db.New(w.pool).OutboxDepthByKind(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("count outbox: %w", err)
 	}
-	out := make(map[string]int64, len(rows))
+	out := make(map[string]int64, len(OutboxKinds))
+	for _, k := range OutboxKinds {
+		out[string(k)] = 0
+	}
 	for _, r := range rows {
 		out[r.Kind] = r.Depth
 	}

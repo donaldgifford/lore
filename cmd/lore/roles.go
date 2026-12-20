@@ -175,7 +175,7 @@ func runWorker(args []string, stdout, stderr io.Writer) int {
 			starter := &dispatch.Starter{Client: c, TaskQueue: wc.TaskQueue}
 			st := opts.Store
 			r.background("search index watch", func(ctx context.Context) error {
-				return worker.WatchIndex(ctx, st, sc, starter, r.log)
+				return worker.WatchIndex(ctx, st, sc, starter, metrics, r.log)
 			})
 		}
 		return nil

@@ -112,6 +112,9 @@ const (
 	OutboxIndex OutboxKind = "index"
 )
 
+// OutboxKinds is every kind of outbox work.
+var OutboxKinds = []OutboxKind{OutboxSyncThread, OutboxSyncHead, OutboxReconcileInstallation, OutboxIndex}
+
 // IndexRef is the payload of an OutboxIndex item: a thread, or with no
 // Number a whole repository, whose documents are to match the store.
 type IndexRef struct {
