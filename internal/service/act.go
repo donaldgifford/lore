@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/donaldgifford/lore/internal/auth"
+	"github.com/donaldgifford/lore/internal/config"
 	"github.com/donaldgifford/lore/internal/github/act"
 	"github.com/donaldgifford/lore/internal/github/user"
 	"github.com/donaldgifford/lore/internal/observability"
@@ -96,7 +98,8 @@ type Hinter interface {
 type ActionOptions struct {
 	// Enabled is actions.enabled.
 	Enabled bool
-	// Footer is actions.review_footer: the last line of a review.
+	// Footer is actions.review_footer: the last line of a review, its
+	// placeholders filled from the pull request.
 	Footer string
 	Audit  AuditLog
 	Actor  Actor
@@ -213,6 +216,17 @@ func checkReview(in *ReviewInput) error {
 		return fmt.Errorf("%w: a comment-only review needs a summary or a line comment", ErrInvalid)
 	}
 	return nil
+}
+
+// footerFor fills a footer's placeholders from the reviewed pull request.
+// GitHub's owner and repository names hold nothing markdown or a URL
+// reads specially, so they go in as they are.
+func footerFor(footer string, ref PullRef) string {
+	return strings.NewReplacer(
+		config.FooterOwner, ref.Owner,
+		config.FooterRepo, ref.Repo,
+		config.FooterNumber, strconv.Itoa(ref.Number),
+	).Replace(footer)
 }
 
 // withFooter is a review's body as it is sent.
@@ -456,7 +470,7 @@ func (r *Review) SubmitReview(ctx context.Context, p auth.Principal, ref PullRef
 	}
 
 	review := &act.Review{
-		CommitID: in.HeadSHA, Event: in.Event, Body: withFooter(in.Body, r.act.Footer),
+		CommitID: in.HeadSHA, Event: in.Event, Body: withFooter(in.Body, footerFor(r.act.Footer, ref)),
 		Comments: make([]act.ReviewComment, 0, len(in.Comments)),
 	}
 	for i := range in.Comments {

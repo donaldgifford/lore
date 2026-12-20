@@ -99,6 +99,9 @@ tokens {
 actions {
   enabled       = true               # false makes lore read only
   review_footer = "Reviewed in lore" # the last line of a review; "" adds none
+  # It may name the pull request with {owner}, {repo} and {number}, e.g.
+  # a link to its page in lore:
+  # review_footer = "<sub>Reviewed in [lore](https://lore.example.com/t/{owner}/{repo}/{number})</sub>"
 }
 
 # Where the search index lives: Meilisearch. Optional; without it lore runs

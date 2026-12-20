@@ -120,7 +120,8 @@ The chart manages the container environment — the service must honor:
   minor version) or `external`. No role's readiness depends on it.
 - `actions { enabled = false }` in `lore.hcl` makes the service read
   only: nothing is written to GitHub from any path. `review_footer` is
-  the last line of a review sent through lore. The `api` role reads the
+  the last line of a review sent through lore; `{owner}`, `{repo}` and
+  `{number}` in it are the reviewed pull request's. The `api` role reads the
   `TEMPORAL_*` variables too, to tell the worker when someone has acted;
   it starts without Temporal.
 - `getStatus` (`/status`, in the UI outside the sign-in gate) needs no

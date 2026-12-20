@@ -87,6 +87,10 @@ signin {
   logins = ["bob"]
   orgs   = ["partners"]
 }
+
+actions {
+  review_footer = "<sub>Reviewed in [lore](https://lore.test/t/{owner}/{repo}/{number})</sub>"
+}
 `
 
 // syncBuffer is a log sink several goroutines write to.

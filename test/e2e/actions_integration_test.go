@@ -93,7 +93,10 @@ func TestActions(t *testing.T) {
 	s := startSignIn(t)
 	s.seedActions(8)
 	bobs := s.signIn("bob")
-	footer := s.cfg.Actions.ReviewFooter
+	// The footer names the pull request it is on.
+	footer := func(number int) string {
+		return fmt.Sprintf("<sub>Reviewed in [lore](https://lore.test/t/acme/api/%d)</sub>", number)
+	}
 
 	t.Run("an approval is the person's review, at the commit they were shown", func(t *testing.T) {
 		draft := map[string]any{"head_sha": headOf(1), "body": "Looks right.", "comments": []any{}}
@@ -114,7 +117,7 @@ func TestActions(t *testing.T) {
 		}
 		got := pr.Reviews[0]
 		if got.Author.Login != "bob" || got.State != fakegithub.ReviewApproved || got.CommitSHA != headOf(1) ||
-			got.Body != "Looks right.\n\n"+footer || got.ID != sent.Id || sent.State == nil || *sent.State != "APPROVED" {
+			got.Body != "Looks right.\n\n"+footer(1) || got.ID != sent.Id || sent.State == nil || *sent.State != "APPROVED" {
 			t.Errorf("the review on GitHub = %+v (answer %+v), want bob's approval at the head with the footer", got, sent)
 		}
 		row := s.audit()
@@ -167,7 +170,7 @@ func TestActions(t *testing.T) {
 			t.Fatalf("POST reviews = %d %s, want 201", a.status, a.body)
 		}
 		pr, _ := s.gh.Pull(api.ID, 3)
-		if len(pr.Reviews) != 1 || pr.Reviews[0].State != fakegithub.ReviewCommented || pr.Reviews[0].Body != footer {
+		if len(pr.Reviews) != 1 || pr.Reviews[0].State != fakegithub.ReviewCommented || pr.Reviews[0].Body != footer(3) {
 			t.Errorf("the review on GitHub = %+v, want a comment whose body is the footer", pr.Reviews)
 		}
 		a = s.call(http.MethodPost, pullPath(3)+"/conversation", bobs, map[string]string{"body": "Thanks for this."})

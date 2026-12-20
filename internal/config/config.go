@@ -36,6 +36,12 @@ const (
 	DefaultCommentBodies  = true
 	DefaultActionsEnabled = true
 	DefaultReviewFooter   = "Reviewed in lore"
+	// FooterOwner, FooterRepo and FooterNumber are the placeholders a
+	// review footer may hold: the reviewed pull request's owner,
+	// repository and number.
+	FooterOwner  = "{owner}"
+	FooterRepo   = "{repo}"
+	FooterNumber = "{number}"
 	// MaxReviewFooter is the longest review footer, in bytes.
 	MaxReviewFooter     = 200
 	DefaultSessionTTL   = 7 * 24 * time.Hour
@@ -104,7 +110,8 @@ type Actions struct {
 	// GitHub from any path (ADR-0005).
 	Enabled bool
 	// ReviewFooter is the line a review submitted through lore ends
-	// with. Empty adds none.
+	// with. Empty adds none. It may name the pull request with the
+	// FooterFields, e.g. a link to its page in lore.
 	ReviewFooter string
 }
 
