@@ -49,6 +49,32 @@ func TestNoIndexRowsWithoutSearch(t *testing.T) {
 	}
 }
 
+func TestOutboxDepthCountsEveryKind(t *testing.T) {
+	e := newEnv(t)
+	e.writer = store.NewWriter(e.pool, store.WithIndex())
+	depth, err := e.writer.OutboxDepthByKind(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(depth) != len(store.OutboxKinds) {
+		t.Errorf("an empty outbox = %v, want every kind at 0", depth)
+	}
+	for kind, n := range depth {
+		if n != 0 {
+			t.Errorf("an empty outbox has %d of %s, want 0", n, kind)
+		}
+	}
+
+	e.appendAll(t, setup()...)
+	e.appendAll(t, event("pr", 1, synced(publicRepoID, 1, 2, "h", "SUCCESS")))
+	if depth, err = e.writer.OutboxDepthByKind(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if depth[string(store.OutboxIndex)] == 0 || depth[string(store.OutboxSyncHead)] != 0 {
+		t.Errorf("after a pull request = %v, want index work waiting and the other kinds counted", depth)
+	}
+}
+
 func TestIndexRows(t *testing.T) {
 	e := newEnv(t)
 	e.writer = store.NewWriter(e.pool, store.WithIndex())
