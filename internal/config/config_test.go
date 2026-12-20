@@ -96,6 +96,20 @@ actions {
 	}
 }
 
+func TestParseFooterPlaceholders(t *testing.T) {
+	const footer = "<sub>[lore](https://lore.example/t/{owner}/{repo}/{number})</sub>"
+	cfg, diags := config.Parse("lore.hcl", []byte(minimal+`
+actions {
+  review_footer = "`+footer+`"
+}`))
+	if diags.HasErrors() {
+		t.Fatalf("Parse() has errors: %v", diags.Diagnostics)
+	}
+	if cfg.Actions.ReviewFooter != footer {
+		t.Errorf("ReviewFooter = %q, want %q kept as written", cfg.Actions.ReviewFooter, footer)
+	}
+}
+
 func TestParseSearch(t *testing.T) {
 	cfg, diags := config.Parse("lore.hcl", []byte(minimal))
 	if diags.HasErrors() || cfg.Search.Enabled() {
@@ -167,6 +181,11 @@ func TestParseRejects(t *testing.T) {
 		{name: "unknown attribute", src: minimal + `colour = "red"`, want: "colour"},
 		{name: "unknown block", src: minimal + `sweep {}`, want: "sweep"},
 		{name: "footer of two lines", src: minimal + "actions {\n  review_footer = \"a\\nb\"\n}", want: "Invalid review_footer"},
+		{
+			name: "footer with an unknown placeholder",
+			src:  minimal + "actions {\n  review_footer = \"see {repository}\"\n}",
+			want: "{repository} is not a placeholder",
+		},
 		{name: "search without a url", src: minimal + `search { search_key_file = "/k" }`, want: "url"},
 		{name: "search at a bad url", src: minimal + `search { url = "meilisearch:7700" }`, want: "Invalid url"},
 		{name: "search with an empty key file", src: minimal + `search {

@@ -270,6 +270,10 @@ func (b *builder) sync(raw *syncBlock) Sync {
 	return sync
 }
 
+// placeholder finds what reads as a placeholder in a review footer, so a
+// misspelt one fails at start and not in a review on GitHub.
+var placeholder = regexp.MustCompile(`\{[A-Za-z_]+\}`)
+
 func (b *builder) actions(raw *actionsBlock) Actions {
 	actions := Actions{Enabled: DefaultActionsEnabled, ReviewFooter: DefaultReviewFooter}
 	if raw == nil {
@@ -283,6 +287,12 @@ func (b *builder) actions(raw *actionsBlock) Actions {
 		if len(actions.ReviewFooter) > MaxReviewFooter || strings.ContainsAny(actions.ReviewFooter, "\r\n") {
 			b.errorf(raw.ReviewFooterRange, "Invalid review_footer",
 				"The footer is one line of at most %d bytes. An empty string adds none.", MaxReviewFooter)
+		}
+		for _, p := range placeholder.FindAllString(actions.ReviewFooter, -1) {
+			if p != FooterOwner && p != FooterRepo && p != FooterNumber {
+				b.errorf(raw.ReviewFooterRange, "Invalid review_footer",
+					"%s is not a placeholder: the footer may name %s, %s and %s.", p, FooterOwner, FooterRepo, FooterNumber)
+			}
 		}
 	}
 	return actions

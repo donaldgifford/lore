@@ -91,6 +91,14 @@ tests:
           path: data["lore.hcl"]
           pattern: 'review_footer = "via \$\$\{lore\}"'
 
+  - it: keeps a review footer's placeholders as written
+    set:
+      lore.actions.reviewFooter: "[lore](https://lore.example.com/t/{owner}/{repo}/{number})"
+    asserts:
+      - matchRegex:
+          path: data["lore.hcl"]
+          pattern: 'review_footer = "\[lore\]\(https://lore\.example\.com/t/\{owner\}/\{repo\}/\{number\}\)"'
+
   - it: seals tokens with a key file in a local cluster
     set:
       lore.tokens.transit.address: ""

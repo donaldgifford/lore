@@ -171,7 +171,7 @@ dashboard select on.
 | livenessProbe.initialDelaySeconds | int | `5` |  |
 | livenessProbe.periodSeconds | int | `15` |  |
 | lore.actions.enabled | bool | `true` | false makes lore read only: nothing is written to GitHub |
-| lore.actions.reviewFooter | string | the service's own ("Reviewed in lore") | The last line of a review sent through lore; "" adds none |
+| lore.actions.reviewFooter | string | the service's own ("Reviewed in lore") | The last line of a review sent through lore; "" adds none. `{owner}`, `{repo}` and `{number}` are the reviewed pull request's, e.g. `"[lore](https://lore.example.com/t/{owner}/{repo}/{number})"` |
 | lore.admins.logins | list | `[]` | GitHub logins that administer lore and may always sign in |
 | lore.apps | object | `{}` | GitHub Apps by name. Each takes `appId`, `clientId`, `endpoint` (GitHub Enterprise Server), `existingSecret` (the Secret with the App's private key, client secret and webhook secret) and `keys` (`privateKey`, `clientSecret`, `webhookSecret`: the Secret's key names, by default `private-key.pem`, `client-secret` and `webhook-secret`). At least one is required. |
 | lore.retention | object | `{}` | The retention block: `deliveries`, `eventPayloads` |

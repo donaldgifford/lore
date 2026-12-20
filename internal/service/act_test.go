@@ -33,6 +33,24 @@ func TestWithFooter(t *testing.T) {
 	}
 }
 
+func TestFooterFor(t *testing.T) {
+	ref := PullRef{Owner: "acme", Repo: "api", Number: 42}
+	tests := []struct{ footer, want string }{
+		{footer: "Reviewed in lore", want: "Reviewed in lore"},
+		{
+			footer: "[lore](https://lore.example/t/{owner}/{repo}/{number})",
+			want:   "[lore](https://lore.example/t/acme/api/42)",
+		},
+		{footer: "{repo}#{number} {repo}#{number}", want: "api#42 api#42"},
+		{footer: "", want: ""},
+	}
+	for _, tt := range tests {
+		if got := footerFor(tt.footer, ref); got != tt.want {
+			t.Errorf("footerFor(%q) = %q, want %q", tt.footer, got, tt.want)
+		}
+	}
+}
+
 func TestCheckReview(t *testing.T) {
 	line := store.DraftComment{ID: "c", Path: "a.go", Side: SideRight, Line: 1, Body: "x"}
 	tests := []struct {

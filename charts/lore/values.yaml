@@ -121,7 +121,9 @@ lore:
   actions:
     # -- false makes lore read only: nothing is written to GitHub
     enabled: true
-    # -- The last line of a review sent through lore; "" adds none
+    # -- The last line of a review sent through lore; "" adds none.
+    # `{owner}`, `{repo}` and `{number}` are the reviewed pull request's,
+    # e.g. `"[lore](https://lore.example.com/t/{owner}/{repo}/{number})"`
     # @default -- the service's own ("Reviewed in lore")
     reviewFooter: null
 
