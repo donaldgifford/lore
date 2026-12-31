@@ -33,6 +33,18 @@ export function ReviewBadge({ review }: { review: ReviewDecision | "none" }) {
   return <Badge variant="muted">review required</Badge>;
 }
 
+type OwnReview = "approved" | "changes_requested" | "commented";
+
+const ownLabel: Record<OwnReview, string> = { approved: "you approved", changes_requested: "you requested changes", commented: "you commented" };
+
+// OwnReviewBadge is the reader's own review, which GitHub's decision for
+// the branch does not say. stale is a review of a commit that is no
+// longer the head: it is said, and no longer in its colour.
+export function OwnReviewBadge({ state, stale }: { state: OwnReview; stale: boolean }) {
+  const variant: Record<OwnReview, Variant> = { approved: "success", changes_requested: "destructive", commented: "muted" };
+  return <Badge variant={stale ? "muted" : variant[state]}>{stale ? `${ownLabel[state]} an earlier commit` : ownLabel[state]}</Badge>;
+}
+
 // Delta is the size of a change, additions then deletions, in mono.
 export function Delta({ additions, deletions }: { additions: number; deletions: number }) {
   return (

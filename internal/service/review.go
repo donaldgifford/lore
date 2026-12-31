@@ -48,6 +48,7 @@ type ReviewReader interface {
 	PullByName(ctx context.Context, set store.RepoSet, owner, repo string, number int) (store.PullRecord, error)
 	ReviewComments(ctx context.Context, set store.RepoSet, repoID int64, number int) ([]store.ReviewComment, error)
 	CanPush(ctx context.Context, set store.RepoSet, userID, repoID int64) (bool, error)
+	ViewerReview(ctx context.Context, set store.RepoSet, userID, repoID int64, number int) (*store.ViewerReview, error)
 }
 
 // ReviewState is where a person's drafts and viewed files are kept.
@@ -125,6 +126,10 @@ type Pull struct {
 	// CanAct reports whether actions are on: with them off the screen
 	// offers none.
 	CanAct bool
+	// Mine is the person's own review as it stands, nil when they have
+	// none. The screen shows it: GitHub's decision for the branch does not
+	// say what one person did, and is empty where no review is required.
+	Mine *store.ViewerReview
 }
 
 // find resolves ref for p: who they are and the pull request, which is
@@ -162,6 +167,9 @@ func (r *Review) Pull(ctx context.Context, p auth.Principal, ref PullRef) (*Pull
 		return nil, err
 	}
 	if pull.CanPush, err = r.reader.CanPush(ctx, set, id, pull.RepoID); err != nil {
+		return nil, err
+	}
+	if pull.Mine, err = r.reader.ViewerReview(ctx, set, id, pull.RepoID, pull.Number); err != nil {
 		return nil, err
 	}
 	pull.CanAct = r.act.Enabled

@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { inboxKeys } from "../api/inbox";
-import { type DraftInput, headMoved, type HeadMoved, type PullRef, type ReviewEvent, reviewKeys, type Sent, submitReview } from "../api/review";
+import { type DraftInput, headMoved, type HeadMoved, type PullRef, rememberSent, type ReviewEvent, reviewKeys, type Sent, submitReview } from "../api/review";
 
 // Submission is where the review being written stands with GitHub.
 export type Submission =
@@ -18,7 +18,8 @@ export type Submission =
 // changes waits for the second.
 export const confirmWithinMs = 4000;
 
-// catchUpMs is when the inbox is read again after a review is sent. The
+// catchUpMs is when the inbox and the pull request are read again after
+// a review is sent. The
 // worker reads the pull request the moment GitHub takes the review, and
 // the inbox changes when it has: there is nothing to wait on but time.
 const catchUpMs = [1500, 5000];
@@ -45,9 +46,12 @@ export function useSubmit(ref: PullRef, headSha: string, editor: Editor) {
       try {
         const sent = await submitReview(ref, headSha, event, draft);
         clear();
+        // Kept past this screen: coming back to the pull request shows it.
+        rememberSent(client, ref, headSha, event, sent);
         setSubmission({ status: "sent", event, sent });
         const refresh = () => {
           void client.invalidateQueries({ queryKey: inboxKeys.all });
+          void client.invalidateQueries({ queryKey: reviewKeys.pull(ref) });
           void client.invalidateQueries({ queryKey: reviewKeys.comments(ref) });
         };
         refresh();

@@ -628,6 +628,7 @@ export interface components {
             viewer_can_push: boolean;
             /** @description False when lore is read only here. A client then offers no action. */
             actions_enabled: boolean;
+            viewer_review?: components["schemas"]["ViewerReview"];
             repository: components["schemas"]["RepositoryRef"];
             number: number;
             title: string;
@@ -820,6 +821,22 @@ export interface components {
         };
         CommentInput: {
             body: string;
+        };
+        /**
+         * @description The caller's own review of the pull request as it stands: their
+         *     last approval or request for changes, whatever they commented
+         *     afterwards, or a comment-only review when they gave no verdict.
+         *     Absent when they have not reviewed it or their verdict was
+         *     dismissed. `review_decision` is GitHub's answer for the branch
+         *     and does not say this.
+         */
+        ViewerReview: {
+            /** @enum {string} */
+            state: "approved" | "changes_requested" | "commented";
+            /** @description The commit they reviewed. It is the head only when it equals `head_sha`. */
+            commit_sha: string;
+            /** Format: date-time */
+            submitted_at: string;
         };
         /** @description What GitHub made of an action. */
         Sent: {

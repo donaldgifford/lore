@@ -1016,6 +1016,8 @@ components:
         actions_enabled:
           type: boolean
           description: False when lore is read only here. A client then offers no action.
+        viewer_review:
+          $ref: "#/components/schemas/ViewerReview"
         repository:
           $ref: "#/components/schemas/RepositoryRef"
         number:
@@ -1373,6 +1375,26 @@ components:
           type: string
           minLength: 1
           maxLength: 65536
+    ViewerReview:
+      description: |
+        The caller's own review of the pull request as it stands: their
+        last approval or request for changes, whatever they commented
+        afterwards, or a comment-only review when they gave no verdict.
+        Absent when they have not reviewed it or their verdict was
+        dismissed. `review_decision` is GitHub's answer for the branch
+        and does not say this.
+      type: object
+      required: [state, commit_sha, submitted_at]
+      properties:
+        state:
+          type: string
+          enum: [approved, changes_requested, commented]
+        commit_sha:
+          type: string
+          description: The commit they reviewed. It is the head only when it equals `head_sha`.
+        submitted_at:
+          type: string
+          format: date-time
     Sent:
       description: What GitHub made of an action.
       type: object

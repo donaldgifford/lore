@@ -44,3 +44,21 @@ ORDER BY e.created_at, e.id;
 SELECT COALESCE((
     SELECT a.can_push FROM user_repo_access a
     WHERE a.user_id = @user_id AND a.repo_id = @repo_id AND a.repo_id = ANY (@allowed::bigint[])), false)::boolean AS can_push;
+
+-- name: GetViewerReview :one
+-- The person's own review of a pull request, as it stands. A verdict
+-- (approved, changes requested, or one of those since dismissed) comes
+-- before a comment-only review, as GitHub counts them: commenting after
+-- approving leaves the approval standing. Pending reviews are not yet
+-- reviews.
+SELECT e.state, e.commit_sha, e.created_at
+FROM entries e
+WHERE e.kind = 'review'
+  AND e.author_id = @user_id::bigint
+  AND e.repo_id = @repo_id
+  AND e.number = @number
+  AND e.deleted_at IS NULL
+  AND e.state IN ('APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED')
+  AND e.repo_id = ANY (@allowed::bigint[])
+ORDER BY (e.state <> 'COMMENTED') DESC, e.created_at DESC, e.id DESC
+LIMIT 1;
