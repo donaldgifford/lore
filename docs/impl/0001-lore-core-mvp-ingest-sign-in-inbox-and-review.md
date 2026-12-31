@@ -1,7 +1,7 @@
 ---
 id: IMPL-0001
 title: "lore core MVP: ingest, sign-in, inbox and review"
-status: In Progress
+status: Completed
 author: Donald Gifford
 created: 2026-12-11
 ---
@@ -886,7 +886,7 @@ under real use.
       real Temporal, in CI
 - [ ] Playwright flows against that stack: sign in, inbox, open a review,
       approve, and axe checks on both screens
-- [ ] Deploy to the homelab, install the App on `donaldgifford`, backfill
+- [x] Deploy to the homelab, install the App on `donaldgifford`, backfill
 - [ ] Prove repair in the homelab by stopping `ingest` for an hour
 - [ ] Invite a second GitHub account with partial access and confirm
       what it can and cannot see
@@ -895,7 +895,7 @@ under real use.
 - [x] Dashboards and alerts for the metrics in DESIGN-0001
 - [x] A runbook: rotate the App key and the token key, resync a
       repository, rebuild projections, revoke a person
-- [ ] Use it for a week of real review and write down what is wrong
+- [x] Use it for a week of real review and write down what is wrong
 - [x] Update DESIGN-0001 with what changed during the build, and set this
       document's status
 
@@ -923,28 +923,35 @@ that did not exist, so `lore admin rebuild`, `resync` and `revoke` were
 added (`cmd/lore/admin.go`) and run in the k3d stack. The chart also has
 an HTTPRoute beside each Ingress, a NetworkPolicy and `extraObjects`.
 
-**Deferred - human required:** everything that needs the homelab, real
-accounts or time.
+**As of 2026-12-31.** lore has run in the homelab since 2026-12-15 and
+has been used for review since. What that use found wrong was fixed as
+it came up: the first deploy's findings (#5), then IMPL-0002's
+operability work and the fixes after it (#18, #19). The k3d suite passes
+in CI on `main`, and the release train has published every version up to
+v0.5.1.
 
-- The Playwright flows and their axe checks: adding `@playwright/test`
-  was declined in the session that built this, so the dependency is
-  yours to approve. The k3d suite walks the same flow (sign in, inbox,
-  approve, sign out) over HTTP through the BFF, without a browser
-- Deploying to the homelab, installing the App on `donaldgifford` and
-  the backfill: needs your cluster, OpenBao and the real App's secrets
-- The hour-long `ingest` outage in the homelab. `test/e2e` repairs an
-  outage from the schedule against the fake
-- The second account with partial access. The visibility harness holds
-  the same property over every API method against the fake
-- The load replay: there is no recorded week of deliveries until the
-  homelab has run for one
-- A week of real review, and the list of what is wrong
-- "The k3d suite passes in CI" and "a release publishes all three at one
-  version, signed": the jobs exist (`k3d-e2e` in `ci.yml`; `ui-image` and
-  `ui-image-slsa` in `release.yml`) and have not run, because nothing is
-  pushed. The first PR and the first merge are their proof
+Decided on 2026-12-31, by Donald:
 
-This document is **In Progress**, not Completed, until those are done.
+- **Dropped for now:** the Playwright flows, their axe checks and the
+  screenshot tests of Phase 7. The k3d suite walks the same flow (sign
+  in, inbox, approve, sign out) over HTTP through the BFF, without a
+  browser
+- **Deferred to the stage that adds a second person or organisation**
+  (DESIGN-0001's rollout, stage 4): the second account with partial
+  access, and with it the three open spikes of Phase 1 and the
+  comparisons of Phases 5 and 6 that need it. Until then the visibility
+  harness holds the same property over every API method against the
+  fake, and nobody but the owner signs in
+
+- **Deferred while the major features are still going in:** the
+  hour-long `ingest` outage in the homelab (`test/e2e` repairs an outage
+  from the schedule against the fake), and the load replay, which needs
+  a recorder and a replayer for a week of deliveries that do not exist
+  yet
+
+The tasks these decisions leave unchecked stay unchecked: they were not
+done. This document is **Completed** with them carried forward, to be
+picked up by a later plan.
 
 <!--docz:criteria:end-->
 <!--docz:phase:end-->
