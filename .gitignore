@@ -60,6 +60,10 @@ ui/dist/
 # donald-loop runtime state
 .claude/donald-loop.local.md
 
+# Claude Code: worktrees, and the local MCP servers file (it holds a token)
+.claude/worktrees
+.mcp.json
+
 # Keys and certs
 *.pem
 *.cert

@@ -5,6 +5,17 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 this project adheres to [Semantic Versioning](https://semver.org/).
 ## [unreleased]
 
+### Documentation
+
+- *(impl)* Close IMPL-0002 with the rollout's results
+- *(inv)* Ask whether lore can serve MCP search on mcpkit
+
+### Miscellaneous Tasks
+
+- *(claude)* Ignore .mcp.json and copy it into new worktrees
+
+## [0.5.2] - 2026-12-31
+
 ### Bug Fixes
 
 - *(review)* Show the reader's own review after approving

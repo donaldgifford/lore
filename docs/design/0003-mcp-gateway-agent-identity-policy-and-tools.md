@@ -71,7 +71,7 @@ with a reason.
 
 | # | Decision | Section |
 | - | -------- | ------- |
-| 1 | MCP is a route on `lored api`, over Streamable HTTP, calling the same service layer as the UI | [Endpoint](#endpoint) |
+| 1 | MCP is a route on `lore api`, over Streamable HTTP, calling the same service layer as the UI | [Endpoint](#endpoint) |
 | 2 | Two kinds of caller: a person's own agent session, and a service agent. They get different tools | [Principals](#principals) |
 | 3 | A service agent acts on GitHub as a second App, `lore-agent`. It never uses a person's token | [Agent identity on GitHub](#agent-identity-on-github) |
 | 4 | A person's agent session can read as that person and can only *propose* writes, which the person confirms in lore | [Proposals](#proposals) |
@@ -81,6 +81,13 @@ with a reason.
 | 8 | Text from GitHub is untrusted input and is marked as such in tool results | [Prompt injection](#prompt-injection) |
 | 9 | Agents do not push code through lore. Conflict repair is "ask Renovate to rebase". Anything more is a sandboxed run elsewhere | [Non-Goals](#non-goals) |
 | 10 | Whether a bot approval satisfies branch rules must be verified before this design is approved | [Bot approvals and branch rules](#bot-approvals-and-branch-rules) |
+
+[INV-0004](../investigation/0004-lore-as-the-first-consumer-of-mcpkit-an-mcp-endpoint-over-search.md)
+asks whether the endpoint can be built on
+[mcpkit](https://github.com/donaldgifford/mcpkit), starting with the read
+tools over search as it now exists. This design was written before
+either, and still describes the API as protobuf in
+[OQ6](#open-questions); the investigation corrects it when it concludes.
 <!--docz:overview:end-->
 
 ## Goals and Non-Goals
@@ -201,14 +208,14 @@ configuration decision recorded in an ADR and revisited deliberately
 ### Principals
 
 Two kinds of caller reach `/mcp`. Both present an access token from the
-OIDC provider with audience `lored-mcp`, validated with go-oidc as boop
+OIDC provider with audience `lore-mcp`, validated with go-oidc as boop
 validates its API tokens. The token's shape decides which kind.
 
 | | A person's agent session | A service agent |
 | - | ------------------------ | --------------- |
 | Example | Claude Code on a laptop, connected to lore | boop's triage automation, an agent run in a sandbox |
 | Token | Authorisation code with PKCE, through the browser | Client credentials |
-| Identified by | A claim carrying the person's GitHub user id | `azp`, mapped to an `agent` block in `lored.hcl` |
+| Identified by | A claim carrying the person's GitHub user id | `azp`, mapped to an `agent` block in `lore.hcl` |
 | Sees | The person's `AllowedRepos` | The agent's configured scope, intersected with where `lore-agent` is installed |
 | Reads | All read tools, plus the person's inbox | All read tools, plus triage queues |
 | Writes | Proposals only | Policy-gated verbs, as `lore-agent` |
@@ -539,7 +546,7 @@ the agent.
 - **HTTP:** `POST /mcp` and
   `GET /.well-known/oauth-protected-resource/mcp` on the `api` role, on
   the API ingress.
-- **OIDC provider:** a `lored-mcp` audience; a public client for MCP
+- **OIDC provider:** a `lore-mcp` audience; a public client for MCP
   clients (or Client ID Metadata Document support, per
   [OQ1](#open-questions)); a confidential client per service agent; GitHub
   configured as an identity source with the GitHub user id mapped to a
@@ -547,7 +554,7 @@ the agent.
 - **GitHub:** a second App, `lore-agent`, with the permissions listed
   above and no webhook.
 - **Configuration:** `agents`, `agent`, `queue` and `policy` blocks in
-  `lored.hcl`. `lored config validate` prints, per agent, its scope and
+  `lore.hcl`. `lore config validate` prints, per agent, its scope and
   the rules that can match it.
 - **ConnectRPC:** `AgentService` for the UI: `ListAgents`,
   `ListAgentActions`, `ListProposals`, `GetProposal`, `ConfirmProposal`,
@@ -639,7 +646,7 @@ rollback is uninstalling `lore-agent`.
 
 ## ADRs to record
 
-1. MCP is served by `lored api` over the shared service layer.
+1. MCP is served by `lore api` over the shared service layer.
 2. Two principal kinds with disjoint write capabilities.
 3. Service agents act as a separate `lore-agent` GitHub App and never with
    a person's token.

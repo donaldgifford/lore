@@ -1,0 +1,2 @@
+# Ignored local files copied into each new Claude Code worktree.
+.mcp.json

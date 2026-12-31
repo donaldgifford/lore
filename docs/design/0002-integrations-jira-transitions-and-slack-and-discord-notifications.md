@@ -175,7 +175,7 @@ goes to that person.
 ```mermaid
 flowchart LR
   OB[(core outbox)]
-  subgraph W["lored worker"]
+  subgraph W["lore worker"]
     D[Dispatcher]
     JW[JiraWorkflow]
     NW[NotifyWorkflow]
@@ -184,7 +184,7 @@ flowchart LR
   JIRA[Jira Cloud]
   SL[Slack]
   DC[Discord]
-  ING["lored ingest<br/>/slack/interactions"]
+  ING["lore ingest<br/>/slack/interactions"]
   PG[(Postgres<br/>integration tables)]
 
   OB --> D
@@ -442,7 +442,7 @@ not notifying them until they sign in once.
 
 Channel routes bypass per-person visibility by design. The safeguards are
 that a route must name its repositories or owners and its kinds, and that
-`lored config validate` prints, for each route, which repositories it would
+`lore config validate` prints, for each route, which repositories it would
 expose to which channel.
 
 Message content is kept to what is needed to decide whether to click:
@@ -551,7 +551,7 @@ package and one configuration block.
 - **HTTP.** `POST /slack/interactions` on `ingest`.
   `GET /auth/slack/callback` and `GET /auth/discord/callback` on the BFF.
 - **Configuration.** New `jira`, `slack`, `discord` and `route` blocks, and
-  `require_jira_key` on `scope`. `lored config validate` reports what each
+  `require_jira_key` on `scope`. `lore config validate` reports what each
   route exposes.
 - **UI.** A settings page (connections, preferences, digest schedule), the
   Jira chip and close-intent line on threads, a `jira:none` inbox flag, and
@@ -603,7 +603,7 @@ I not hear about this" has an answer.
   timestamp.
 - **CODEOWNERS.** GitHub's documented matching examples as a table, plus
   team fallback and the cap.
-- **Route exposure.** A golden test of `lored config validate` output.
+- **Route exposure.** A golden test of `lore config validate` output.
 <!--docz:testing:end-->
 
 <!--docz:rollout:start-->

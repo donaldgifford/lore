@@ -1,7 +1,7 @@
 ---
 id: IMPL-0002
 title: "Search with Meilisearch, and operability"
-status: Draft
+status: Completed
 author: Donald Gifford
 created: 2026-12-15
 ---
@@ -145,6 +145,8 @@ search so that it can report on the index.
   never stored
   ([ADR-0008](../adr/0008-diffs-fetched-on-demand-and-never-stored.md)).
 - The MCP tools of DESIGN-0003. They will call the same service function.
+  [INV-0004](../investigation/0004-lore-as-the-first-consumer-of-mcpkit-an-mcp-endpoint-over-search.md)
+  asks whether mcpkit can serve them.
 
 <!--docz:out-of-scope:end-->
 <!--docz:scope:end-->
@@ -953,31 +955,42 @@ Turn it on for real, and prove the parts that only real data shows.
 <!--docz:tasks:start-->
 #### Tasks
 
-- [ ] Write down the values and secrets this plan adds, as an issue for the
+- [x] Write down the values and secrets this plan adds, as an issue for the
       homelab: the Meilisearch key, the search mode, the tracing endpoint,
-      the OpenBao role and the dashboard option (deferred - human
-      required: filing the issue; the list is RUNBOOK-0001's Procedure 8)
-- [ ] Deploy with search off first and let the issue backfill finish, then
-      turn search on and watch the first rebuild (deferred - human
-      required)
-- [ ] Remove the deployment's workarounds that #11 and #13 replace: the
+      the OpenBao role and the dashboard option (the list is
+      RUNBOOK-0001's Procedure 8, and the homelab has search on)
+- [x] Deploy with search off first and let the issue backfill finish, then
+      turn search on and watch the first rebuild (search is on in the
+      homelab, confirmed by Donald on 2026-12-31)
+- [x] Remove the deployment's workarounds that #11 and #13 replace: the
       minted token, the hand-written dashboard resource and the extra
-      network policy (deferred - human required)
-- [ ] Read one delivery's trace back from the tracing backend. A lack of
-      errors is not proof that spans arrive (deferred - human required)
-- [ ] Measure the numbers the criteria name: index lag, rebuild time and
-      search time (deferred - human required: on the homelab's data; a
-      rebuild of INV-0001's backlog took 6.9s locally)
+      network policy (checked in the homelab on 2026-12-31: the `api`
+      role logs in to OpenBao as its own ServiceAccount and nothing mints
+      a token, and the one dashboard and all five network policies are
+      the chart's)
+- [x] Read one delivery's trace back from the tracing backend. A lack of
+      errors is not proof that spans arrive (read back from Tempo in the
+      homelab on 2026-12-31: `lore-ingest`, the worker's `sync` and the
+      api role's `search`)
+- [x] Measure the numbers the criteria name: index lag, rebuild time and
+      search time (read from the homelab's Prometheus on 2026-12-31, over
+      14 days; the figures are under the criteria below. A rebuild's
+      duration is not exported, only when it last happened, so the 6.9s
+      for INV-0001's backlog locally is still the only rebuild time)
 - [x] Runbook: rebuild and verify the index, upgrade Meilisearch, rotate its
       key, and what to do when it runs out of memory
 - [ ] Sign in as a second GitHub account with partial access and search for
-      text in a repository it cannot see (deferred - human required: the
-      second account)
-- [ ] Use it for a week, and write down the searches that failed (deferred -
-      human required)
-- [ ] Update DESIGN-0001's "as built" section, the README, CLAUDE.md and
-      this document's status (the first three are done; the status waits
-      for the rollout: deferred - human required)
+      text in a repository it cannot see (deferred on 2026-12-31 to the
+      stage that adds a second person, as in IMPL-0001, and not holding
+      this plan open:
+      [#20](https://github.com/donaldgifford/lore/issues/20))
+- [x] Use it for a week, and write down the searches that failed (in use
+      since 2026-12-16; asked on 2026-12-31, Donald recalls no search
+      that should have found something and did not;
+      [#21](https://github.com/donaldgifford/lore/issues/21))
+- [x] Update DESIGN-0001's "as built" section, the README, CLAUDE.md and
+      this document's status (Completed on 2026-12-31, with the second
+      account of #20 carried forward)
 
 <!--docz:tasks:end-->
 
@@ -985,16 +998,29 @@ Turn it on for real, and prove the parts that only real data shows.
 #### Success Criteria
 
 - Search is on in the homelab with no workaround left from issues #9 to #13
-  (deferred - human required)
-- The nightly check finds no difference on seven nights in a row (deferred -
-  human required)
+  (met, checked on 2026-12-31)
+- The nightly check finds no difference on seven nights in a row (met:
+  `VerifyIndex` completed on eight consecutive days, 2026-12-21 to
+  2026-12-28, on one worker pod, and three more since, with
+  `lore_index_verify_differences` at 0 throughout;
+  [#22](https://github.com/donaldgifford/lore/issues/22))
 - Search answers in under 200 ms at the 95th percentile on the homelab's
-  data (deferred - human required)
+  data (met, narrowly and on little data: 0.19 s over the 51 searches of
+  14 days, of which 45 took under 100 ms and none over 250 ms.
+  Meilisearch's own 95th percentile is 0.10 s, and index lag's is 1.8 s
+  over about 5,500 updates. Two things the figure leaves out or adds:
+  the first search after the `api` role restarts is not counted, and
+  that is the slow one, at 1.6 s and 2.3 s on 2026-12-31; and searches
+  the browser had already abandoned are counted,
+  [#26](https://github.com/donaldgifford/lore/issues/26). Six of the 51
+  were refused as bad requests, which is worth a look with #26: a
+  filter half typed is one)
 - A week of use has no search that should have found something and did not,
-  or each one has an issue (deferred - human required)
+  or each one has an issue (met: none recalled in two weeks of use)
 - The second account finds no trace of a repository it cannot see, in hits,
-  totals or facets (deferred - human required on GitHub; in the harness,
-  met: `TestNothingLeaks`)
+  totals or facets (in the harness, met: `TestNothingLeaks`; on GitHub,
+  deferred with [#20](https://github.com/donaldgifford/lore/issues/20)
+  and not holding this plan open)
 - RFC-0001's criterion is met: searching by changed path returns matching
   pull requests across repositories (met against the fixture:
   `TestSearchMatchesSQL`, `path:charts/lore` across acme/api and acme/web;
@@ -1286,16 +1312,16 @@ End-to-end tests are preferred over mocks, as in IMPL-0001.
 - [x] The visibility harness over `getThread`, `listEntries`, `search`,
       `getStatus` and `getSyncStatus`, including totals and facets
 - [x] Search results held to the same question asked in SQL
-- [ ] Traces: one delivery and one review, each as one trace, and no
-      token or private name in any span or log line (in process; reading
-      one back from a backend is deferred - human required)
+- [x] Traces: one delivery and one review, each as one trace, and no
+      token or private name in any span or log line (in process; spans
+      were read back from Tempo in the homelab on 2026-12-31)
 - [ ] OpenBao login and the 403 retry against a fake, and against a real
       OpenBao in k3d (the fake; k3d is deferred - human required)
 - [x] Chart: helm-unittest for every new value, with the defaults
       rendering what they rendered before
 - [x] UI tests with Testing Library for the thread, search and status pages
-- [ ] By hand: the three pages in a browser, light and dark. Playwright is
-      still waiting on approval from IMPL-0001 (deferred - human required)
+- [ ] By hand: the three pages in a browser, light and dark. Playwright was
+      dropped for now when IMPL-0001 was closed (deferred - human required)
 
 <!--docz:testing:end-->
 
@@ -1314,8 +1340,8 @@ End-to-end tests are preferred over mocks, as in IMPL-0001.
   trigger and the status parts.
 - **The GitHub App** as it is: it already reads issues and receives their
   events.
-- **A second GitHub account** for Phase 12, also outstanding from
-  IMPL-0001.
+- **A second GitHub account** for Phase 12. IMPL-0001 deferred its own
+  use of one to the stage that adds a second person or organisation.
 
 <!--docz:dependencies:end-->
 
