@@ -55,5 +55,8 @@
       "WebFetch(domain:docs.anthropic.com)",
       "Bash(git commit *)"
     ]
+  },
+  "worktree": {
+    "baseRef": "fresh"
   }
 }
