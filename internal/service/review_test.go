@@ -29,6 +29,8 @@ type pulls struct {
 	hidden   bool
 	head     string
 	comments []store.ReviewComment
+	// mine is the caller's own review of every pull request.
+	mine *store.ViewerReview
 }
 
 func (r *pulls) PullByName(_ context.Context, _ store.RepoSet, owner, repo string, number int) (store.PullRecord, error) {
@@ -45,6 +47,10 @@ func (r *pulls) PullByName(_ context.Context, _ store.RepoSet, owner, repo strin
 }
 
 func (*pulls) CanPush(context.Context, store.RepoSet, int64, int64) (bool, error) { return true, nil }
+
+func (r *pulls) ViewerReview(context.Context, store.RepoSet, int64, int64, int) (*store.ViewerReview, error) {
+	return r.mine, nil
+}
 
 func (r *pulls) ReviewComments(context.Context, store.RepoSet, int64, int) ([]store.ReviewComment, error) {
 	return r.comments, nil
@@ -167,6 +173,14 @@ func TestPull(t *testing.T) {
 	}
 	if !got.IsAuthor || got.URL != "https://github.com/acme/api/pull/1" {
 		t.Errorf("Pull() = author %t at %s, want the author at https://github.com/acme/api/pull/1", got.IsAuthor, got.URL)
+	}
+	if got.Mine != nil {
+		t.Errorf("Pull() says the caller reviewed it (%+v), and they have not", got.Mine)
+	}
+	mine := &store.ViewerReview{State: store.ReviewApproved, CommitSHA: headSHA}
+	reviewed, _, _, _ := reviewOf(t, &pulls{mine: mine})
+	if got, err := reviewed.Pull(t.Context(), &principal{person: true}, api1); err != nil || got.Mine != mine {
+		t.Errorf("Pull() after the caller approved = %+v, %v; want their approval", got, err)
 	}
 	if _, err := review.Pull(t.Context(), &principal{}, api1); !errors.Is(err, ErrNotAPerson) {
 		t.Errorf("Pull() for no person: error = %v, want ErrNotAPerson", err)

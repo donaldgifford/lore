@@ -132,6 +132,32 @@ func TestGetPull(t *testing.T) {
 	if got.HeadChangedAt == nil || got.HeadChangedAt.Location() != time.UTC || len(got.Labels) != 1 {
 		t.Errorf("GET pull head changed at %v with labels %v, want UTC and one label", got.HeadChangedAt, got.Labels)
 	}
+	if got.ViewerReview != nil || strings.Contains(rec.Body.String(), "viewer_review") {
+		t.Errorf("GET pull names a review of the caller's (%s), and they have none", rec.Body)
+	}
+}
+
+func TestGetPullNamesTheCallersOwnReview(t *testing.T) {
+	at := time.Date(2026, 12, 1, 9, 0, 0, 0, time.FixedZone("x", 3600))
+	for state, want := range map[string]gen.ViewerReviewState{
+		store.ReviewApproved:         gen.ViewerReviewStateApproved,
+		store.ReviewChangesRequested: gen.ViewerReviewStateChangesRequested,
+		store.ReviewCommented:        gen.ViewerReviewStateCommented,
+	} {
+		review := &fakeReview{pull: service.Pull{
+			PullRecord: store.PullRecord{HeadSHA: head, State: "open"},
+			Mine:       &store.ViewerReview{State: state, CommitSHA: head, SubmittedAt: at},
+		}}
+		rec := do(t, reviewServer(review), http.MethodGet, pullPath, goodSession, "")
+		var got gen.Pull
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		mine := got.ViewerReview
+		if mine == nil || mine.State != want || mine.CommitSha != head || !mine.SubmittedAt.Equal(at) || mine.SubmittedAt.Location() != time.UTC {
+			t.Errorf("GET pull with the caller's %s review = %+v, want %s at the head, in UTC", state, mine, want)
+		}
+	}
 }
 
 func TestGetDiff(t *testing.T) {

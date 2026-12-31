@@ -73,6 +73,21 @@ func (s *Server) reviewFor(ctx context.Context, owner, repo string, number int) 
 	return s.review, p, service.PullRef{Owner: owner, Repo: repo, Number: number}, ok && s.review != nil
 }
 
+// viewerStates is a person's own review as the API names it.
+var viewerStates = map[string]gen.ViewerReviewState{
+	store.ReviewApproved:         gen.ViewerReviewStateApproved,
+	store.ReviewChangesRequested: gen.ViewerReviewStateChangesRequested,
+	store.ReviewCommented:        gen.ViewerReviewStateCommented,
+}
+
+// stateOf is a review's state, or "" for none.
+func stateOf(r *store.ViewerReview) string {
+	if r == nil {
+		return ""
+	}
+	return r.State
+}
+
 // GetPull implements getPull.
 func (s *Server) GetPull(ctx context.Context, req gen.GetPullRequestObject) (gen.GetPullResponseObject, error) {
 	type failed = gen.GetPulldefaultApplicationProblemPlusJSONResponse
@@ -100,6 +115,9 @@ func (s *Server) GetPull(ctx context.Context, req gen.GetPullRequestObject) (gen
 	if pull.HeadChangedAt != nil {
 		at := pull.HeadChangedAt.UTC()
 		out.HeadChangedAt = &at
+	}
+	if state, ok := viewerStates[stateOf(pull.Mine)]; ok {
+		out.ViewerReview = &gen.ViewerReview{State: state, CommitSha: pull.Mine.CommitSHA, SubmittedAt: pull.Mine.SubmittedAt.UTC()}
 	}
 	for _, l := range pull.Labels {
 		out.Labels = append(out.Labels, gen.Label{Name: l.Name, Color: l.Color})

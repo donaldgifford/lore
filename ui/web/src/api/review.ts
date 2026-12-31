@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { api, ProblemError, type Schemas, unwrap } from "./client";
 
@@ -9,6 +9,7 @@ export type Draft = Schemas["Draft"];
 export type DraftComment = Schemas["DraftComment"];
 export type Side = Schemas["Side"];
 export type Sent = Schemas["Sent"];
+export type ViewerReview = Schemas["ViewerReview"];
 export type ReviewEvent = Schemas["ReviewInput"]["event"];
 
 // PullRef names a pull request the way GitHub's URLs do.
@@ -37,6 +38,7 @@ export const reviewKeys = {
   diff: (ref: PullRef, headSha: string) => ["review", "diff", ...at(ref), headSha] as const,
   comments: (ref: PullRef) => ["review", "comments", ...at(ref)] as const,
   draft: (ref: PullRef, headSha: string) => ["review", "draft", ...at(ref), headSha] as const,
+  sent: (ref: PullRef) => ["review", "sent", ...at(ref)] as const,
 };
 
 export const pullQuery = (ref: PullRef) =>
@@ -111,6 +113,35 @@ export function useSetViewed(ref: PullRef, headSha: string) {
 // were shown.
 export function submitReview(ref: PullRef, headSha: string, event: ReviewEvent, draft: DraftInput): Promise<Sent> {
   return unwrap(api.POST("/repos/{owner}/{repo}/pulls/{number}/reviews", { params: { path: ref }, body: { head_sha: headSha, event, ...draft } }));
+}
+
+const sentState: Record<ReviewEvent, ViewerReview["state"]> = { APPROVE: "approved", REQUEST_CHANGES: "changes_requested", COMMENT: "commented" };
+
+// standing is which of two of a person's reviews stands, as GitHub
+// counts them: a verdict before a comment-only review, and then the
+// later one.
+function standing(a: ViewerReview | undefined, b: ViewerReview | undefined): ViewerReview | undefined {
+  if (!a || !b) return a ?? b;
+  const verdict = (r: ViewerReview) => r.state !== "commented";
+  if (verdict(a) !== verdict(b)) return verdict(a) ? a : b;
+  return Date.parse(b.submitted_at) > Date.parse(a.submitted_at) ? b : a;
+}
+
+// rememberSent keeps a review GitHub has just taken, for as long as the
+// page is open. The API learns of it only when the worker has read the
+// pull request again, and until then it would say there is none.
+export function rememberSent(client: QueryClient, ref: PullRef, headSha: string, event: ReviewEvent, sent: Sent): void {
+  const mine: ViewerReview = { state: sentState[event], commit_sha: headSha, submitted_at: sent.at };
+  client.setQueryData<ViewerReview>(reviewKeys.sent(ref), (old) => standing(old, mine));
+}
+
+// useViewerReview is the person's own review of a pull request as it
+// stands: what the API says, or what was sent from this page when that
+// is the one that counts.
+export function useViewerReview(ref: PullRef, pull: Pull): ViewerReview | undefined {
+  // Only ever written by rememberSent: there is nowhere to fetch it from.
+  const sent = useQuery<ViewerReview | null>({ queryKey: reviewKeys.sent(ref), queryFn: () => null, enabled: false, staleTime: Infinity, gcTime: Infinity });
+  return standing(pull.viewer_review, sent.data ?? undefined);
 }
 
 // HeadMoved is what the API says when an approval was refused because

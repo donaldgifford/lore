@@ -164,6 +164,9 @@ export interface FakeApiOptions {
   comments?: Record<string, Schemas["ReviewComment"][]>;
   // refuse answers every review with this problem until it is cleared.
   refuse?: Refusal | undefined;
+  // lag is the worker not having read a reviewed pull request yet: the
+  // header does not say the person reviewed it.
+  lag?: boolean;
   // header changes what a pull request's header says, by id.
   header?: Record<string, Partial<Schemas["Pull"]>>;
   // threads are issues and pull requests the thread page reads, by id,
@@ -314,6 +317,9 @@ export function fakeApi(opts: FakeApiOptions = {}): FakeApi {
   // worker would have it, they are done and no longer want a review.
   const approved = new Set<string>();
   const viewOf = (p: Pull) => (approved.has(p.id) ? "done" : p.view);
+  // mine is the person's own review of each pull request they reviewed.
+  const mine = new Map<string, Schemas["ViewerReview"]>();
+  const stateOf = { APPROVE: "approved", REQUEST_CHANGES: "changes_requested", COMMENT: "commented" } as const;
 
   const review = (url: URL, method: string, body: unknown): Response | undefined => {
     const m = /^\/api\/v1\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)(\/[a-z]+)?$/.exec(url.pathname);
@@ -329,7 +335,7 @@ export function fakeApi(opts: FakeApiOptions = {}): FakeApi {
     };
     switch (`${method} ${m[4] ?? ""}`) {
       case "GET ":
-        return Response.json({ ...toPull(p), ...opts.header?.[p.id] });
+        return Response.json({ ...toPull(p), ...(mine.has(p.id) && !opts.lag ? { viewer_review: mine.get(p.id) } : {}), ...opts.header?.[p.id] });
       case "POST /reviews": {
         const input = body as Schemas["ReviewInput"];
         if (opts.refuse) {
@@ -339,7 +345,9 @@ export function fakeApi(opts: FakeApiOptions = {}): FakeApi {
         reviews.push({ id: p.id, review: input });
         drafts.delete(key(input.head_sha));
         if (input.event === "APPROVE") approved.add(p.id);
-        const sent: Schemas["Sent"] = { id: 9000 + reviews.length, url: `${urlOf(p)}#pullrequestreview-${9000 + reviews.length}`, state: input.event, at: new Date(0).toISOString() };
+        const sent: Schemas["Sent"] = { id: 9000 + reviews.length, url: `${urlOf(p)}#pullrequestreview-${9000 + reviews.length}`, state: input.event, at: new Date().toISOString() };
+        // A verdict stands whatever is commented after it.
+        if (input.event !== "COMMENT" || (mine.get(p.id)?.state ?? "commented") === "commented") mine.set(p.id, { state: stateOf[input.event], commit_sha: input.head_sha, submitted_at: sent.at });
         return Response.json(sent, { status: 201 });
       }
       case "GET /diff": {

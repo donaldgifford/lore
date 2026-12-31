@@ -33,9 +33,11 @@ import {
   usePull,
   useReviewComments,
   useSetViewed,
+  useViewerReview,
+  type ViewerReview,
 } from "../api/review";
 import { type Narrow, parseNarrow } from "../api/inbox";
-import { ChecksBadge, Delta, ReviewBadge, StateBadge } from "../components/badges";
+import { ChecksBadge, Delta, OwnReviewBadge, ReviewBadge, StateBadge } from "../components/badges";
 import { type DiffLineAnnotation, DiffScroller, type DiffStyle, DiffWorkers, type FileDiffMetadata, filesOf, PatchFile, type SelectedLineRange } from "../components/diff";
 import { Markdown } from "../components/markdown";
 import { parseSearchPage, searchParams } from "../api/search";
@@ -219,15 +221,16 @@ function Header({ pullRef, reason }: { pullRef: PullRef; reason: string }) {
 
 function AtHead({ pullRef, pull, reason }: { pullRef: PullRef; pull: Pull; reason: string }) {
   const draft = useDraft(pullRef, pull.head_sha);
+  const mine = useViewerReview(pullRef, pull);
   return (
     <>
-      <PullHeader pull={pull} reason={reason} />
+      <PullHeader pull={pull} reason={reason} mine={mine} />
       {draft.isPending ? (
         <Loading label="Loading your draft" />
       ) : draft.isError ? (
         <Failed title="Your draft did not load" error={draft.error} onRetry={() => void draft.refetch()} />
       ) : (
-        <Body pullRef={pullRef} pull={pull} initial={draft.data} />
+        <Body pullRef={pullRef} pull={pull} initial={draft.data} mine={mine} />
       )}
     </>
   );
@@ -235,7 +238,7 @@ function AtHead({ pullRef, pull, reason }: { pullRef: PullRef; pull: Pull; reaso
 
 const short = (sha: string) => sha.slice(0, 7);
 
-function PullHeader({ pull, reason }: { pull: Pull; reason: string }) {
+function PullHeader({ pull, reason, mine }: { pull: Pull; reason: string; mine: ViewerReview | undefined }) {
   return (
     <header className="space-y-2">
       <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-muted-foreground">
@@ -273,6 +276,7 @@ function PullHeader({ pull, reason }: { pull: Pull; reason: string }) {
         <StateBadge pull={pull} />
         <ChecksBadge checks={pull.checks} />
         <ReviewBadge review={pull.review_decision} />
+        {mine ? <OwnReviewBadge state={mine.state} stale={mine.commit_sha !== pull.head_sha} /> : null}
         {pull.labels.map((l) => (
           <Badge key={l.name} variant="outline">
             {l.name}
@@ -295,7 +299,16 @@ interface Editing {
   place: Place;
 }
 
-function Body({ pullRef, pull, initial }: { pullRef: PullRef; pull: Pull; initial: Draft }) {
+interface BodyProps {
+  pullRef: PullRef;
+  pull: Pull;
+  initial: Draft;
+  // mine is the reader's own review as it stands, on this head or an
+  // earlier one.
+  mine: ViewerReview | undefined;
+}
+
+function Body({ pullRef, pull, initial, mine }: BodyProps) {
   const me = useMe();
   const diff = useDiff(pullRef, pull.head_sha);
   const comments = useReviewComments(pullRef);
@@ -310,6 +323,13 @@ function Body({ pullRef, pull, initial }: { pullRef: PullRef; pull: Pull; initia
   const said = draft.body.trim() !== "";
   const canComment = said || draft.comments.length > 0;
   const busy = submission.status === "sending" || submission.status === "sent";
+  // A head the reader has approved is not approved a second time.
+  const approvedHere = mine?.state === "approved" && mine.commit_sha === pull.head_sha;
+  // another is the reader choosing to write a second review of a head
+  // they have given a verdict on. Until then the panel shows the verdict,
+  // unless they came back to a draft they had started.
+  const [another, setAnother] = useState(() => initial.body !== "" || initial.comments.length > 0);
+  const settled = mine !== undefined && mine.state !== "commented" && mine.commit_sha === pull.head_sha && !another && submission.status === "writing";
   const send = (event: ReviewEvent) => {
     if (event === "REQUEST_CHANGES" && !said) {
       summary.current?.focus();
@@ -321,7 +341,8 @@ function Body({ pullRef, pull, initial }: { pullRef: PullRef; pull: Pull; initia
   const confirm = useConfirm<ReviewEvent>(send);
   // offered is whether the panel offers an event at all: an author
   // cannot review their own, and with actions off no one can here.
-  const offered = (event: ReviewEvent) => pull.actions_enabled && !busy && (event === "COMMENT" || !pull.is_author) && !(event === "APPROVE" && submission.status === "moved");
+  const offered = (event: ReviewEvent) =>
+    pull.actions_enabled && !busy && !settled && (event === "COMMENT" || !pull.is_author) && !(event === "APPROVE" && (submission.status === "moved" || approvedHere));
   const press = (event: ReviewEvent) => {
     if (offered(event)) confirm.press(event);
   };
@@ -506,7 +527,12 @@ function Body({ pullRef, pull, initial }: { pullRef: PullRef; pull: Pull; initia
             canComment={canComment}
             onPress={press}
             onComment={() => send("COMMENT")}
-            onAgain={again}
+            mine={mine}
+            settled={settled}
+            onAgain={() => {
+              again();
+              setAnother(true);
+            }}
             onReload={() => void client.invalidateQueries({ queryKey: reviewKeys.pull(pullRef) })}
           />
           <button type="button" onClick={() => setHelp(true)} className="text-xs text-muted-foreground hover:text-foreground">
@@ -657,6 +683,10 @@ interface PanelProps {
   canComment: boolean;
   onPress: (event: ReviewEvent) => void;
   onComment: () => void;
+  // mine is the reader's own review as it stands, and settled whether
+  // the panel shows it in place of the editor.
+  mine: ViewerReview | undefined;
+  settled: boolean;
   onAgain: () => void;
   onReload: () => void;
 }
@@ -664,6 +694,7 @@ interface PanelProps {
 const saveLabel: Record<SaveState, string> = { saved: "Draft saved", saving: "Saving the draft", failed: "The draft was not saved" };
 
 const sentLabel: Record<ReviewEvent, string> = { APPROVE: "Approved on GitHub", REQUEST_CHANGES: "Changes requested on GitHub", COMMENT: "Review sent to GitHub" };
+const mineLabel: Record<ViewerReview["state"], string> = { approved: "You approved", changes_requested: "You requested changes on", commented: "You commented on" };
 const sendingLabel: Record<ReviewEvent, string> = { APPROVE: "Approving", REQUEST_CHANGES: "Requesting changes", COMMENT: "Sending" };
 
 // ReviewPanel is the review being written, and where it goes to
@@ -671,10 +702,22 @@ const sendingLabel: Record<ReviewEvent, string> = { APPROVE: "Approving", REQUES
 // review on GitHub, as the person signed in, on the commit the screen
 // shows.
 function ReviewPanel(props: PanelProps) {
-  const { pull, login, body, onBody, summary, comments, state, onRetry, submission, armed, offered, canComment, onPress, onComment } = props;
+  const { pull, login, body, onBody, summary, comments, state, onRetry, submission, armed, offered, canComment, onPress, onComment, mine } = props;
   if (submission.status === "sent") {
-    return <SentPanel event={submission.event} url={submission.sent.url} head={pull.head_sha} onAgain={props.onAgain} />;
+    return (
+      <SentPanel title={sentLabel[submission.event]} url={submission.sent.url} onAgain={props.onAgain}>
+        Your review of <span className="font-mono">{short(pull.head_sha)}</span> is on the pull request. The inbox catches up in a moment.
+      </SentPanel>
+    );
   }
+  if (mine && props.settled) {
+    return (
+      <SentPanel title={`${mineLabel[mine.state]} ${short(mine.commit_sha)}`} url={pull.url} onAgain={props.onAgain}>
+        Your review is on the pull request, sent <Time iso={mine.submitted_at} style="relative" />. This is still the head.
+      </SentPanel>
+    );
+  }
+  const approvedHere = mine?.state === "approved" && mine.commit_sha === pull.head_sha;
   const sending = submission.status === "sending" ? submission.event : null;
   return (
     <div className="space-y-2 rounded-lg border bg-card p-3">
@@ -690,6 +733,7 @@ function ReviewPanel(props: PanelProps) {
           ) : null}
         </span>
       </div>
+      {mine ? <MineNote mine={mine} head={pull.head_sha} /> : null}
       {submission.status === "moved" ? <MovedNotice shown={pull.head_sha} head={submission.moved.headSha} changesUrl={submission.moved.changesUrl} onReload={props.onReload} /> : null}
       {submission.status === "failed" ? <FailedNotice error={submission.error} /> : null}
       {!pull.actions_enabled ? (
@@ -701,7 +745,7 @@ function ReviewPanel(props: PanelProps) {
           ) : (
             <>
               <Button className="w-full" disabled={!offered("APPROVE")} onClick={() => onPress("APPROVE")}>
-                {sending === "APPROVE" ? sendingLabel.APPROVE : armed === "APPROVE" ? "Press again to approve" : "Approve"}
+                {sending === "APPROVE" ? sendingLabel.APPROVE : approvedHere ? "Approved" : armed === "APPROVE" ? "Press again to approve" : "Approve"}
               </Button>
               <Button className="w-full" variant="outline" disabled={!offered("REQUEST_CHANGES")} onClick={() => onPress("REQUEST_CHANGES")}>
                 {sending === "REQUEST_CHANGES" ? sendingLabel.REQUEST_CHANGES : armed === "REQUEST_CHANGES" ? "Press again to request changes" : "Request changes"}
@@ -730,17 +774,28 @@ function ReviewPanel(props: PanelProps) {
 // becomes a link.
 const external = (url: string | undefined) => (url?.startsWith("https://") ? url : undefined);
 
-function SentPanel({ event, url, head, onAgain }: { event: ReviewEvent; url: string; head: string; onAgain: () => void }) {
+// MineNote says, above a review being written, what the reader has
+// already said of this pull request and of which commit.
+function MineNote({ mine, head }: { mine: ViewerReview; head: string }) {
+  return (
+    <p className="text-xs text-muted-foreground">
+      {mineLabel[mine.state]} <span className="font-mono">{short(mine.commit_sha)}</span> <Time iso={mine.submitted_at} style="relative" />.
+      {mine.commit_sha === head ? "" : " The head has moved since: what you send now is a review of the new one."}
+    </p>
+  );
+}
+
+// SentPanel stands where the editor was once the reader's review is on
+// GitHub: the one just sent, or the one found there on coming back.
+function SentPanel({ title, url, onAgain, children }: { title: string; url: string; onAgain: () => void; children: React.ReactNode }) {
   const page = external(url);
   return (
     <div role="status" className="space-y-2 rounded-lg border border-success/40 bg-success/10 p-3 text-sm">
       <div className="flex items-start gap-2">
         <IconCircleCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />
         <div className="min-w-0 space-y-1">
-          <p className="font-medium">{sentLabel[event]}</p>
-          <p className="text-xs text-muted-foreground">
-            Your review of <span className="font-mono">{short(head)}</span> is on the pull request. The inbox catches up in a moment.
-          </p>
+          <p className="font-medium">{title}</p>
+          <p className="text-xs text-muted-foreground">{children}</p>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
