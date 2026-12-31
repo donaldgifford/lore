@@ -82,7 +82,7 @@ with a reason.
 | 9 | Agents do not push code through lore. Conflict repair is "ask Renovate to rebase". Anything more is a sandboxed run elsewhere | [Non-Goals](#non-goals) |
 | 10 | Whether a bot approval satisfies branch rules must be verified before this design is approved | [Bot approvals and branch rules](#bot-approvals-and-branch-rules) |
 
-[INV-0003](../investigation/0003-lore-as-the-first-consumer-of-mcpkit-an-mcp-endpoint-over-search.md)
+[INV-0004](../investigation/0004-lore-as-the-first-consumer-of-mcpkit-an-mcp-endpoint-over-search.md)
 asks whether the endpoint can be built on
 [mcpkit](https://github.com/donaldgifford/mcpkit), starting with the read
 tools over search as it now exists. This design was written before

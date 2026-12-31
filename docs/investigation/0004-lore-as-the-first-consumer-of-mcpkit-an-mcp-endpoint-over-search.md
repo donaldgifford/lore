@@ -1,5 +1,5 @@
 ---
-id: INV-0003
+id: INV-0004
 title: "lore as the first consumer of mcpkit: an MCP endpoint over search"
 status: Open
 author: Donald Gifford
@@ -8,7 +8,7 @@ created: 2026-12-31
 
 <!-- markdownlint-disable-file MD025 MD041 -->
 
-# INV-0003: lore as the first consumer of mcpkit: an MCP endpoint over search
+# INV-0004: lore as the first consumer of mcpkit: an MCP endpoint over search
 
 <!--toc:start-->
 <!-- markdownlint-capture -->

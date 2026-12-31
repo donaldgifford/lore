@@ -135,6 +135,50 @@ func (q *Queries) GetViewerCanPush(ctx context.Context, arg GetViewerCanPushPara
 	return can_push, err
 }
 
+const getViewerReview = `-- name: GetViewerReview :one
+SELECT e.state, e.commit_sha, e.created_at
+FROM entries e
+WHERE e.kind = 'review'
+  AND e.author_id = $1::bigint
+  AND e.repo_id = $2
+  AND e.number = $3
+  AND e.deleted_at IS NULL
+  AND e.state IN ('APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED')
+  AND e.repo_id = ANY ($4::bigint[])
+ORDER BY (e.state <> 'COMMENTED') DESC, e.created_at DESC, e.id DESC
+LIMIT 1
+`
+
+type GetViewerReviewParams struct {
+	UserID  int64
+	RepoID  int64
+	Number  int32
+	Allowed []int64
+}
+
+type GetViewerReviewRow struct {
+	State     string
+	CommitSha string
+	CreatedAt time.Time
+}
+
+// The person's own review of a pull request, as it stands. A verdict
+// (approved, changes requested, or one of those since dismissed) comes
+// before a comment-only review, as GitHub counts them: commenting after
+// approving leaves the approval standing. Pending reviews are not yet
+// reviews.
+func (q *Queries) GetViewerReview(ctx context.Context, arg GetViewerReviewParams) (GetViewerReviewRow, error) {
+	row := q.db.QueryRow(ctx, getViewerReview,
+		arg.UserID,
+		arg.RepoID,
+		arg.Number,
+		arg.Allowed,
+	)
+	var i GetViewerReviewRow
+	err := row.Scan(&i.State, &i.CommitSha, &i.CreatedAt)
+	return i, err
+}
+
 const listReviewComments = `-- name: ListReviewComments :many
 SELECT e.id, e.author_login,
        (COALESCE(u.is_bot, false) OR e.author_login LIKE '%[bot]')::boolean AS author_is_bot,

@@ -89,6 +89,41 @@ func (r *Reader) CanPush(ctx context.Context, set RepoSet, userID, repoID int64)
 	return can, nil
 }
 
+// Review states, as GitHub names them.
+const (
+	ReviewApproved         = "APPROVED"
+	ReviewChangesRequested = "CHANGES_REQUESTED"
+	ReviewCommented        = "COMMENTED"
+)
+
+// ViewerReview is a person's own review of a pull request, as it stands.
+type ViewerReview struct {
+	// State is ReviewApproved, ReviewChangesRequested or ReviewCommented.
+	State string
+	// CommitSHA is the commit they reviewed, which may no longer be the
+	// head.
+	CommitSHA   string
+	SubmittedAt time.Time
+}
+
+// ViewerReview returns the person's own review of a pull request as it
+// stands, or nil when they have none: they never reviewed it, their
+// verdict was dismissed, or the pull request is outside set. Their last
+// approval or request for changes is what stands, whatever they commented
+// afterwards.
+func (r *Reader) ViewerReview(ctx context.Context, set RepoSet, userID, repoID int64, number int) (*ViewerReview, error) {
+	row, err := db.New(r.pool).GetViewerReview(ctx, db.GetViewerReviewParams{
+		UserID: userID, RepoID: repoID, Number: i32(number), Allowed: set.allowed(),
+	})
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && row.State == ReviewDismissed) {
+		return nil, nil //nolint:nilnil // no review is an answer, not a failure
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read user %d's review of %d/%d: %w", userID, repoID, number, err)
+	}
+	return &ViewerReview{State: row.State, CommitSHA: row.CommitSha, SubmittedAt: row.CreatedAt}, nil
+}
+
 // ReviewComment is a comment someone made on a line of a pull request's
 // diff.
 type ReviewComment struct {

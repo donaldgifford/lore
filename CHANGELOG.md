@@ -5,11 +5,14 @@ based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
 this project adheres to [Semantic Versioning](https://semver.org/).
 ## [unreleased]
 
+### Bug Fixes
+
+- *(review)* Show the reader's own review after approving
+
 ### Documentation
 
 - *(impl)* Close IMPL-0001 with what is dropped and deferred
-- *(impl)* Close IMPL-0002 with the rollout's results
-- *(inv)* Ask whether lore can serve MCP search on mcpkit
+- *(inv)* Add INV-0003 on the lost approval and merging from lore
 
 ## [0.5.1] - 2026-12-20
 

@@ -158,6 +158,89 @@ describe("the review screen", () => {
     expect(api.reviews).toHaveLength(1);
   });
 
+  // Approve, walk to the next pull request and back: the approval is
+  // still there, and it is not made a second time (INV-0003).
+  const approveAndReturn = async (api: FakeApi) => {
+    const view = mount(gateway, api);
+    await view.findByRole("button", { name: /^Approve/ });
+    await user().keyboard("a");
+    await view.findByRole("button", { name: /Press again to approve/ });
+    await user().keyboard("a");
+    await view.findByText("Approved on GitHub");
+    await user().keyboard("j");
+    await view.findByRole("heading", { name: /ServiceMonitor for the API/ });
+    await user().keyboard("k");
+    await view.findByRole("heading", { name: title });
+    return view;
+  };
+
+  test("an approval is still shown after going to the next pull request and back", async () => {
+    const api = fakeApi();
+    const { findByText, getByText, queryByRole } = await approveAndReturn(api);
+    expect(await findByText("You approved d31467b")).toBeTruthy();
+    expect(getByText("you approved")).toBeTruthy();
+    expect(queryByRole("button", { name: /^Approve/ })).toBeNull();
+    // The pull request was read again once GitHub had the review.
+    const sentAt = api.requests.findIndex((r) => r.endsWith("/pulls/418/reviews"));
+    expect(api.requests.slice(sentAt + 1)).toContain("/api/v1/repos/acme-platform/gateway/pulls/418");
+    await user().keyboard("a");
+    await user().keyboard("a");
+    await user().keyboard("r");
+    await user().keyboard("r");
+    expect(api.reviews).toHaveLength(1);
+  });
+
+  test("an approval the worker has not read yet is still shown on the way back", async () => {
+    const api = fakeApi({ lag: true });
+    const { findByText, queryByRole } = await approveAndReturn(api);
+    expect(await findByText("You approved d31467b")).toBeTruthy();
+    expect(queryByRole("button", { name: /^Approve/ })).toBeNull();
+    await user().keyboard("a");
+    await user().keyboard("a");
+    expect(api.reviews).toHaveLength(1);
+  });
+
+  test("an approval made earlier is shown when the pull request is opened again", async () => {
+    const mine = { state: "approved", commit_sha: gatewayHead, submitted_at: new Date().toISOString() } as const;
+    const api = fakeApi({ header: { "acme-platform/gateway/418": { viewer_review: mine } } });
+    const { findByText, findByRole, getByText, queryByRole } = mount(gateway, api);
+    expect(await findByText("You approved d31467b")).toBeTruthy();
+    expect(getByText("you approved")).toBeTruthy();
+    expect(queryByRole("button", { name: /^Approve/ })).toBeNull();
+
+    // Another review can still be written, and it is not a second approval.
+    await user().click(await findByRole("button", { name: "Write another" }));
+    const approve = (await findByRole("button", { name: "Approved" })) as HTMLButtonElement;
+    expect(approve.disabled).toBe(true);
+    expect(((await findByRole("button", { name: /^Request changes/ })) as HTMLButtonElement).disabled).toBe(false);
+    await user().keyboard("a");
+    await user().keyboard("a");
+    expect(api.reviews).toHaveLength(0);
+  });
+
+  test("an approval of an earlier commit says so, and the new head can be approved", async () => {
+    const mine = { state: "approved", commit_sha: fullSha("ab12cd3"), submitted_at: new Date().toISOString() } as const;
+    const api = fakeApi({ header: { "acme-platform/gateway/418": { viewer_review: mine } } });
+    const { findByText, findByRole, getByText } = mount(gateway, api);
+    expect(await findByText(/The head has moved since/)).toBeTruthy();
+    expect(getByText("you approved an earlier commit")).toBeTruthy();
+    expect(((await findByRole("button", { name: /^Approve/ })) as HTMLButtonElement).disabled).toBe(false);
+    await user().keyboard("a");
+    await user().keyboard("a");
+    await findByText("Approved on GitHub");
+    expect(api.reviews).toHaveLength(1);
+  });
+
+  test("a draft started after approving is not hidden behind the approval", async () => {
+    const mine = { state: "approved", commit_sha: gatewayHead, submitted_at: new Date().toISOString() } as const;
+    const api = fakeApi({ header: { "acme-platform/gateway/418": { viewer_review: mine } } });
+    api.drafts.set(gatewayDraft, { head_sha: gatewayHead, body: "One more thing.", comments: [] });
+    const { findByRole } = mount(gateway, api);
+    const summary = (await findByRole("textbox", { name: "Review summary" })) as HTMLTextAreaElement;
+    expect(summary.value).toBe("One more thing.");
+    expect(((await findByRole("button", { name: "Approved" })) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   test("one press alone sends nothing, and escape takes it back", async () => {
     const { api, findByRole } = mount(gateway);
     await findByRole("button", { name: /^Approve/ });

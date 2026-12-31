@@ -145,7 +145,7 @@ search so that it can report on the index.
   never stored
   ([ADR-0008](../adr/0008-diffs-fetched-on-demand-and-never-stored.md)).
 - The MCP tools of DESIGN-0003. They will call the same service function.
-  [INV-0003](../investigation/0003-lore-as-the-first-consumer-of-mcpkit-an-mcp-endpoint-over-search.md)
+  [INV-0004](../investigation/0004-lore-as-the-first-consumer-of-mcpkit-an-mcp-endpoint-over-search.md)
   asks whether mcpkit can serve them.
 
 <!--docz:out-of-scope:end-->
