@@ -8,6 +8,7 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 ### Documentation
 
 - *(impl)* Close IMPL-0001 with what is dropped and deferred
+- *(inv)* Add INV-0003 on the lost approval and merging from lore
 
 ## [0.5.1] - 2026-12-20
 
