@@ -17,5 +17,6 @@ Design docs, plans, and implementation docs can reference investigations by ID
 | --- | --- | --- | --- | --- | --- |
 | INV-0001 | GitHub behaviours lore rests on and the size of the backlog | In Progress | 2026-12-12 | Donald Gifford | [0001-github-behaviours-lore-rests-on-and-the-size-of-the-backlog.md](0001-github-behaviours-lore-rests-on-and-the-size-of-the-backlog.md) |
 | INV-0002 | Search index spikes: filter size, tokens, copying and trace context | Concluded | 2026-12-15 | Donald Gifford | [0002-search-index-spikes-filter-size-tokens-copying-and-trace-context.md](0002-search-index-spikes-filter-size-tokens-copying-and-trace-context.md) |
+| INV-0003 | An approval that does not show on return, and merging from lore | Concluded | 2026-12-31 | Donald Gifford | [0003-an-approval-that-does-not-show-on-return-and-merging-from-lore.md](0003-an-approval-that-does-not-show-on-return-and-merging-from-lore.md) |
 <!-- markdownlint-restore -->
 <!-- END DOCZ AUTO-GENERATED -->
