@@ -26,6 +26,7 @@ created: 2026-12-31
   - [The credential is where mcpkit and lore do not meet yet (step 4)](#the-credential-is-where-mcpkit-and-lore-do-not-meet-yet-step-4)
   - [What Keycloak means for lore](#what-keycloak-means-for-lore)
   - [The link step](#the-link-step)
+  - [ADR-0010 turns the link round](#adr-0010-turns-the-link-round)
   - [What the realm needs](#what-the-realm-needs)
   - [The realm, as built](#the-realm-as-built)
   - [A real token through mcpkit](#a-real-token-through-mcpkit)
@@ -372,6 +373,30 @@ This makes lore an OIDC client of Keycloak for the link only: a
 confidential client and its secret for the `api` role, beside the
 public client MCP clients use.
 
+### ADR-0010 turns the link round
+
+[ADR-0010](../adr/0010-sign-in-to-lore-with-oidc-and-who-acts-on-github-for-people-and.md), proposed while this investigation ran, has people sign in
+to lore itself with OIDC and connect GitHub as a second step. If it is
+accepted, the link above is not a separate thing to build:
+
+- lore's own account is then keyed on the issuer and the subject, which
+  is exactly what mcpkit gives a tool handler. A Keycloak token at
+  `/mcp` names a lore person with no extra table and no extra page.
+- "Connect GitHub" is the link, made in the other direction, and it is
+  the one ADR-0010 already describes. Someone who has not connected
+  GitHub gets the same tool error, with that as the thing to do.
+- The `lore-link` client becomes the UI's sign-in client.
+- Its question 5, whether the UI and `/mcp` can share a provider and a
+  subject, has its answer at home from the check below: two clients of
+  one realm give the same `sub` for the same person.
+
+It also lets a person's agent act and not only propose, which mcpkit
+v0.1.0 cannot register: every effect but a read is refused. Read tools
+are unaffected; the first write tool waits on mcpkit.
+
+Until ADR-0010 is accepted, the link step as written stands, and it is
+the smaller change to lore as it is today.
+
 ### What the realm needs
 
 To be made by the realm's administrator. The names are suggestions.
@@ -507,7 +532,8 @@ implementation plan.
 
 - **What lore has to add:** a route beside the API with mcpkit's
   protection for the realm; the link from a Keycloak subject to a
-  person, with its page and its OIDC client; three handwritten tools
+  person, which is its own page and client today and is sign-in itself
+  under [ADR-0010](../adr/0010-sign-in-to-lore-with-oidc-and-who-acts-on-github-for-people-and.md); three handwritten tools
   over the service layer that return the API's existing types; and the
   chart's door for the route.
 - **What mcpkit has to change first**, with Keycloak as the
