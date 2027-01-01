@@ -42,5 +42,6 @@ docz create adr "Your ADR Title"
 | ADR-0007 | Temporal for sync, backfill and repair | Accepted | 2026-12-12 | Donald Gifford | [0007-temporal-for-sync-backfill-and-repair.md](0007-temporal-for-sync-backfill-and-repair.md) |
 | ADR-0008 | Diffs fetched on demand and never stored | Accepted | 2026-12-12 | Donald Gifford | [0008-diffs-fetched-on-demand-and-never-stored.md](0008-diffs-fetched-on-demand-and-never-stored.md) |
 | ADR-0009 | Meilisearch as a derived index of threads and entries | Accepted | 2026-12-15 | Donald Gifford | [0009-meilisearch-as-a-derived-index-of-threads-and-entries.md](0009-meilisearch-as-a-derived-index-of-threads-and-entries.md) |
+| ADR-0010 | Sign in to lore with OIDC, and who acts on GitHub for people and agents | Proposed | 2026-12-31 | Donald Gifford | [0010-sign-in-to-lore-with-oidc-and-who-acts-on-github-for-people-and.md](0010-sign-in-to-lore-with-oidc-and-who-acts-on-github-for-people-and.md) |
 <!-- markdownlint-restore -->
 <!-- END DOCZ AUTO-GENERATED -->

@@ -9,6 +9,7 @@ this project adheres to [Semantic Versioning](https://semver.org/).
 
 - *(impl)* Close IMPL-0002 with the rollout's results
 - *(inv)* Ask whether lore can serve MCP search on mcpkit
+- *(adr)* Propose ADR-0010 on OIDC sign-in and the actor on GitHub
 
 ### Miscellaneous Tasks
 
