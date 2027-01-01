@@ -83,11 +83,13 @@ with a reason.
 | 10 | Whether a bot approval satisfies branch rules must be verified before this design is approved | [Bot approvals and branch rules](#bot-approvals-and-branch-rules) |
 
 [INV-0004](../investigation/0004-lore-as-the-first-consumer-of-mcpkit-an-mcp-endpoint-over-search.md)
-asks whether the endpoint can be built on
+found that the endpoint can be built on
 [mcpkit](https://github.com/donaldgifford/mcpkit), starting with the read
-tools over search as it now exists. This design was written before
-either, and still describes the API as protobuf in
-[OQ6](#open-questions); the investigation corrects it when it concludes.
+tools over search, with Keycloak as the authorisation server. Where it
+differs from the text below, it is the later word: a person is matched
+to their lore account by a link they make once, not by a claim in the
+token ([Principals](#principals)), and the answers to
+[OQ1, OQ3 and OQ6](#open-questions) are in the table.
 <!--docz:overview:end-->
 
 ## Goals and Non-Goals
@@ -634,12 +636,12 @@ rollback is uninstalling `lore-agent`.
 
 | # | Question | Leaning |
 | - | -------- | ------- |
-| OQ1 | Which MCP revision to target, and which client registration: a pre-registered public client, Dynamic Client Registration, or Client ID Metadata Documents? It depends on what the OIDC provider supports | Whatever the docz-api MCP endpoint does, so both behave the same. Decide once, in one ADR referenced by both |
+| OQ1 | Which MCP revision to target, and which client registration: a pre-registered public client, Dynamic Client Registration, or Client ID Metadata Documents? It depends on what the OIDC provider supports | **Decided:** revision 2026-07-28, which is what mcpkit serves, and a public client registered in Keycloak by an administrator, with PKCE. Keycloak refuses open registration by default and has no client ID metadata documents. [INV-0004](../investigation/0004-lore-as-the-first-consumer-of-mcpkit-an-mcp-endpoint-over-search.md) |
 | OQ2 | Does a `lore-agent` approval count toward required approvals under a ruleset? | Unknown. Investigate before approval of this design. Fallback in [Bot approvals and branch rules](#bot-approvals-and-branch-rules) |
-| OQ3 | Can the OIDC provider reliably emit the GitHub user id for a person, at home and at work? | Yes at home with a GitHub identity source. At work it depends on the identity provider. The alternative is a one-time link step in the lore UI |
+| OQ3 | Can the OIDC provider reliably emit the GitHub user id for a person, at home and at work? | **Decided: not needed.** The homelab's accounts are Keycloak's own, and mcpkit gives a host no claim but the subject, so a person links their Keycloak account to lore once, from the UI. [INV-0004](../investigation/0004-lore-as-the-first-consumer-of-mcpkit-an-mcp-endpoint-over-search.md) |
 | OQ4 | Should there be a merge tool? | No. Let auto-merge do it after approval. Revisit if auto-merge is unavailable somewhere |
 | OQ5 | Should boop's assessment be pulled by lore, or pushed by boop as a label or check on the pull request? | Pull, behind an interface. A label is simpler but can be set by anyone with triage access, so it is not a trustworthy fact |
-| OQ6 | Where do the tool handlers come from: hand-written over the service layer, or generated from the protobuf definitions (for example with `mcp-go-gen`)? | Hand-written first. The tool list is small and its shapes differ from the RPCs on purpose |
+| OQ6 | Where do the tool handlers come from: hand-written over the service layer, or generated from the protobuf definitions (for example with `mcp-go-gen`)? | **Decided: hand-written**, over the service layer, returning the types oapi-codegen already writes for the API (which is OpenAPI, not protobuf). mcpkit's generator accepts the contract but writes a second set of models and drops the search syntax. [INV-0004](../investigation/0004-lore-as-the-first-consumer-of-mcpkit-an-mcp-endpoint-over-search.md) |
 | OQ7 | Should a person's session get direct, non-approving writes such as commenting as themselves? | Not at first. Proposals cover it. Revisit after use |
 | OQ8 | Should `lore-agent` be one App, or one App per agent for separate identities in GitHub? | One. The footer and audit id identify the agent. Per-agent Apps multiply installation work |
 <!--docz:open-questions:end-->
